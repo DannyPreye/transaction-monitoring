@@ -35,3 +35,20 @@ export function room(b: Books) {
   const usual = out[Math.floor(out.length / 2)];
   return { usual, left, payments: left < 0 ? 0 : Math.floor(left / usual) };
 }
+
+/** What the newest days added or took away, next to the same number of days before them. */
+export function lately(days: Books["days"]) {
+  const n = Math.min(3, Math.floor(days.length / 2)),
+    net = (list: Books["days"]) => list.reduce((a, d) => a + d.net, 0),
+    say = (kobo: Kobo) =>
+      `${naira(Math.abs(kobo))} more ${kobo < 0 ? "went out than came in" : "came in than went out"}`;
+  if (n < 2) return null;
+  return `Over the last ${count(n, "day")}, ${say(net(days.slice(-n)))}. Over the ${count(n, "day")} before, ${say(net(days.slice(-2 * n, -n)))}.`;
+}
+
+/** The moment the figures run up to: the newest transaction, not the clock on the wall. */
+export const latest = (books: Pick<Books, "entries">[]) =>
+  books.reduce<Date | null>((a, b) => {
+    const at = b.entries.at(-1)?.at;
+    return at && (!a || at > a) ? at : a;
+  }, null);

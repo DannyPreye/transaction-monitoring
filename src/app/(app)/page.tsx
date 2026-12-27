@@ -10,9 +10,9 @@ import { blocks } from "@/lib/chart";
 import { totals } from "@/lib/ledger";
 import { count, naira, nairaChange } from "@/lib/money";
 import { momentShort } from "@/lib/time";
-import { cashNow, shortName, standing } from "@/lib/words";
+import { cashNow, latest, shortName, standing } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
-import { allDays, latest, myAlerts, myBooks, register, totalChart, waiting } from "@/server/view";
+import { allDays, myAlerts, myBooks, register, totalChart, waiting } from "@/server/view";
 
 export const metadata = { title: "Overview" };
 

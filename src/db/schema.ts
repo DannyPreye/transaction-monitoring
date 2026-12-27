@@ -20,7 +20,7 @@ import {
 import type { Limits } from "@/lib/limits";
 import type { AlertFacts } from "@/lib/rules";
 import type { StoredParts } from "@/lib/stored";
-import type { Insight } from "@/lib/insight";
+import type { Insight, Step } from "@/lib/insight";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -400,7 +400,12 @@ export const questions = pgTable(
     answer: text("answer").notNull(),
     /** The transactions the answer rests on. */
     refs: jsonb("refs").$type<{ id: string; reference: string }[]>().notNull(),
-    checked: boolean("checked").notNull(),
+    /** What was looked up to answer it, each with a link to the same transactions. */
+    steps: jsonb("steps").$type<Step[]>().notNull(),
+    /** The companies it may be about. It is shown again only while the person can still see all of them. */
+    scope: jsonb("scope").$type<string[]>().notNull(),
+    /** Statements taken out because the records did not bear them out. */
+    removed: integer("removed").notNull(),
     model: text("model"),
     createdAt: at("created_at").notNull().defaultNow(),
   },

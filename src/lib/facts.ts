@@ -1,0 +1,218 @@
+import type { CompanyBooks } from "@/server/books";
+import type { Known } from "./ai-check";
+import { bankName } from "./banks";
+import { figuresIn } from "./figures";
+import { groupAlerts } from "./groups";
+import { bankCheck, totals, type Day, type Entry } from "./ledger";
+import { count, naira, nairaChange, percent } from "./money";
+import { checkAll, ruleById, who, type Raised, type Refused } from "./rules";
+import { shares } from "./shares";
+import { dayOf, dayShort, dayText, momentShort } from "./time";
+import { cashNow, lately, room } from "./words";
+
+/** Words from an email, made safe to put in a list: one line, no list marks, not too long. */
+export const oneLine = (said: string | null, most = 90) => {
+  const t = (said ?? "")
+    .replace(/[\p{Cc}\p{Cf}|<>[\]{}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.length > most ? `${t.slice(0, most - 1)}…` : t;
+};
+
+export type Cite = { companyId: string; entry?: Entry; refused?: Refused };
+/** Names every transaction and refused payment. Two that share a reference also get the last digits of their account. */
+export function namesFor(books: CompanyBooks[]) {
+  const all = books.flatMap((b) => [
+      ...b.entries.map((e) => ({
+        companyId: b.id,
+        b,
+        entry: e,
+        refused: undefined,
+        ref: e.reference,
+        account: e.accountId,
+      })),
+      ...b.refused.map((f) => ({
+        companyId: b.id,
+        b,
+        entry: undefined,
+        refused: f,
+        ref: f.reference,
+        account: f.accountId,
+      })),
+    ]),
+    seen = Map.groupBy(all, (x) => x.ref),
+    byName = new Map<string, Cite>(),
+    nameOf = new Map<string, string>();
+  for (const x of all) {
+    const last4 = x.b.accounts.find((a) => a.id === x.account)?.last4 ?? "",
+      name = seen.get(x.ref)!.length > 1 ? `${x.ref}·${last4}${x.refused ? "·refused" : ""}` : x.ref;
+    byName.set(name, { companyId: x.companyId, entry: x.entry, refused: x.refused });
+    nameOf.set((x.entry ?? x.refused)!.id, name);
+  }
+  return { byName, nameOf: (id: string) => nameOf.get(id) ?? "" };
+}
+export type Names = ReturnType<typeof namesFor>;
+
+export const entryLine = (e: Entry, names: Names) =>
+  `${names.nameOf(e.id)} | ${momentShort(e.at)} | ${e.kind === "credit" ? "in" : "out"} ${naira(e.amount)} | ${oneLine(e.about) || oneLine(who(e))} | ${naira(e.total)}${e.reported === null ? "" : ` | bank printed ${naira(e.reported)}`}`;
+export const refusedLine = (f: Refused, names: Names) =>
+  `${names.nameOf(f.id)} | ${momentShort(f.at)} | tried to pay ${naira(f.amount)}, no money moved | ${oneLine(f.about)} | ${oneLine(f.why)}`;
+const some = (ids: string[], names: Names, most: number) =>
+  `${ids.slice(0, most).map(names.nameOf).join(", ")}${ids.length > most ? ` and ${ids.length - most} more` : ""}`;
+
+/** What belongs to one transaction alone. */
+export const own = (lines: [string, string][]): Known => ({
+  refs: new Map(lines.map(([name, line]) => [name, figuresIn(line)])),
+  general: [],
+});
+
+const average = (days: Day[], of: (d: Day) => number) => Math.round(days.reduce((a, d) => a + of(d), 0) / days.length);
+/** How the last days compare with the first ones, worked out here so that nobody else has to. */
+function trend(days: Day[]) {
+  const n = Math.min(5, Math.floor(days.length / 2));
+  if (n < 2) return [];
+  const [first, last] = [days.slice(0, n), days.slice(-n)],
+    say = (list: Day[]) =>
+      `${dayShort(list[0].day)} to ${dayShort(list.at(-1)!.day)}: on average ${naira(average(list, (d) => d.moneyIn))} in and ${naira(average(list, (d) => d.moneyOut))} out a day, ${count(
+        list.reduce((a, d) => a + d.count, 0),
+        "transaction",
+      )} in all, lowest cash ${naira(Math.min(...list.map((d) => d.low)))}`;
+  return ["", `HOW THE FIRST ${n} DAYS COMPARE WITH THE LAST ${n}`, say(first), say(last)];
+}
+
+const LISTED = 250;
+/**
+ * Everything the AI may know about one company, as text. The app has already worked out every figure in it, so
+ * nothing is left to add up.
+ */
+export function companyFacts(b: CompanyBooks, names: Names, brief = false): { text: string; known: Known } {
+  const t = totals(b.entries),
+    cash = cashNow(b),
+    low = b.entries.reduce<Entry | null>((a, e) => (!a || e.total < a.total ? e : a), null),
+    under = b.days.filter((d) => d.low < b.limits.floor).length,
+    left = room(b),
+    checks = b.accounts.map((a) => bankCheck(b.entries.filter((e) => e.accountId === a.id))),
+    given = checks.reduce((a, c) => a + c.given, 0),
+    agree = checks.reduce((a, c) => a + c.agree, 0),
+    raised = checkAll(b).map((a) => ({ ...a, companyId: b.id, startedAt: a.from, endedAt: a.to })),
+    share = (kind: "credit" | "debit") =>
+      shares(b.entries, kind)
+        .slice(0, brief ? 4 : 8)
+        .map((s) => {
+          const ids = b.entries.filter((e) => e.kind === kind && who(e) === s.name).map((e) => e.id);
+          return `${oneLine(s.name, 60)}${s.named ? "" : " (a purpose, the bank gave no name)"} | ${naira(s.amount)} | ${percent(s.percent)} | ${count(s.count, "payment")} | ${some(ids, names, 6)}`;
+        }),
+    general = [
+      `COMPANY: ${oneLine(b.name)}`,
+      ...b.accounts.map(
+        (a) =>
+          `Account: ${bankName(a.bank)} ending ${a.last4}, opened with ${naira(a.opening)} at the start of ${dayText(a.openedOn)}`,
+      ),
+      `Days covered: ${dayText(b.days[0].day)} to ${dayText(b.days.at(-1)!.day)}, ${count(b.days.length, "day")}. The newest day may not be over yet.`,
+      `Cash now, our estimate: ${naira(cash)}`,
+      b.limits.floor
+        ? `Minimum balance the lender set: ${naira(b.limits.floor)}. Cash is ${naira(Math.abs(cash - b.limits.floor))} ${cash < b.limits.floor ? "under" : "above"} it now, and was under it at some point on ${under} of ${count(b.days.length, "day")}.`
+        : "No minimum balance is set.",
+      `Limit for one payment out: ${naira(b.limits.large)}`,
+      `Totals: ${naira(t.moneyIn)} in from ${count(t.countIn, "payment")}, ${naira(t.moneyOut)} out in ${count(t.countOut, "payment")}, net ${nairaChange(t.net)}`,
+      ...(low
+        ? [
+            `Lowest cash: ${naira(low.total)} after ${names.nameOf(low.id)} on ${momentShort(low.at)}${low.total < b.limits.floor ? `, ${naira(b.limits.floor - low.total)} under the minimum` : ""}`,
+          ]
+        : []),
+      ...(left
+        ? [
+            `A payment out of the usual size is ${naira(left.usual)}. ${count(left.payments, "more payment")} of that size would fit before cash reaches the minimum.`,
+          ]
+        : []),
+      `Balances printed by the bank: ${given ? `${agree} of ${given} match our estimate` : "none given"}`,
+      "",
+      "DAY BY DAY: day | money in | money out | net | transactions | lowest cash | cash at the end",
+      ...b.days.map(
+        (d) =>
+          `${dayShort(d.day)} | ${naira(d.moneyIn)} | ${naira(d.moneyOut)} | ${nairaChange(d.net)} | ${d.count} | ${naira(d.low)} | ${naira(d.close)}`,
+      ),
+      ...trend(b.days),
+      ...(lately(b.days) ? [lately(b.days)!] : []),
+      "",
+      "WHAT MONEY WENT ON: name | paid | share of money out | payments | transactions",
+      ...share("debit"),
+      "",
+      "WHERE MONEY CAME FROM: name | received | share of money in | payments | transactions",
+      ...share("credit"),
+      "",
+      "ALERTS RAISED BY THE APP'S FIXED RULES",
+      ...groupAlerts(raised).map((g) =>
+        alertText(g.title, g.severity, g.alerts, ruleById(g.rule)?.about(b.limits) ?? "", names),
+      ),
+      ...(raised.length ? [] : ["none"]),
+    ],
+    behind = new Set(raised.filter((a) => a.ids.length <= 3).flatMap((a) => a.ids)),
+    listed = brief
+      ? b.entries.filter((e) => behind.has(e.id) || e === low || e === b.entries.at(-1)).slice(-40)
+      : b.entries.slice(-LISTED),
+    lines = listed.map((e): [string, string] => [names.nameOf(e.id), entryLine(e, names)]),
+    refused = b.refused.map((f): [string, string] => [names.nameOf(f.id), refusedLine(f, names)]),
+    text = [
+      ...general,
+      "",
+      "REFUSED BY THE BANK: reference | when | amount | description | reason",
+      ...(refused.length ? refused.map(([, line]) => line) : ["none"]),
+      "",
+      `${brief ? "SOME TRANSACTIONS WORTH KNOWING" : listed.length < b.entries.length ? `THE NEWEST ${listed.length} TRANSACTIONS` : "EVERY TRANSACTION"}, OLDEST FIRST: reference | when | in or out | description | cash after it, our estimate`,
+      ...lines.map(([, line]) => line),
+    ].join("\n"),
+    // Transactions named in the text above the list may be cited too.
+    all = b.entries.map((e): [string, string] => [names.nameOf(e.id), entryLine(e, names)]);
+  return { text, known: { refs: own([...all, ...refused]).refs, general: figuresIn(general.join("\n")) } };
+}
+const RANK = { critical: 2, high: 1, watch: 0 };
+function alertText(
+  title: string,
+  severity: string,
+  list: (Raised & { companyId: string })[],
+  about: string,
+  names: Names,
+) {
+  // The newest one, then the most serious of the others.
+  const first = [
+    list[0],
+    ...list
+      .slice(1)
+      .sort((a, b) => RANK[b.severity] - RANK[a.severity])
+      .slice(0, 3),
+  ].map(
+    (a) =>
+      `  - ${a.title}. ${a.why} (${a.facts.map((f) => `${f.label}: ${f.value}`).join("; ")})${a.ids.length ? ` Transactions: ${some(a.ids, names, 8)}` : ""}`,
+  );
+  return [
+    `[${severity}] ${title}. The rule: ${about}`,
+    ...first,
+    ...(list.length > 4 ? [`  - and ${list.length - 4} more like these`] : []),
+  ].join("\n");
+}
+
+/** The same for every company together, with the long lists left out. */
+export function portfolioFacts(books: CompanyBooks[], names: Names): { text: string; known: Known } {
+  const active = books.filter((b) => b.entries.length),
+    t = totals(active.flatMap((b) => b.entries)),
+    head = [
+      `PORTFOLIO: ${count(active.length, "company", "companies")} with transactions`,
+      `Cash now across them, our estimate: ${naira(active.reduce((a, b) => a + cashNow(b), 0))}`,
+      `Totals: ${naira(t.moneyIn)} in, ${naira(t.moneyOut)} out, net ${nairaChange(t.net)}, ${count(t.count, "transaction")}`,
+      `Newest transaction: ${dayShort(
+        active
+          .map((b) => dayOf(b.entries.at(-1)!.at))
+          .sort()
+          .at(-1) ?? "2026-12-21",
+      )}`,
+    ].join("\n"),
+    each = active.map((b) => companyFacts(b, names, true));
+  return {
+    text: [head, ...each.map((x) => x.text)].join("\n\n=====\n\n"),
+    known: {
+      refs: new Map(each.flatMap((x) => [...x.known.refs])),
+      general: [...figuresIn(head), ...each.flatMap((x) => x.known.general)],
+    },
+  };
+}

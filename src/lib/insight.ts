@@ -11,3 +11,15 @@ export type Insight = {
   /** How the answer did when it was checked against the records. */
   checks: { claims: number; figures: number; references: number; removed: string[] };
 };
+/** One thing that was looked up to answer a question. */
+export type Step = { say: string; href?: string };
+/** An answer, ready to show. References in the text are written as they are, and `refs` says where each one leads. */
+export type Answer = {
+  id: string;
+  question: string;
+  answer: string;
+  refs: { id: string; reference: string }[];
+  steps: Step[];
+  removed: number;
+  at: string;
+};

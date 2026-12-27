@@ -40,6 +40,8 @@ describe("showing where each value came from", () => {
     expect(text.slice(0, time.start)).toMatch(/subject:/i);
   });
   it("marks nothing in an email from an unknown sender", () => {
-    expect(traceOf({ from: "x@elsewhere.example", html: false, body: "Reference: TXN1\nAmount: NGN 5.00" }).marks).toEqual([]);
+    expect(
+      traceOf({ from: "x@elsewhere.example", html: false, body: "Reference: TXN1\nAmount: NGN 5.00" }).marks,
+    ).toEqual([]);
   });
 });

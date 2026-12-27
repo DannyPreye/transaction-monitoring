@@ -41,8 +41,12 @@ export const limitsForm = z.object({
   floor: typedNaira,
   large: typedNaira,
   passShare: typedNumber("a percentage").pipe(z.number().min(50, "Use 50 to 100.").max(100, "Use 50 to 100.")),
-  passMinutes: typedNumber("minutes").pipe(z.int("Use whole minutes.").min(1, "Use 1 to 1,440.").max(1440, "Use 1 to 1,440.")),
-  passTimes: typedNumber("a count").pipe(z.int("Use a whole number.").min(1, "Use 1 to 100.").max(100, "Use 1 to 100.")),
+  passMinutes: typedNumber("minutes").pipe(
+    z.int("Use whole minutes.").min(1, "Use 1 to 1,440.").max(1440, "Use 1 to 1,440."),
+  ),
+  passTimes: typedNumber("a count").pipe(
+    z.int("Use a whole number.").min(1, "Use 1 to 100.").max(100, "Use 1 to 100."),
+  ),
   jumpTimes: typedNumber("a number").pipe(z.number().min(1.1, "Use 1.1 to 20.").max(20, "Use 1.1 to 20.")),
   drainDays: typedNumber("days").pipe(z.int("Use whole days.").min(2, "Use 2 to 30.").max(30, "Use 2 to 30.")),
   payeeShare: typedNumber("a percentage").pipe(z.number().min(5, "Use 5 to 100.").max(100, "Use 5 to 100.")),

@@ -144,9 +144,3 @@ export function allDays(books: CompanyBooks[]): Day[] {
     }
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
-/** The moment the figures run up to: the newest transaction, not the clock on the wall. */
-export const latest = (books: CompanyBooks[]) =>
-  books.reduce<Date | null>((a, b) => {
-    const at = b.entries.at(-1)?.at;
-    return at && (!a || at > a) ? at : a;
-  }, null);

@@ -10,7 +10,9 @@ const one = (q: Query, k: string) => {
   return (Array.isArray(v) ? v[0] : v)?.trim() || null;
 };
 const day = (s: string | null) =>
-  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s) ? s : null;
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s)
+    ? s
+    : null;
 
 /** Reads the address. Anything that makes no sense is ignored, never an error. */
 export function filtersOf(q: Query): Filters {
@@ -33,8 +35,7 @@ export function matches(e: Pick<Entry, "reference" | "about" | "party" | "amount
   if (!q) return true;
   const amount = parseAmount(q);
   return (
-    (amount.ok && amount.kobo === e.amount) ||
-    [e.reference, e.about, who(e)].some((t) => t?.toLowerCase().includes(q))
+    (amount.ok && amount.kobo === e.amount) || [e.reference, e.about, who(e)].some((t) => t?.toLowerCase().includes(q))
   );
 }
 export const fits = (f: Filters, companyId: string, e: Entry) =>

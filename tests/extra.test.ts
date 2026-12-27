@@ -370,10 +370,7 @@ describe("who sees what", () => {
       ["Alpha Commodities", 800_000_000, 0],
       ["Horizon Trading", 1_500_000_000, 0],
     ]);
-    const left = await db
-      .select({ id: s.notes.id })
-      .from(s.notes)
-      .where(eq(s.notes.companyId, theirs.id));
+    const left = await db.select({ id: s.notes.id }).from(s.notes).where(eq(s.notes.companyId, theirs.id));
     expect(left).toEqual([]);
     expect(totals((await book()).entries).count).toBe(1);
     expect((await importFile(db, practice, "a", mail)).counts.posted).toBe(1);

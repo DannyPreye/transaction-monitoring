@@ -2,7 +2,13 @@ import type { Entry } from "./ledger";
 import type { Direction, Kobo } from "./money";
 import { who } from "./rules";
 
-export type Share = { name: string; /** The bank gave a name, not only a purpose. */ named: boolean; amount: Kobo; count: number; percent: number };
+export type Share = {
+  name: string;
+  /** The bank gave a name, not only a purpose. */ named: boolean;
+  amount: Kobo;
+  count: number;
+  percent: number;
+};
 /** Who money went to or came from, the largest first. */
 export function shares(entries: Entry[], kind: Direction): Share[] {
   const list = entries.filter((e) => e.kind === kind),
