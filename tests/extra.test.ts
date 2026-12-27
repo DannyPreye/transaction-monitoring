@@ -258,6 +258,26 @@ describe("held emails", () => {
     expect(await held()).toHaveLength(1);
   });
 
+  it("asks for the date when an email's own is years away, and refuses such a date by hand", async () => {
+    await send({
+      sent: "2027-01-02T08:02:00Z",
+      body: alertA({ ref: "TXN305", amount: "NGN 100,000.00", at: "02-Jan-2072 09:00" }),
+    });
+    const [e] = await held(),
+      fill = {
+        accountId: (await book()).accounts[0].id,
+        kind: "debit",
+        amount: "100,000",
+        occurredAt: "2072-01-02T09:00",
+        reference: "TXN305",
+        why: "The year was a typing mistake",
+      };
+    expect(e).toMatchObject({ reason: "details", parts: { occurredAt: null, amount: 10_000_000 } });
+    await expect(completeHeld(db, lead, e.id, fill)).rejects.toThrow("more than a year from now");
+    await completeHeld(db, lead, e.id, { ...fill, occurredAt: "2027-01-02T09:00" });
+    expect(await closing()).toBe(7_900_000);
+  });
+
   it("spots when the bank's next balance shows that no money moved", async () => {
     await send(
       { body: alertA({ ref: "TXN301", amount: "unavailable", at: "02-Jan-2027 09:00" }) },

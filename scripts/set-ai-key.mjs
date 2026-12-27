@@ -6,6 +6,7 @@
 // and to Cloudflare as a secret of the Worker.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { aiReady } from "./ai-ready.mjs";
 
 const FILE = ".env.local",
   NAME = "OPENROUTER_API_KEY";
@@ -63,6 +64,9 @@ const old = existsSync(FILE) ? readFileSync(FILE, "utf8") : "",
 writeFileSync(FILE, [...rest, `${NAME}=${key}`, ""].join("\n"));
 console.log("Saved for this computer.");
 
+console.log("Trying both AI models…");
+const ready = await aiReady(key);
+
 console.log("Saving it for the live app…");
 const put = spawnSync("pnpm", ["exec", "wrangler", "secret", "put", NAME], {
   input: `${key}\n`,
@@ -73,4 +77,8 @@ if (put.status !== 0) {
   console.error("Cloudflare did not take it. The key is saved on this computer only.");
   process.exit(1);
 }
-console.log("Done. The live app can use AI now.");
+console.log(
+  ready
+    ? "Done. The live app can use AI now."
+    : "The key is saved, but a model did not answer. The line with ✗ above says why.",
+);

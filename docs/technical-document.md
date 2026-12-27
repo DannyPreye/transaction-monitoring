@@ -72,9 +72,9 @@ file, and which file came first, make no difference.
 | A notice about no payment        |        2 | Kept, and counted as such                       |
 
 It is also ready for things these emails do not contain: a second email that contradicts the first, other currencies, a
-sender that only looks like the bank, dates before the opening balance, dates that do not exist, and broken files. A
-person can fill in a gap, choose between two versions, or set an email aside. Each decision needs a reason, is logged,
-and can be undone.
+sender that only looks like the bank, dates before the opening balance, dates that do not exist or are far later than
+the email itself, amounts over ₦1 trillion, and broken files. A person can fill in a gap, choose between two versions,
+or set an email aside. Each decision needs a reason, is logged, and can be undone.
 
 Every email in a file gets a line that says what became of it, so the counts always add up to the file. Every
 transaction shows the email it came from, with the words that were read marked in it.
@@ -192,6 +192,8 @@ with 5,000 transactions and working out every balance takes about a tenth of a s
 ## 9. How it was tested
 
 - **Unit tests** cover reading, sums, every rule, importing in random orders, access and the AI checks.
+- **Damaged emails:** 10,000 copies of the supplied emails, broken at random, are each read whole or not at all. The
+  books stay right whatever order such emails arrive in, and no strange text can make an import slow.
 - **Browser tests** go through the brief's workflow, check that every page is accessible and fits a phone, and try to
   reach another company's data.
 - **A second program** in Python, `scripts/second_opinion.py`, works out the same figures with none of the app's code.
