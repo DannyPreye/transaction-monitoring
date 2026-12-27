@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./link";
 import { groupAlerts, RULE_ICONS } from "@/lib/groups";
 import { count } from "@/lib/money";
 import { dayOf, dayShort, whenShort } from "@/lib/time";

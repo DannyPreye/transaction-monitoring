@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { AlertStatus } from "@/components/alert-status";
 import { Arrivals } from "@/components/arrivals";
 import { Entries } from "@/components/entries";

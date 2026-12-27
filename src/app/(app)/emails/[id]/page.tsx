@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Arrivals } from "@/components/arrivals";
 import { Decide, Undo } from "@/components/held-forms";
 import { Icon } from "@/components/icons";

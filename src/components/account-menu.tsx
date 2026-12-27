@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "./link";
 import { startTransition } from "react";
 import { signOut } from "@/server/actions";
 import { Icon } from "./icons";

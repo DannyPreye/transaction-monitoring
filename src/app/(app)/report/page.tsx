@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { InsightCard } from "@/components/insight-card";
 import { STATUS } from "@/components/alert-status";
 import { Page } from "@/components/page";

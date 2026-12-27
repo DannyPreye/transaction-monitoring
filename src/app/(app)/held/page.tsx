@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Page } from "@/components/page";
 import { BackLink, LinkButton, Nothing, PageHead, Panel } from "@/components/parts";
 import { Icon } from "@/components/icons";

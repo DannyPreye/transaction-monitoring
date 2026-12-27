@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { DropZone } from "@/components/drop-zone";
 import { Icon } from "@/components/icons";
 import { Page } from "@/components/page";

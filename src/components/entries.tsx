@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./link";
 import { categoryOf } from "@/lib/category";
 import type { Entry } from "@/lib/ledger";
 import { naira } from "@/lib/money";

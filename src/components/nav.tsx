@@ -1,5 +1,6 @@
 "use client";
-import Link, { useLinkStatus } from "next/link";
+import { useLinkStatus } from "next/link";
+import Link from "./link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { Badge } from "./ui/badge";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Page } from "@/components/page";
 import { BackLink, LinkButton, Money, PageHead, Panel } from "@/components/parts";
 import type { Query } from "@/lib/filters";
@@ -73,7 +73,6 @@ export default async function ImportResult({
               <Link
                 key={l.position}
                 href={href}
-                prefetch={false}
                 title={label}
                 aria-label={label}
                 tabIndex={-1}
@@ -118,7 +117,7 @@ export default async function ImportResult({
                 <span className="num pt-px text-meta text-muted-foreground">{l.position}</span>
                 <div className="min-w-0">
                   {href ? (
-                    <Link href={href} prefetch={false} className="cover font-semibold [overflow-wrap:anywhere]">
+                    <Link href={href} className="cover font-semibold [overflow-wrap:anywhere]">
                       {l.subject || "No subject"}
                     </Link>
                   ) : (

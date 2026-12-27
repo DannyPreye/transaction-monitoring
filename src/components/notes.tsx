@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "./link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { count } from "@/lib/money";

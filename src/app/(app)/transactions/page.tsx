@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { DayBars } from "@/components/day-bars";
 import { Entries } from "@/components/entries";
 import { FilterBar } from "@/components/filter-bar";

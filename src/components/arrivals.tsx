@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./link";
 import { count } from "@/lib/money";
 import { moment } from "@/lib/time";
 import type { Arrival, SourceEmail } from "@/server/records";

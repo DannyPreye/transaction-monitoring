@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { Attention } from "@/components/attention";
 import { BankSays } from "@/components/company-tide";
 import { DayBars } from "@/components/day-bars";

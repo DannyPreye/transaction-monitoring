@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "./link";
 import { naira, type Direction, type Kobo } from "@/lib/money";
 import { momentShort } from "@/lib/time";
 import { Icon } from "./icons";

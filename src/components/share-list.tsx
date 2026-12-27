@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./link";
 import { addressFor } from "@/lib/address";
 import { count, naira, percent } from "@/lib/money";
 import type { Share } from "@/lib/shares";

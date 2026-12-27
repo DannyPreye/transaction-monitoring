@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./link";
 import { bankName } from "@/lib/banks";
 import { bankCheck } from "@/lib/ledger";
 import { naira } from "@/lib/money";

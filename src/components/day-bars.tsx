@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "./link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { addressFor, type Filters } from "@/lib/address";

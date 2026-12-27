@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./link";
 import { naira, nairaShort, type Direction, type Kobo } from "@/lib/money";
 import type { Severity } from "@/lib/rules";
 import { Icon, type IconName } from "./icons";
