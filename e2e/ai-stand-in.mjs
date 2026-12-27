@@ -64,6 +64,8 @@ createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
   req.on("end", async () => {
+    // Other programs on a computer look at open ports. Only the app sends a question.
+    if (!body) return void res.end("AI stand-in");
     const ask = JSON.parse(body),
       last = ask.messages.at(-1),
       question = ask.messages.findLast((m) => m.role === "user").content,

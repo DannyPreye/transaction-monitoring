@@ -57,7 +57,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
     <Page>
       <PageHead
         title="Transactions"
-        sub="Every payment read from the bank alert emails, each counted once"
+        sub="Every payment read from the bank alert emails, each counted once. Open one to see its email."
         actions={
           found.length > 0 && (
             <Button variant="outline" asChild>
@@ -101,7 +101,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
       </Panel>
       <Panel flush>
         {found.length ? (
-          <Entries rows={found.slice((page - 1) * PER_PAGE, page * PER_PAGE)} companies={several} />
+          <Entries rows={found.slice((page - 1) * PER_PAGE, page * PER_PAGE)} from={several ? "company" : "account"} />
         ) : (
           <Nothing
             icon="search"

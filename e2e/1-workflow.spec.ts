@@ -75,6 +75,21 @@ test("the register narrows down, and a transaction leads to its email", async ()
   const rows = page.getByRole("main").getByRole("row");
   await expect(rows.nth(1)).toBeVisible();
   for (const text of (await rows.allInnerTexts()).slice(1)) expect(text).toMatch(/24 Dec[\s\S]*−₦/);
+
+  // A category gathers payments that the bank worded differently. Asking for money in puts it away again.
+  await page.goto("/transactions");
+  await page.getByLabel("Category").selectOption({ label: "Fuel" });
+  await expect(page).toHaveURL(/category=fuel/);
+  await expect(rows.filter({ hasText: "Diesel purchase" }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByText("₦9,770,000")).toHaveCount(2);
+  await page.getByRole("radio", { name: "In" }).click();
+  await expect(page).toHaveURL(/type=credit$/);
+  await rows
+    .nth(1)
+    .getByRole("link", { name: /^The email behind/ })
+    .click();
+  await expect(page).toHaveURL(/#email$/);
+  await expect(page.locator("#email")).toBeInViewport();
 });
 
 test("an alert can be looked into, noted and resolved", async () => {

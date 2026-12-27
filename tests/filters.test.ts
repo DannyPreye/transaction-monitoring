@@ -9,6 +9,7 @@ describe("filters", () => {
       company: null,
       account: null,
       type: null,
+      category: null,
       from: null,
       to: null,
       q: "fuel",
@@ -20,7 +21,14 @@ describe("filters", () => {
     expect([f.from, f.to]).toEqual(["2026-12-24", "2026-12-30"]);
   });
   it("writes the same address it reads", () => {
-    const f = filtersOf({ company: "c1", type: "debit", from: "2026-12-24", q: "XYZ & co", page: "3" });
+    const f = filtersOf({
+      company: "c1",
+      type: "debit",
+      category: "goods",
+      from: "2026-12-24",
+      q: "XYZ & co",
+      page: "3",
+    });
     expect(filtersOf(Object.fromEntries(new URL(addressFor(f), "http://x").searchParams))).toEqual(f);
   });
   it("finds by reference, name, description or exact amount", () => {

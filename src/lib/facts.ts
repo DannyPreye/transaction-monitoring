@@ -6,7 +6,7 @@ import { groupAlerts } from "./groups";
 import { bankCheck, totals, type Day, type Entry } from "./ledger";
 import { count, naira, nairaChange, percent } from "./money";
 import { checkAll, ruleById, who, type Raised, type Refused } from "./rules";
-import { shares } from "./shares";
+import { categoryShares, shares } from "./shares";
 import { dayOf, dayShort, dayText, momentShort } from "./time";
 import { cashNow, lately, room } from "./words";
 
@@ -102,6 +102,10 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
           const ids = b.entries.filter((e) => e.kind === kind && who(e) === s.name).map((e) => e.id);
           return `${oneLine(s.name, 60)}${s.named ? "" : " (a purpose, the bank gave no name)"} | ${naira(s.amount)} | ${percent(s.percent)} | ${count(s.count, "payment")} | ${some(ids, names, 6)}`;
         }),
+    byCategory = (kind: "credit" | "debit") =>
+      categoryShares(b.entries, kind).map(
+        (s) => `${s.name} | ${naira(s.amount)} | ${percent(s.percent)} | ${count(s.count, "payment")}`,
+      ),
     general = [
       `COMPANY: ${oneLine(b.name)}`,
       ...b.accounts.map(
@@ -135,10 +139,16 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
       ...trend(b.days),
       ...(lately(b.days) ? [lately(b.days)!] : []),
       "",
-      "WHAT MONEY WENT ON: name | paid | share of money out | payments | transactions",
+      "MONEY OUT BY CATEGORY, sorted by the words in the bank's emails: category | paid | share of money out | payments",
+      ...byCategory("debit"),
+      "",
+      "MONEY OUT BY NAME: name | paid | share of money out | payments | transactions",
       ...share("debit"),
       "",
-      "WHERE MONEY CAME FROM: name | received | share of money in | payments | transactions",
+      "MONEY IN BY CATEGORY: category | received | share of money in | payments",
+      ...byCategory("credit"),
+      "",
+      "MONEY IN BY NAME: name | received | share of money in | payments | transactions",
       ...share("credit"),
       "",
       "ALERTS RAISED BY THE APP'S FIXED RULES",

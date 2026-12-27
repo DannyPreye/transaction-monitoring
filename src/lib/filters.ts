@@ -1,4 +1,5 @@
 import type { Filters } from "./address";
+import { categoryById, categoryOf } from "./category";
 import type { Entry } from "./ledger";
 import { parseAmount } from "./money";
 import { who } from "./rules";
@@ -22,6 +23,7 @@ export function filtersOf(q: Query): Filters {
     company: one(q, "company"),
     account: one(q, "account"),
     type: type === "credit" || type === "debit" ? type : null,
+    category: categoryById(one(q, "category"))?.id ?? null,
     // Dates the wrong way round are swapped, because it is clear what was meant.
     from: a && b && a > b ? b : a,
     to: a && b && a > b ? a : b,
@@ -42,6 +44,7 @@ export const fits = (f: Filters, companyId: string, e: Entry) =>
   (!f.company || f.company === companyId) &&
   (!f.account || f.account === e.accountId) &&
   (!f.type || f.type === e.kind) &&
+  (!f.category || f.category === categoryOf(e).id) &&
   (!f.from || dayOf(e.at) >= f.from) &&
   (!f.to || dayOf(e.at) <= f.to) &&
   matches(e, f.q);

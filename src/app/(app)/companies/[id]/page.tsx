@@ -10,14 +10,13 @@ import { NoteForm, NoteList } from "@/components/notes";
 import { Deep, Page } from "@/components/page";
 import { BackLink, Facts, Fit, LinkButton, Nothing, Panel, Stat } from "@/components/parts";
 import { RefChip } from "@/components/ref-chip";
-import { ShareList } from "@/components/share-list";
+import { SpentOn } from "@/components/spent-on";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Key, Waterline } from "@/components/waterline";
 import { bankName } from "@/lib/banks";
 import { blocks } from "@/lib/chart";
 import { bankCheck, totals } from "@/lib/ledger";
 import { count, naira, nairaChange } from "@/lib/money";
-import { shares } from "@/lib/shares";
 import { dayOf, dayShort, dayText, momentShort } from "@/lib/time";
 import { cashNow, room, standing } from "@/lib/words";
 import { shownInsight } from "@/server/ai/shown";
@@ -171,12 +170,8 @@ export default async function Company({ params }: { params: Promise<{ id: string
                 </details>
               </Panel>
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                <Panel title="What money went on" note="The bank’s emails give a purpose more often than a name">
-                  <ShareList shares={shares(b.entries, "debit")} type="debit" company={id} />
-                </Panel>
-                <Panel title="Where money came from" note="The bank’s emails give a purpose more often than a name">
-                  <ShareList shares={shares(b.entries, "credit")} type="credit" company={id} />
-                </Panel>
+                <SpentOn title="What money went on" entries={b.entries} type="debit" company={id} />
+                <SpentOn title="Where money came from" entries={b.entries} type="credit" company={id} />
               </div>
               <Panel
                 title="Latest transactions"

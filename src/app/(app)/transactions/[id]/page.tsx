@@ -6,6 +6,7 @@ import { BackLink, Level, LinkButton, Money, Panel } from "@/components/parts";
 import { SourceEmail } from "@/components/source-email";
 import { Waterline } from "@/components/waterline";
 import { bankName } from "@/lib/banks";
+import { categoryOf } from "@/lib/category";
 import { RULE_ICONS } from "@/lib/groups";
 import { naira } from "@/lib/money";
 import { who } from "@/lib/rules";
@@ -90,6 +91,7 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
           { label: "Date and time", value: moment(e.at), field: "time" },
           { label: "Description", value: e.about ?? "none given", field: "about" },
           ...(e.party ? [{ label: e.kind === "credit" ? "From" : "To", value: e.party, field: "about" as const }] : []),
+          { label: "Category", value: categoryOf(e).name, field: "about" },
           { label: "Reference", value: <span className="code">{e.reference}</span>, field: "reference" },
           {
             label: "Balance in the email",

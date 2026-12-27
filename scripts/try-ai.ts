@@ -42,6 +42,8 @@ async function main() {
     { q: "How much cash does Alpha have now?", has: [/2,655,000|2\.66m|2\.655/] },
     { q: "Why did Alpha fall below its minimum on 26 December?", has: [/TXN026/, /395,000|395k/] },
     { q: "Who does Alpha pay the most?", has: [/XYZ Suppliers/, /17,760,000|17\.76m|22\.3/] },
+    // The bank's emails say "Fuel supplier" and "Diesel purchase".
+    { q: "How much did Alpha spend on fuel?", has: [/9,770,000|9\.77m/] },
     { q: "Which company is at more risk right now, and why?", has: [/Alpha/] },
     { q: "How much money came into Horizon on 24 December?", has: [exact(into24)] },
     { q: "What was Horizon's lowest balance, and when?", has: [/9,280,000|9\.28m/, /HB021/] },

@@ -67,7 +67,7 @@ export function SourceEmail({
         </Card>
         {below}
       </div>
-      <Card className="gap-0 py-0">
+      <Card id="email" className="scroll-mt-24 gap-0 py-0">
         <div className="border-b bg-muted px-5 py-4 text-meta [overflow-wrap:anywhere]">
           <h2 className="mb-1.5 text-base font-semibold">{head.subject || "No subject"}</h2>
           <div>

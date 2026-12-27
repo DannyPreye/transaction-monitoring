@@ -3,7 +3,7 @@ import { addressFor } from "@/lib/address";
 import { count, naira, percent } from "@/lib/money";
 import type { Share } from "@/lib/shares";
 
-/** Who money went to or came from. The bars share one scale, so they can be compared. */
+/** Names or categories with what each came to. The bars share one scale, so they can be compared. */
 export function ShareList({
   shares,
   type,
@@ -18,7 +18,7 @@ export function ShareList({
   if (!shares.length) return <p className="text-muted-foreground">Nothing yet.</p>;
   const shown = shares.slice(0, most),
     rest = shares.slice(most),
-    top = shown[0].percent;
+    top = Math.max(...shown.map((s) => s.percent));
   return (
     <>
       <ul className="grid grid-cols-1 gap-1">
@@ -26,7 +26,11 @@ export function ShareList({
           <li key={s.name} className="group relative -mx-2 rounded-md px-2 py-1.5 hover:bg-muted">
             <div className="flex items-baseline justify-between gap-3">
               <Link
-                href={addressFor({ company, type, q: s.name === "no name given" ? "" : s.name })}
+                href={addressFor(
+                  s.category
+                    ? { company, category: s.category }
+                    : { company, type, q: s.name === "no name given" ? "" : s.name },
+                )}
                 className="cover min-w-0 font-medium [overflow-wrap:anywhere]"
               >
                 {s.name}

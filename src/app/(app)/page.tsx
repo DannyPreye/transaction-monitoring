@@ -135,7 +135,7 @@ export default async function Overview() {
             </Link>
           }
         >
-          <Entries rows={entries.slice(0, 8)} companies={several} />
+          <Entries rows={entries.slice(0, 8)} from={several ? "company" : undefined} />
         </Panel>
       </Page>
     </>

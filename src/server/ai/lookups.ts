@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Known } from "@/lib/ai-check";
 import { merge } from "@/lib/ai-check";
 import { addressFor } from "@/lib/address";
+import { CATEGORIES, CATEGORY_NAMES, categoryOf } from "@/lib/category";
 import { companyFacts, entryLine, namesFor, oneLine, own, type Names } from "@/lib/facts";
 import { figuresIn, same } from "@/lib/figures";
 import type { Step } from "@/lib/insight";
@@ -24,6 +25,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     find_transactions: z.object({
       company: naming,
       direction: z.enum(["in", "out"]).nullish(),
+      category: z.enum(CATEGORY_NAMES).nullish(),
       from: day.nullish(),
       to: day.nullish(),
       min_naira: z.number().nonnegative().nullish(),
@@ -54,15 +56,16 @@ const says = (description: string, more: object = {}) => ({ type: ["string", "nu
 export const toolsFor = (lead: boolean): Tool[] => [
   tool(
     "company_overview",
-    "Where a company stands: cash now, its minimum, totals, every day's figures, who was paid most, where money came from, alerts with their reasons, and refused payments. Start here for most questions, and for any that compare companies.",
+    "Where a company stands: cash now, its minimum, totals, every day's figures, money in and out by category and by name, alerts with their reasons, and refused payments. Start here for most questions, and for any that compare companies.",
     { company: COMPANY },
   ),
   tool(
     "find_transactions",
-    "Finds transactions, and gives how many there are, their total, average, largest and smallest, and a list. Use it for one payee, one stretch of days or one size of payment.",
+    "Finds transactions, and gives how many there are, their total, average, largest and smallest, and a list. Use it for one payee, one category, one stretch of days or one size of payment.",
     {
       company: COMPANY,
       direction: says("in or out", { enum: ["in", "out", null] }),
+      category: says("What the payments were for", { enum: [...CATEGORY_NAMES, null] }),
       from: says("First day, as 2026-12-27"),
       to: says("Last day, as 2026-12-28"),
       min_naira: { type: ["number", "null"], description: "Smallest amount in naira" },
@@ -145,8 +148,10 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
       const kind = x.direction === "in" ? "credit" : x.direction === "out" ? "debit" : null,
         [from, to] = x.from && x.to && x.from > x.to ? [x.to, x.from] : [x.from, x.to],
         q = x.text?.trim().toLowerCase(),
+        sorts = CATEGORIES.filter((c) => c.name === x.category && (!kind || c.kind === kind)),
         fits = (e: Entry) =>
           (!kind || e.kind === kind) &&
+          (!x.category || sorts.includes(categoryOf(e))) &&
           (!from || dayOf(e.at) >= from) &&
           (!to || dayOf(e.at) <= to) &&
           (!x.min_naira || e.amount >= x.min_naira * 100) &&
@@ -174,6 +179,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
         what = [
           kind === "credit" ? "payments in" : kind === "debit" ? "payments out" : "transactions",
           one && `of ${shortName(one.name)}`,
+          x.category && `in “${x.category}”`,
           q && `with “${x.text!.trim()}”`,
           x.min_naira && `from ${nairaShort(x.min_naira * 100)}`,
           x.max_naira && `up to ${nairaShort(x.max_naira * 100)}`,
@@ -196,7 +202,14 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
         step: {
           say: `Looked at ${hits.length.toLocaleString("en-US")} ${what.filter(Boolean).join(" ")}`,
           // The register cannot narrow by a range of amounts, so then the link shows a little more.
-          href: addressFor({ company: one?.id, type: kind, from, to, q: x.text?.trim() ?? "" }),
+          href: addressFor({
+            company: one?.id,
+            type: kind,
+            category: sorts.length === 1 ? sorts[0].id : null,
+            from,
+            to,
+            q: x.text?.trim() ?? "",
+          }),
         },
       };
     },

@@ -237,7 +237,6 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       await expect(go(lead, books, "Go round and round")).rejects.toSatisfy(down("failed"));
       expect(ai.sent).toHaveLength(7);
       expect(ai.sent[6].tool_choice).toBe("none");
-      ai.will(...Array.from({ length: 0 }, () => ({})));
     });
     it("limits how many one person can ask", async () => {
       for (let i = 0; i < 40; i++) ai.will({ content: "I can help with cash." });
@@ -251,13 +250,22 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       text = (name: string, args: object, l = look()) => l.call(name, JSON.stringify(args)).text;
     it("gives the figures in the answer key", () => {
       expect(text("company_overview", { company: "horizon" })).toContain("Cash now, our estimate: ₦14,880,000");
-      expect(text("company_overview", {})).toContain("Cash now across them, our estimate".slice(0, 8));
+      expect(text("company_overview", {})).toMatch(/COMPANY: Alpha Commodities[\s\S]+COMPANY: Horizon Trading/);
       expect(text("cash_at", { company: "Alpha", when: "2026-12-26" })).toContain("₦395,000");
       expect(text("cash_at", { company: "Alpha", when: "2026-12-20" })).toContain("₦8,000,000");
       expect(text("find_transactions", { direction: "out", min_naira: 10_000_001 })).toMatch(/^4 transactions found\./);
       expect(text("find_transactions", { company: "Alpha", from: "2026-12-31", to: "2026-12-27" })).toMatch(
         /^\d+ transactions found/,
       );
+    });
+    it("finds what was spent on one thing, whatever the bank called it", () => {
+      const l = look(),
+        fuel = l.call("find_transactions", JSON.stringify({ company: "Alpha", category: "Fuel" }));
+      expect(fuel.text).toMatch(/^7 transactions found\.\nMoney out: 7 payments, total ₦9,770,000,/);
+      expect(fuel.text).toContain("Diesel purchase");
+      expect(fuel.step).toMatchObject({ say: "Looked at 7 transactions of Alpha in “Fuel”" });
+      expect(fuel.step?.href).toMatch(/^\/transactions\?company=[^&]+&category=fuel$/);
+      expect(text("company_overview", { company: "Alpha" })).toContain("Storage | ₦19,490,000 | 24.5% | 7 payments");
     });
     it("does sums only with figures it gave out", () => {
       const l = look();

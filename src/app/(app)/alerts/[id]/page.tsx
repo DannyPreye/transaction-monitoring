@@ -16,7 +16,7 @@ import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
 import { alertWith, notesFor, orMissing } from "@/server/records";
-import { chartOf } from "@/server/view";
+import { chartOf, rowsOf } from "@/server/view";
 
 export const metadata = { title: "Alert" };
 const MOST = 40;
@@ -116,12 +116,7 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
               }
               flush
             >
-              <Entries
-                rows={entries
-                  .slice(-MOST)
-                  .toReversed()
-                  .map((e) => ({ ...e, floor: b.limits.floor }))}
-              />
+              <Entries rows={rowsOf(b, entries.slice(-MOST)).reverse()} />
               {entries.length > MOST && (
                 <p className="border-t px-5 py-3 text-meta text-muted-foreground">
                   The newest {MOST} are shown.{" "}

@@ -3,6 +3,7 @@ import { and, count, desc, eq, isNull, ne } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
+import { bankName } from "@/lib/banks";
 import { blocks, edges, type Block } from "@/lib/chart";
 import type { Day, Entry } from "@/lib/ledger";
 import { who } from "@/lib/rules";
@@ -88,10 +89,21 @@ export function chartOf(b: CompanyBooks): {
     ],
   };
 }
+/** Transactions with the company and account they belong to, as the lists show them. */
+export function rowsOf(b: CompanyBooks, entries = b.entries) {
+  const accounts = new Map(b.accounts.map((a) => [a.id, `${bankName(a.bank)} ••${a.last4}`]));
+  return entries.map((e) => ({
+    ...e,
+    companyId: b.id,
+    company: b.name,
+    account: accounts.get(e.accountId)!,
+    floor: b.limits.floor,
+  }));
+}
 /** Every transaction of these companies in one list, the newest first. */
 export const register = (books: CompanyBooks[]) =>
   books
-    .flatMap((b) => b.entries.map((e) => ({ ...e, companyId: b.id, company: b.name, floor: b.limits.floor })))
+    .flatMap((b) => rowsOf(b))
     .sort((x, y) => x.at.getTime() - y.at.getTime())
     .reverse();
 export const chip = (e: Entry): Chip => ({
