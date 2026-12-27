@@ -18,9 +18,13 @@ async function load(db: Db, where: SQL | undefined): Promise<CompanyBooks[]> {
   const companies = await db.select().from(s.companies).where(where).orderBy(asc(s.companies.name));
   if (!companies.length) return [];
   const ids = companies.map((c) => c.id);
-  const [accounts, rows, refused] = await Promise.all([
-    db.select().from(s.accounts).where(inArray(s.accounts.companyId, ids)).orderBy(asc(s.accounts.createdAt)),
-    db
+  // One after another, because this also runs inside a transaction, and that has a single connection.
+  const accounts = await db
+      .select()
+      .from(s.accounts)
+      .where(inArray(s.accounts.companyId, ids))
+      .orderBy(asc(s.accounts.createdAt)),
+    rows = await db
       .select({
         id: s.transactions.id,
         companyId: s.transactions.companyId,
@@ -36,7 +40,7 @@ async function load(db: Db, where: SQL | undefined): Promise<CompanyBooks[]> {
       })
       .from(s.transactions)
       .where(inArray(s.transactions.companyId, ids)),
-    db
+    refused = await db
       .select({
         id: s.failedPayments.id,
         companyId: s.failedPayments.companyId,
@@ -50,8 +54,7 @@ async function load(db: Db, where: SQL | undefined): Promise<CompanyBooks[]> {
       })
       .from(s.failedPayments)
       .where(inArray(s.failedPayments.companyId, ids))
-      .orderBy(asc(s.failedPayments.occurredAt)),
-  ]);
+      .orderBy(asc(s.failedPayments.occurredAt));
   return companies.map((c) => {
     const own = accounts.filter((a) => a.companyId === c.id),
       entries: Entry[] = runBalances(

@@ -72,11 +72,25 @@ export async function signOut() {
 /* ---- Importing ---- */
 export async function importEmails(_: FormState, f: FormData) {
   return act(async (db, v) => {
-    const file = f.get("file");
-    if (!(file instanceof File) || !file.size) throw new Refused("Choose a file first.");
+    const files = f.getAll("file").filter((x): x is File => x instanceof File && x.size > 0);
+    if (!files.length) throw new Refused("Choose a file first.");
     await limitUse(db, "import", v.userId, 60);
-    const { importId } = await importFile(db, v, file.name, new Uint8Array(await file.arrayBuffer()));
-    return { to: `/import/${importId}` };
+    const done = [];
+    for (const file of files) {
+      try {
+        done.push(await importFile(db, v, file.name, new Uint8Array(await file.arrayBuffer())));
+      } catch (e) {
+        // With several files, say which one it was, and what already went in.
+        if (e instanceof BadFile && files.length > 1)
+          throw new Refused(
+            `${file.name}: ${e.message}${done.length ? ` The ${count(done.length, "file")} before it went in.` : ""}`,
+          );
+        throw e;
+      }
+    }
+    if (done.length === 1) return { to: `/import/${done[0].importId}` };
+    const all = done.reduce((a, d) => a + d.counts.posted, 0);
+    return { done: `${count(done.length, "file")} imported, ${count(all, "new transaction")}.` };
   });
 }
 export async function startPracticeAgain() {
@@ -99,7 +113,7 @@ export async function setHeldAside(id: string, _: FormState, f: FormData) {
     return { to: "/held" };
   });
 }
-export async function useHeldInstead(id: string, _: FormState, f: FormData) {
+export async function replaceWithThis(id: string, _: FormState, f: FormData) {
   return act(async (db, v) => {
     const { transactionId } = await replaceWithHeld(db, v, id, plain(f));
     return { to: `/transactions/${transactionId}` };

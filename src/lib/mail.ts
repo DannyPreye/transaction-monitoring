@@ -1,3 +1,4 @@
+import { MAX_BYTES } from "./size";
 import Papa from "papaparse";
 import PostalMime from "postal-mime";
 
@@ -19,8 +20,7 @@ export type MailFile = {
   broken: Broken[];
 };
 
-export const MAX_BYTES = 8 * 1024 * 1024,
-  MAX_EMAILS = 5_000;
+export const MAX_EMAILS = 5_000;
 
 /** Something wrong with the whole file. The message is written for the person who chose it. */
 export class BadFile extends Error {}

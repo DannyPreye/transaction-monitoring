@@ -27,9 +27,9 @@ async function openLocal(): Promise<Db> {
     pool.on("error", (e) => console.error("Database connection dropped", e.message));
     return drizzle(pool, { schema }) as unknown as Db;
   }
-  // Never packed into the live app: the name is only known while running.
-  const lite = "@electric-sql/pglite",
-    driver = "drizzle-orm/pglite";
+  // Never packed into the live app. The names come from the environment first, so the build cannot see what they are.
+  const lite = process.env.EMBEDDED_DB ?? "@electric-sql/pglite",
+    driver = process.env.EMBEDDED_DB_DRIVER ?? "drizzle-orm/pglite";
   const { PGlite } = (await import(
     /* webpackIgnore: true */ /* turbopackIgnore: true */ lite
   )) as typeof import("@electric-sql/pglite");

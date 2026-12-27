@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
-import { isId, NotFound, visible, type Viewer } from "./access";
+import type { LineResult } from "@/lib/results";
+import { assertLead, isId, NotFound, visible, type Viewer } from "./access";
 import { alertFor } from "./alerts";
 import { oneBook } from "./view";
 
@@ -180,4 +181,161 @@ export async function alertWith(v: Viewer, id: string) {
     newer: like[at - 1]?.id,
     older: at < 0 ? undefined : like[at + 1]?.id,
   };
+}
+
+/* ---- Imports and the emails in them, for leads ---- */
+const inHouse = (v: Viewer) => {
+  assertLead(v);
+  return eq(s.emails.institutionId, v.institutionId);
+};
+/** Past imports, the newest first, with what became of the emails in each. */
+export async function importsFor(v: Viewer) {
+  assertLead(v);
+  const db = await getDb(),
+    rows = await db
+      .select({
+        id: s.imports.id,
+        fileName: s.imports.fileName,
+        importedAt: s.imports.importedAt,
+        by: s.user.name,
+        result: s.importLines.result,
+        n: count(),
+      })
+      .from(s.imports)
+      .innerJoin(s.importLines, eq(s.importLines.importId, s.imports.id))
+      .leftJoin(s.user, eq(s.user.id, s.imports.importedBy))
+      .where(eq(s.imports.institutionId, v.institutionId))
+      .groupBy(s.imports.id, s.user.name, s.importLines.result)
+      .orderBy(desc(s.imports.importedAt));
+  return [...Map.groupBy(rows, (r) => r.id).values()].slice(0, 50).map((some) => ({
+    id: some[0].id,
+    fileName: some[0].fileName,
+    importedAt: some[0].importedAt,
+    by: some[0].by,
+    counts: Object.fromEntries(some.map((r) => [r.result, r.n])) as Partial<Record<LineResult, number>>,
+    total: some.reduce((a, r) => a + r.n, 0),
+  }));
+}
+/** One import, line by line. */
+export async function importWith(v: Viewer, id: string) {
+  assertLead(v);
+  if (!isId(id)) throw new NotFound("That import");
+  const db = await getDb(),
+    [file] = await db
+      .select({
+        id: s.imports.id,
+        fileName: s.imports.fileName,
+        format: s.imports.format,
+        importedAt: s.imports.importedAt,
+        by: s.user.name,
+      })
+      .from(s.imports)
+      .leftJoin(s.user, eq(s.user.id, s.imports.importedBy))
+      .where(and(eq(s.imports.id, id), eq(s.imports.institutionId, v.institutionId)));
+  if (!file) throw new NotFound("That import");
+  const lines = await db
+    .select({
+      position: s.importLines.position,
+      result: s.importLines.result,
+      why: s.importLines.why,
+      emailId: s.importLines.emailId,
+      subject: s.emails.subject,
+      sender: s.emails.sender,
+      now: s.emails.result,
+      transactionId: s.emails.transactionId,
+      reference: s.transactions.reference,
+      kind: s.transactions.kind,
+      amount: s.transactions.amount,
+    })
+    .from(s.importLines)
+    .leftJoin(s.emails, eq(s.emails.id, s.importLines.emailId))
+    .leftJoin(s.transactions, eq(s.transactions.id, s.emails.transactionId))
+    .where(eq(s.importLines.importId, id))
+    .orderBy(asc(s.importLines.position));
+  return { ...file, lines };
+}
+
+/** Emails that wait for a person, and the latest ones a person decided. */
+export async function heldFor(v: Viewer) {
+  const mine = inHouse(v),
+    db = await getDb(),
+    columns = {
+      id: s.emails.id,
+      subject: s.emails.subject,
+      sender: s.emails.sender,
+      sentAt: s.emails.sentAt,
+      result: s.emails.result,
+      reason: s.emails.reason,
+      why: s.emails.why,
+      parts: s.emails.parts,
+      settledAt: s.emails.settledAt,
+      settledWhy: s.emails.settledWhy,
+      settledBy: s.user.name,
+    },
+    waiting = await db
+      .select(columns)
+      .from(s.emails)
+      .leftJoin(s.user, eq(s.user.id, s.emails.settledBy))
+      .where(and(mine, eq(s.emails.result, "held")))
+      .orderBy(desc(s.emails.sentAt)),
+    decided = await db
+      .select(columns)
+      .from(s.emails)
+      .leftJoin(s.user, eq(s.user.id, s.emails.settledBy))
+      .where(and(mine, isNotNull(s.emails.settledAt)))
+      .orderBy(desc(s.emails.settledAt))
+      .limit(20);
+  return { waiting, decided };
+}
+
+/** Any one email, whatever became of it. */
+export async function emailWith(v: Viewer, id: string) {
+  const mine = inHouse(v);
+  if (!isId(id)) throw new NotFound("That email");
+  const db = await getDb(),
+    [e] = await db
+      .select({
+        ...emailColumns,
+        reason: s.emails.reason,
+        why: s.emails.why,
+        parts: s.emails.parts,
+        transactionId: s.emails.transactionId,
+        settledAt: s.emails.settledAt,
+        settledWhy: s.emails.settledWhy,
+        settledBy: s.user.name,
+      })
+      .from(s.emails)
+      .leftJoin(s.user, eq(s.user.id, s.emails.settledBy))
+      .where(and(eq(s.emails.id, id), mine));
+  if (!e) throw new NotFound("That email");
+  return { ...e, arrivals: await arrivals(e.id) };
+}
+
+/* ---- Settings ---- */
+/** Who can sign in here, and what each of them may see. */
+export async function peopleFor(v: Viewer) {
+  assertLead(v);
+  const db = await getDb(),
+    people = await db
+      .select({ id: s.user.id, name: s.user.name, email: s.user.email, role: s.user.role })
+      .from(s.user)
+      .where(and(eq(s.user.institutionId, v.institutionId), isNull(s.user.disabledAt)))
+      .orderBy(asc(s.user.createdAt)),
+    given = await db
+      .select({ userId: s.userCompanies.userId, name: s.companies.name })
+      .from(s.userCompanies)
+      .innerJoin(s.companies, eq(s.companies.id, s.userCompanies.companyId))
+      .where(eq(s.companies.institutionId, v.institutionId));
+  return people.map((p) => ({ ...p, companies: given.filter((g) => g.userId === p.id).map((g) => g.name) }));
+}
+/** The latest things people did here. */
+export async function activityFor(v: Viewer, most = 40) {
+  assertLead(v);
+  return (await getDb())
+    .select({ id: s.activity.id, summary: s.activity.summary, at: s.activity.at, by: s.user.name })
+    .from(s.activity)
+    .leftJoin(s.user, eq(s.user.id, s.activity.actorId))
+    .where(eq(s.activity.institutionId, v.institutionId))
+    .orderBy(desc(s.activity.at))
+    .limit(most);
 }

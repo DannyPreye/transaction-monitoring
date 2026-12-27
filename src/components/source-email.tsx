@@ -15,6 +15,7 @@ export function SourceEmail({
   text,
   marks,
   head,
+  below,
   children,
 }: {
   title: string;
@@ -22,6 +23,7 @@ export function SourceEmail({
   text: string;
   marks: Mark[];
   head: { from: string; subject: string; sent: string | null; to: string | null };
+  /** Shown under what was read. */ below?: React.ReactNode;
   /** Shown under the email. */ children?: React.ReactNode;
 }) {
   const [on, setOn] = useState<Field | null>(null),
@@ -46,22 +48,25 @@ export function SourceEmail({
   parts.push(text.slice(at));
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <Card className="gap-3 px-5">
-        <h2>{title}</h2>
-        <dl className="-mx-2">
-          {read.map((r) => (
-            <div
-              key={r.label}
-              className={`flex items-baseline justify-between gap-5 rounded-md border-b px-2 py-2.5 last:border-b-0 ${on && on === r.field ? "bg-marker/45" : ""}`}
-              onPointerEnter={() => setOn(r.field && marked.has(r.field) ? r.field : null)}
-              onPointerLeave={() => setOn(null)}
-            >
-              <dt className="shrink-0 text-muted-foreground">{r.label}</dt>
-              <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">{r.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
+      <div className="grid min-w-0 gap-4">
+        <Card className="gap-3 px-5">
+          <h2>{title}</h2>
+          <dl className="-mx-2">
+            {read.map((r) => (
+              <div
+                key={r.label}
+                className={`flex items-baseline justify-between gap-5 rounded-md border-b px-2 py-2.5 last:border-b-0 ${on && on === r.field ? "bg-marker/45" : ""}`}
+                onPointerEnter={() => setOn(r.field && marked.has(r.field) ? r.field : null)}
+                onPointerLeave={() => setOn(null)}
+              >
+                <dt className="shrink-0 text-muted-foreground">{r.label}</dt>
+                <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+        {below}
+      </div>
       <Card className="gap-0 py-0">
         <div className="border-b bg-muted px-5 py-4 text-meta [overflow-wrap:anywhere]">
           <h2 className="mb-1.5 text-base font-semibold">{head.subject || "No subject"}</h2>
