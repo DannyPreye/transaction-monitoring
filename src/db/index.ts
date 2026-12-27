@@ -1,23 +1,13 @@
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { cache } from "react";
+import { cloudflare } from "@/lib/cloudflare";
 import * as schema from "./schema";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** Neon asks for `require`; pg already treats that as `verify-full`, so say so and keep it that way in later versions. */
 export const strict = (url: string) => url.replace("sslmode=require", "sslmode=verify-full");
-
-/** The database link Cloudflare gives the app, when it is running there. */
-function hyperdrive(): string | undefined {
-  try {
-    return (getCloudflareContext().env as { HYPERDRIVE?: { connectionString: string } }).HYPERDRIVE?.connectionString;
-  } catch {
-    return undefined;
-  }
-}
 
 type Holder = { __waterlineDb?: Promise<Db> };
 /** On this computer: the embedded database on disk, or the one in DATABASE_URL. Opened once and shared. */
@@ -39,13 +29,22 @@ async function openLocal(): Promise<Db> {
   return drizzleLite(new PGlite(process.env.PGLITE_DIR ?? ".data/pg"), { schema }) as unknown as Db;
 }
 
+/** On Cloudflare: the database of each request that is being answered. */
+const perRequest = new WeakMap<object, Db>();
 /**
- * The database for this request. On Cloudflare every request opens its own connection, because one made
- * for an earlier request cannot be used again; Hyperdrive keeps the real connections warm behind it.
+ * The database. On Cloudflare a connection cannot outlive its request, so each request opens a few of its own and uses
+ * them for all its questions; they close with it. Hyperdrive keeps the real connections warm behind them.
  */
-export const getDb = cache(async (): Promise<Db> => {
-  const link = hyperdrive();
-  if (link) return drizzle(new Pool({ connectionString: link, maxUses: 1 }), { schema }) as unknown as Db;
-  const holder = globalThis as unknown as Holder;
-  return (holder.__waterlineDb ??= openLocal());
-});
+export async function getDb(): Promise<Db> {
+  const here = cloudflare(),
+    link = here?.env.HYPERDRIVE?.connectionString;
+  if (!here || !link) return ((globalThis as unknown as Holder).__waterlineDb ??= openLocal());
+  let db = perRequest.get(here.ctx);
+  if (!db) {
+    // Cloudflare allows six open connections for a request, and AI needs one of them.
+    const pool = new Pool({ connectionString: link, max: 4, idleTimeoutMillis: 0 });
+    pool.on("error", (e) => console.error("Database connection dropped:", e.message));
+    perRequest.set(here.ctx, (db = drizzle(pool, { schema }) as unknown as Db));
+  }
+  return db;
+}

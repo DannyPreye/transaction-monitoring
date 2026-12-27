@@ -105,6 +105,7 @@ test("an alert can be looked into, noted and resolved", async () => {
   await page.getByRole("radio", { name: "Resolved" }).click();
   await page.locator("textarea[name=note]").fill("Settled with the supplier.");
   await page.getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(page.getByText("Alert resolved.")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Resolved" })).toHaveAttribute("aria-checked", "true");
   await page.goto("/alerts?show=resolved");
   await expect(page.getByRole("link", { name: /The bank refused TXNFAILED/ })).toBeVisible();
@@ -186,6 +187,7 @@ test("adding an unknown account reads its waiting email again", async () => {
 test("later emails move the figures: new, late, repeated, contradicting and unknown ones", async () => {
   await page.goto("/settings");
   await page.getByRole("button", { name: "Clear it and start again" }).click();
+  await expect(page.getByText("The practice workspace is empty again.").first()).toBeVisible();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Nothing imported yet" })).toBeVisible();
   await bringIn(file(MAILBOX));
@@ -209,6 +211,8 @@ const useIt = async (why: string) => {
   await page.getByRole("radio", { name: "Use this email" }).click();
   await page.getByLabel("How do you know?").fill(why);
   await page.getByRole("button", { name: "Use this email instead" }).click();
+  // The choices go away once it is saved.
+  await expect(page.getByRole("radio", { name: "Use this email" })).toHaveCount(0);
 };
 test("a contradicting email can take the place of the recorded one, and back again", async () => {
   await page.goto("/held");

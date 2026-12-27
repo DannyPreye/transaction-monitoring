@@ -1,4 +1,5 @@
 import "server-only";
+import { seeThrough } from "@/lib/cloudflare";
 import { AiDown } from "./ai/openrouter";
 import { Refused } from "./access";
 import { siteUrl } from "./site";
@@ -21,7 +22,7 @@ export function inSteps<S, T>(run: (say: (step: S) => void) => Promise<T>) {
           }
         };
         try {
-          send({ done: await run((step) => send({ step })) });
+          send({ done: await seeThrough(run((step) => send({ step }))) });
         } catch (e) {
           const expected = e instanceof Refused || e instanceof AiDown;
           if (!expected) console.error(e);

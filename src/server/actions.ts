@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { ZodError } from "zod";
 import { getDb, type Db } from "@/db";
+import { seeThrough } from "@/lib/cloudflare";
 import { BadFile } from "@/lib/mail";
 import { limitsFrom } from "@/lib/limits";
 import { insidePath } from "@/lib/paths";
@@ -26,8 +27,9 @@ function marked(e: ZodError): FormState {
     n = Object.keys(fields).length;
   return { error: `Check the ${n === 1 ? "answer" : `${n} answers`} marked in red.`, fields, n: Date.now() };
 }
-/** Signs in, runs, and turns expected problems into words. Unexpected ones are logged, never shown. */
-async function act(run: (db: Db, v: Viewer) => Promise<Outcome>): Promise<FormState> {
+/** Checks who it is, runs, and turns expected problems into words. Unexpected ones are logged, never shown. */
+const act = (run: (db: Db, v: Viewer) => Promise<Outcome>) => seeThrough(outcomeOf(run));
+async function outcomeOf(run: (db: Db, v: Viewer) => Promise<Outcome>): Promise<FormState> {
   const v = await requireViewer();
   let out: Outcome;
   try {
