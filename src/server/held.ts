@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { BANKS, bankName } from "@/lib/banks";
-import { orderOf, partyIn, type Parts, type Whole } from "@/lib/banks/read";
+import { partyIn, type Parts, type Whole } from "@/lib/banks/read";
 import type { Entry } from "@/lib/ledger";
 import { limitsSchema } from "@/lib/limits";
 import { count, naira, parseAmount, type Kobo } from "@/lib/money";

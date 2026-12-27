@@ -165,15 +165,13 @@ export async function addNote(db: Db, v: Viewer, on: { companyId?: string; alert
   const input = noteInput.parse(raw),
     alert = on.alertId ? await alertFor(db, v, on.alertId) : null,
     companyId = alert?.companyId ?? (await companyFor(db, v, on.companyId)).id;
-  await db
-    .insert(s.notes)
-    .values({
-      ...input,
-      dueOn: input.kind === "action" ? input.dueOn : null,
-      companyId,
-      alertId: alert?.id,
-      authorId: v.userId,
-    });
+  await db.insert(s.notes).values({
+    ...input,
+    dueOn: input.kind === "action" ? input.dueOn : null,
+    companyId,
+    alertId: alert?.id,
+    authorId: v.userId,
+  });
   await record(
     db,
     v,

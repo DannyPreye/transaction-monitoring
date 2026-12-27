@@ -42,6 +42,8 @@ export type Rule = {
   name: string;
   /** What it looks for, in one sentence, with this company's own limits in it. */
   about: (l: Limits) => string;
+  /** One line for several of these at once. */
+  many: (n: number) => string;
   check: (b: Books) => Raised[];
 };
 
@@ -56,6 +58,7 @@ const lowBalance: Rule = {
   id: "low-balance",
   name: "Below the minimum balance",
   about: (l) => `Cash falls below ${naira(l.floor)}.`,
+  many: (n) => `Cash fell below the minimum ${n} times`,
   check(b) {
     const { floor } = b.limits,
       dips: Entry[][] = [];
@@ -101,6 +104,7 @@ const largePayment: Rule = {
   id: "large-payment",
   name: "Large payment out",
   about: (l) => `One payment out is over ${naira(l.large)}.`,
+  many: (n) => `${n} large payments out`,
   check: (b) =>
     b.entries
       .filter((e) => e.kind === "debit" && e.amount > b.limits.large)
@@ -129,6 +133,7 @@ const refusedPayment: Rule = {
   id: "failed-payment",
   name: "Payment refused by the bank",
   about: () => "The bank refuses a payment, for example because there is not enough money.",
+  many: (n) => `${n} payments were refused by the bank`,
   check: (b) =>
     b.refused.map((f) => {
       const before = balanceBefore(b, f.at),
@@ -175,6 +180,7 @@ const straightOut: Rule = {
   name: "Money in and straight out",
   about: (l) =>
     `At least ${percent(l.passShare)} of a payment in leaves again within ${count(l.passMinutes, "minute")}, ${count(l.passTimes, "time")} or more.`,
+  many: (n) => `Money went straight out again, ${n} times over`,
   check(b) {
     const pairs = passThrough(b);
     if (pairs.length < b.limits.passTimes) return [];
@@ -222,6 +228,7 @@ const outflowJump: Rule = {
   id: "outflow-jump",
   name: "Sudden jump in money out",
   about: (l) => `A day's money out is over ${l.jumpTimes} times the average of the five days before.`,
+  many: (n) => `Money out jumped ${n} times`,
   check: (b) =>
     jumps(b, (d) => d.moneyOut).map((run) => {
       const [first, last] = [run[0].day.day, run.at(-1)!.day.day],
@@ -247,6 +254,7 @@ const activityJump: Rule = {
   id: "activity-jump",
   name: "Sudden jump in activity",
   about: (l) => `A day has over ${l.jumpTimes} times as many transactions as the average of the five days before.`,
+  many: (n) => `${n} unusually busy spells`,
   check: (b) =>
     jumps(b, (d) => d.count).map((run) => {
       const [first, last] = [run[0].day.day, run.at(-1)!.day.day],
@@ -275,6 +283,7 @@ const drain: Rule = {
   id: "drain",
   name: "More going out than coming in",
   about: (l) => `Money out is higher than money in for ${count(l.drainDays, "day")} in a row or more.`,
+  many: (n) => `More went out than came in, ${n} separate times`,
   check(b) {
     const runs: Day[][] = [];
     let run: Day[] = [];
@@ -306,6 +315,7 @@ const incomeFall: Rule = {
   id: "income-fall",
   name: "Falling income",
   about: (l) => `Money in over three days is more than ${percent(l.incomeDrop)} lower than over the three days before.`,
+  many: (n) => `Money in fell ${n} times`,
   check(b) {
     const days = finished(b),
       runs: { end: number; now: Kobo; before: Kobo }[][] = [],
@@ -351,6 +361,7 @@ const onePayee: Rule = {
   name: "Too much to one payee",
   about: (l) =>
     `Over ${percent(l.payeeShare)} of money out in ${WINDOW} days goes to one payee, in three payments or more.`,
+  many: (n) => `${n} payees take a large share of money out`,
   check(b) {
     const out = lastDays(b.entries, WINDOW).filter((e) => e.kind === "debit"),
       all = sum(out);
@@ -383,6 +394,7 @@ const bankGap: Rule = {
   id: "bank-gap",
   name: "Our estimate and the bank disagree",
   about: () => "A balance printed by the bank differs from our estimate, so an email may be missing.",
+  many: (n) => `The bank’s balance differs from ours in ${n} places`,
   check(b) {
     const out: Raised[] = [];
     for (const [accountId, list] of Map.groupBy(b.entries, (e) => e.accountId)) {
