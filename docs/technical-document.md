@@ -195,6 +195,7 @@ with 5,000 transactions and working out every balance takes about a tenth of a s
 - **Damaged emails:** 10,000 copies of the supplied emails, broken at random, are each read whole or not at all. The
   books stay right whatever order such emails arrive in, and no strange text can make an import slow.
 - **Browser tests** go through the brief's workflow, check that every page is accessible and fits a phone, and try to
-  reach another company's data.
+  reach another company's data. They were also run on the Cloudflare build itself with a full Postgres, where three
+  imports of the same emails at the same moment still recorded each payment once.
 - **A second program** in Python, `scripts/second_opinion.py`, works out the same figures with none of the app's code.
 - **AI** is asked questions with known answers by `scripts/try-ai.ts`.
