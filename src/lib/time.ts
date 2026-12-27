@@ -93,6 +93,12 @@ export const clock = (d: Date | string) => `${two(shift(d).getUTCHours())}:${two
 export const moment = (d: Date | string) => `${dayText(dayOf(d))}, ${clock(d)}`;
 /** 29 Dec, 12:30 */
 export const momentShort = (d: Date | string) => `${dayShort(dayOf(d))}, ${clock(d)}`;
+/** When something happened: a moment, a whole day, or a run of days. */
+export function whenShort(from: Date | string, to: Date | string) {
+  const [first, last] = [dayOf(from), dayOf(to)];
+  if (first !== last) return `${dayShort(first)} to ${dayShort(last)}`;
+  return startOf(first).getTime() === new Date(from).getTime() ? dayShort(first) : momentShort(from);
+}
 /** What a date and time box in a form needs: 2026-12-29T12:30 */
 export const forInput = (d: Date | string) => shift(d).toISOString().slice(0, 16);
 

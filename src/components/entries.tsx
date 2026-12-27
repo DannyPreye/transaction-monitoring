@@ -4,45 +4,46 @@ import { naira } from "@/lib/money";
 import { who } from "@/lib/rules";
 import { clock, dayOf, dayShort } from "@/lib/time";
 import { Icon } from "./icons";
-import { Money } from "./ui";
+import { Money } from "./parts";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
-export type Row = Entry & { company?: string };
-/** Transactions, newest first. A table on a computer, and cards that say the same on a phone. */
-export function Entries({ rows, floorOf }: { rows: Row[]; floorOf?: (r: Row) => number }) {
-  const companies = rows.some((r) => r.company);
+export type Row = Entry & { company?: string; /** The company's minimum, to mark what went under it. */ floor: number };
+
+/** Transactions in a list. A table on a computer, and cards that say the same on a phone. */
+export function Entries({ rows, companies }: { rows: Row[]; companies?: boolean }) {
   return (
     <>
       <div className="max-md:hidden">
-        <table className="log">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Who or what for</th>
-              {companies && <th>Company</th>}
-              <th>Reference</th>
-              <th className="right">Amount</th>
-              <th className="right">Cash after, our estimate</th>
-              <th className="right">Balance in the email</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Who or what for</TableHead>
+              {companies && <TableHead>Company</TableHead>}
+              <TableHead>Reference</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+              <TableHead className="text-right">Cash after, our estimate</TableHead>
+              <TableHead className="text-right">Balance in the email</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((r) => (
-              <tr key={r.id} className="opens">
-                <td className="num">
+              <TableRow key={r.id} className="relative">
+                <TableCell className="num">
                   <Link href={`/transactions/${r.id}`} className="cover">
-                    {dayShort(dayOf(r.at))} <span className="text-soft">{clock(r.at)}</span>
+                    {dayShort(dayOf(r.at))} <span className="text-muted-foreground">{clock(r.at)}</span>
                   </Link>
-                </td>
-                <td className="font-[590]">{who(r)}</td>
-                {companies && <td>{r.company}</td>}
-                <td className="ref">{r.reference}</td>
-                <td className="right">
+                </TableCell>
+                <TableCell className="font-medium">{who(r)}</TableCell>
+                {companies && <TableCell>{r.company}</TableCell>}
+                <TableCell className="code">{r.reference}</TableCell>
+                <TableCell className="text-right">
                   <Money kind={r.kind} amount={r.amount} />
-                </td>
-                <td className={`num right ${floorOf && r.total < floorOf(r) ? "font-[620] text-risk" : ""}`}>
+                </TableCell>
+                <TableCell className={`num text-right ${r.total < r.floor ? "font-semibold text-risk" : ""}`}>
                   {naira(r.estimate)}
-                </td>
-                <td className="num right">
+                </TableCell>
+                <TableCell className="num text-right">
                   {r.reported === null ? (
                     <span className="text-faint">none</span>
                   ) : (
@@ -54,23 +55,23 @@ export function Entries({ rows, floorOf }: { rows: Row[]; floorOf?: (r: Row) => 
                       </span>
                     </span>
                   )}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <ul className="rows md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="opens grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-5 py-3">
-            <Link href={`/transactions/${r.id}`} className="cover min-w-0 font-[600]">
+          <li key={r.id} className="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-3">
+            <Link href={`/transactions/${r.id}`} className="cover min-w-0 font-semibold">
               {who(r)}
             </Link>
             <Money kind={r.kind} amount={r.amount} />
-            <span className="meta num">
-              {dayShort(dayOf(r.at))} {clock(r.at)}, <span className="ref">{r.reference}</span>
+            <span className="num text-meta text-muted-foreground">
+              {dayShort(dayOf(r.at))} {clock(r.at)}, <span className="code">{r.reference}</span>
             </span>
-            <span className={`meta num text-right ${floorOf && r.total < floorOf(r) ? "!text-risk" : ""}`}>
+            <span className={`num text-right text-meta ${r.total < r.floor ? "text-risk" : "text-muted-foreground"}`}>
               {naira(r.estimate)} after
             </span>
           </li>

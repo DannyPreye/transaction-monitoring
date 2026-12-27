@@ -1,11 +1,19 @@
 "use client";
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { nairaShort, parseAmount } from "@/lib/money";
 import type { FormState } from "@/server/form-state";
-import { useDrawer } from "./drawer";
 import { Icon, type IconName } from "./icons";
-import { toast } from "./toaster";
+import { useClosePanel } from "./side-panel";
+import { Alert, AlertDescription } from "./ui/alert";
+import { Button } from "./ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
+import { Input } from "./ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "./ui/input-group";
+import { NativeSelect } from "./ui/native-select";
+import { Spinner } from "./ui/spinner";
+import { Textarea } from "./ui/textarea";
 
 const inRed = (n: number) => `Check the ${n === 1 ? "answer" : `${n} answers`} marked in red.`;
 /** "50000000" becomes "₦50m", so a missing or extra zero is easy to spot. */
@@ -84,11 +92,11 @@ export function useSend(
       return { error: unanswered(e), n: Date.now() };
     }
     // Said here and not after drawing, because saving can take this form off the page.
-    if (now.done && !inline) toast(now.done);
+    if (now.done && !inline) toast.success(now.done);
     return now;
   }, {});
   const from = useRef<Element | null>(null),
-    close = useDrawer(),
+    close = useClosePanel(),
     handled = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!state.n || handled.current === state.n) return;
@@ -102,7 +110,7 @@ export function useSend(
     // Anyone who has already moved on to another field is left there.
     const at = document.activeElement;
     if (at !== from.current && at !== document.body) return;
-    const root = form.current?.closest("dialog, main") ?? form.current;
+    const root = form.current?.closest("[role=dialog], main") ?? form.current;
     (
       root?.querySelector<HTMLElement>("[aria-invalid=true]") ?? root?.querySelector<HTMLElement>("[role=alert]")
     )?.focus();
@@ -126,18 +134,18 @@ export function Say({ state, inline, children }: { state: FormState; inline?: bo
     <>
       {/* It counts down while answers are corrected, without interrupting a screen reader each time. */}
       {error ? (
-        <p role={started ? undefined : "alert"} tabIndex={-1} className="say bad">
-          <Icon name="alert" size={18} className="mt-0.5" />
-          {error}
-        </p>
+        <Alert variant="destructive" role={started ? undefined : "alert"} tabIndex={-1}>
+          <Icon name="alert" />
+          <AlertDescription className="font-medium">{error}</AlertDescription>
+        </Alert>
       ) : (
         children
       )}
       {state.done && inline && (
-        <p role="status" className="say">
-          <Icon name="check" size={18} className="mt-0.5" />
-          {state.done}
-        </p>
+        <Alert variant="good" role="status">
+          <Icon name="check" />
+          <AlertDescription className="font-medium text-good">{state.done}</AlertDescription>
+        </Alert>
       )}
     </>
   );
@@ -147,10 +155,10 @@ type FormProps = {
   action: Action;
   submit: string;
   icon?: IconName;
-  /** Extra button classes: "second", "small", "risky". */
-  look?: string;
+  look?: React.ComponentProps<typeof Button>["variant"];
+  size?: React.ComponentProps<typeof Button>["size"];
   reset?: boolean;
-  /** Shows the result in the form instead of in the corner. For pages outside the dashboard. */
+  /** Shows the result in the form instead of in the corner. */
   inline?: boolean;
   /** Fills the width with the button, for short forms on their own page. */
   wide?: boolean;
@@ -162,11 +170,12 @@ export function ActionForm({
   action,
   submit,
   icon,
-  look = "",
+  look,
+  size,
   reset,
   inline,
   wide,
-  className = "form",
+  className = "grid gap-5",
   onDone,
   children,
 }: FormProps) {
@@ -177,127 +186,112 @@ export function ActionForm({
       <form ref={form} className={className} noValidate onSubmit={send}>
         {children}
         <Say state={state} inline={inline} />
-        <button className={`btn ${look} ${wide ? "w-full" : "justify-self-start"}`} disabled={pending}>
-          {icon && <Icon name={icon} size={18} />}
+        <Button variant={look} size={size} className={wide ? "w-full" : "justify-self-start"} disabled={pending}>
+          {pending ? <Spinner /> : icon && <Icon name={icon} />}
           {pending ? "Working…" : submit}
-        </button>
+        </Button>
       </form>
     </Problems>
   );
 }
 
-/** A set of radio buttons, with its problem shown like any other field. */
-export function Choices({ label, name, children }: { label: string; name: string; children: React.ReactNode }) {
-  const [bad, fixed] = useProblem(name),
-    note = useId();
-  return (
-    <fieldset
-      role="radiogroup"
-      onChange={fixed}
-      aria-label={label}
-      aria-invalid={bad ? true : undefined}
-      aria-describedby={bad ? note : undefined}
-      tabIndex={bad ? -1 : undefined}
-      className="field !gap-3 outline-none"
-    >
-      {children}
-      {bad && (
-        <span id={note} className="bad">
-          {bad}
-        </span>
-      )}
-    </fieldset>
-  );
-}
-
-type FieldProps = {
+type TextFieldProps = {
   label: string;
   name: string;
   hint?: React.ReactNode;
-  /** Where to look for this field's problem, when its name repeats. */
-  problem?: string;
   /** For naira. Repeats what was typed the short way, such as ₦50m, so extra zeros stand out. */
   amount?: boolean;
-  wide?: boolean;
-  rows?: number;
   as?: "input" | "textarea" | "select";
+  /** Extra classes for the whole field, such as its width. */ className?: string;
   children?: React.ReactNode;
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "children">;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "children" | "className" | "size">;
 
-export function Field({
+/** One question in a form: its name, its answer, and what is wrong with the answer. */
+export function TextField({
   label,
   name,
   hint,
-  problem,
   amount,
-  wide,
-  as: Tag = "input",
+  as = "input",
+  className,
   children,
   onChange,
   onBlur,
   ...rest
-}: FieldProps) {
-  const [bad, fixed] = useProblem(problem ?? name),
+}: TextFieldProps) {
+  const [bad, fixed] = useProblem(name),
     id = useId(),
     note = `${id}-note`,
-    secret = rest.type === "password";
-  const [shown, setShown] = useState(false),
+    [shown, setShown] = useState(false),
     [typed, setTyped] = useState(String(rest.value ?? rest.defaultValue ?? ""));
-  const Any = Tag as React.ElementType,
-    echo = amount && echoOf(rest.value !== undefined ? String(rest.value) : typed),
-    help = echo || hint;
-  const control = (
-    <Any
-      id={id}
-      name={name}
-      className="box"
-      aria-invalid={bad ? true : undefined}
-      aria-describedby={bad || help ? note : undefined}
-      {...rest}
-      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+  const echo = amount && echoOf(rest.value !== undefined ? String(rest.value) : typed),
+    help = echo || hint,
+    control = {
+      id,
+      name,
+      "aria-invalid": bad ? (true as const) : undefined,
+      "aria-describedby": bad || help ? note : undefined,
+      ...rest,
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
         fixed();
         if (amount) setTyped(e.target.value);
         onChange?.(e);
-      }}
-      onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
+      },
+      onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
         if (amount && rest.value === undefined) e.target.value = grouped(e.target.value);
         onBlur?.(e);
-      }}
-      {...(secret
-        ? { type: shown ? "text" : "password", autoCapitalize: "none", autoCorrect: "off", spellCheck: false }
-        : {})}
-    >
-      {Tag === "input" ? undefined : children}
-    </Any>
-  );
+      },
+    };
   return (
-    <div className={`field ${wide ? "wide" : ""}`}>
-      <label htmlFor={id}>{label}</label>
-      {secret ? (
-        <div className="secret">
-          {control}
-          <button
-            type="button"
-            aria-controls={id}
-            aria-label={`${shown ? "Hide" : "Show"} ${label.toLowerCase()}`}
-            title={shown ? "Hide" : "Show"}
-            onClick={() => setShown(!shown)}
-          >
-            <Icon name={shown ? "eye" : "hidden"} size={22} />
-          </button>
-        </div>
+    <Field className={className} data-invalid={bad ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {as === "textarea" ? (
+        <Textarea {...(control as unknown as React.ComponentProps<"textarea">)} />
+      ) : as === "select" ? (
+        <NativeSelect {...(control as unknown as React.ComponentProps<typeof NativeSelect>)}>{children}</NativeSelect>
+      ) : rest.type === "password" ? (
+        <InputGroup>
+          <InputGroupInput
+            {...control}
+            type={shown ? "text" : "password"}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="[&::-ms-reveal]:hidden"
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-sm"
+              aria-controls={id}
+              aria-label={`${shown ? "Hide" : "Show"} ${label.toLowerCase()}`}
+              onClick={() => setShown(!shown)}
+            >
+              <Icon name={shown ? "eye" : "hidden"} size={20} />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      ) : amount ? (
+        <InputGroup>
+          <InputGroupAddon>₦</InputGroupAddon>
+          <InputGroupInput inputMode="decimal" autoComplete="off" {...control} />
+        </InputGroup>
       ) : (
-        control
+        <Input {...control} />
       )}
       {bad ? (
-        <span id={note} className="bad">
+        <FieldError id={note} role={undefined}>
           {bad}
-        </span>
+        </FieldError>
       ) : help ? (
-        <span id={note} className="hint">
+        <FieldDescription id={note} className={echo ? "font-medium text-foreground" : ""}>
           {help}
-        </span>
+        </FieldDescription>
       ) : null}
-    </div>
+    </Field>
   );
 }
+
+/** Two short questions side by side. */
+export const Pair = ({ children }: { children: React.ReactNode }) => (
+  <div className="grid gap-5 sm:grid-cols-2 [&>*]:min-w-0">{children}</div>
+);

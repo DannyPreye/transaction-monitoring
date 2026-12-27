@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Brand, Mark } from "@/components/brand";
-import { ActionForm, Field } from "@/components/form";
+import { ActionForm, TextField } from "@/components/form";
 import { insidePath } from "@/lib/paths";
 import { signIn } from "@/server/actions";
 import { currentViewer } from "@/server/auth";
@@ -27,7 +27,7 @@ function Sea() {
         />
         <path d="M0 372H600" stroke="#fff" strokeWidth="2" strokeDasharray="9 7" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="absolute top-[62%] left-6 flex -translate-y-[130%] items-center gap-2 text-sm font-[620] text-white sm:left-10">
+      <span className="absolute top-[62%] left-6 flex -translate-y-[130%] items-center gap-2 text-sm font-semibold text-white sm:left-10">
         <Mark size={20} /> The minimum
       </span>
     </div>
@@ -39,14 +39,14 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   if (await currentViewer()) redirect(to);
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(420px,1fr)_1.3fr]">
-      <section className="flex flex-col bg-white px-5 py-6 sm:px-10 lg:px-14">
+      <section className="flex flex-col bg-card px-5 py-6 sm:px-10 lg:px-14">
         <Brand />
         <div className="mx-auto my-auto grid w-full max-w-[380px] gap-6 py-12">
           <h1>Sign in</h1>
           <ActionForm action={signIn} submit="Sign in" inline wide>
             {to !== "/" && <input type="hidden" name="to" value={to} />}
-            <Field label="Email" name="email" type="email" autoComplete="username" />
-            <Field label="Password" name="password" type="password" autoComplete="current-password" />
+            <TextField label="Email" name="email" type="email" autoComplete="username" />
+            <TextField label="Password" name="password" type="password" autoComplete="current-password" />
           </ActionForm>
         </div>
       </section>

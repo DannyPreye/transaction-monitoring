@@ -4,8 +4,9 @@ import { cache } from "react";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
 import { blocks, edges, type Block } from "@/lib/chart";
-import type { Entry } from "@/lib/ledger";
+import type { Day, Entry } from "@/lib/ledger";
 import { who } from "@/lib/rules";
+import type { Chip } from "@/components/ref-chip";
 import type { Flag, Point } from "@/components/waterline";
 import { NotFound, visible, type Viewer } from "./access";
 import { booksFor, type CompanyBooks } from "./books";
@@ -77,24 +78,72 @@ export function chartOf(b: CompanyBooks): {
     floor: b.limits.floor,
     blocks: blocks(b.days),
     flags: [
-      ...large.map((e): Flag => ({
-        at: e.at.getTime(),
-        total: e.total,
-        what: "large",
-        text: e.reference,
-        href: `/transactions/${e.id}`,
-      })),
+      ...large.map((e): Flag => ({ at: e.at.getTime(), total: e.total, what: "large", text: e.reference })),
       ...b.refused.map((f): Flag => ({
         at: f.at.getTime(),
         total: b.entries.findLast((e) => e.at <= f.at)?.total ?? b.opening,
         what: "refused",
         text: f.reference,
-        href: f.id,
       })),
     ],
   };
 }
-export const cashOf = (b: Pick<CompanyBooks, "entries" | "opening">) => b.entries.at(-1)?.total ?? b.opening;
+/** Every transaction of these companies in one list, the newest first. */
+export const register = (books: CompanyBooks[]) =>
+  books
+    .flatMap((b) => b.entries.map((e) => ({ ...e, companyId: b.id, company: b.name, floor: b.limits.floor })))
+    .sort((x, y) => x.at.getTime() - y.at.getTime())
+    .reverse();
+export const chip = (e: Entry): Chip => ({
+  id: e.id,
+  reference: e.reference,
+  kind: e.kind,
+  amount: e.amount,
+  who: who(e),
+  at: e.at.getTime(),
+  total: e.total,
+});
+/** Several companies' cash added together, one step for each transaction in any of them. */
+export function totalChart(books: CompanyBooks[]) {
+  const now = new Map(books.map((b) => [b.id, b.opening])),
+    opening = [...now.values()].reduce((a, x) => a + x, 0),
+    days = allDays(books);
+  let total = opening;
+  const points = books
+    .flatMap((b) => b.entries.map((e) => ({ e, b })))
+    .sort((x, y) => x.e.at.getTime() - y.e.at.getTime())
+    .map(({ e, b }): Point => {
+      total += e.total - now.get(b.id)!;
+      now.set(b.id, e.total);
+      return { ...point(e), total, company: b.name };
+    });
+  return { name: "all companies together", points, opening, ...edges(days), blocks: blocks(days) };
+}
+/** Every company's days added together. */
+export function allDays(books: CompanyBooks[]): Day[] {
+  const days = new Map<string, Day>();
+  for (const b of books)
+    for (const d of b.days) {
+      const had = days.get(d.day);
+      days.set(
+        d.day,
+        had
+          ? {
+              ...had,
+              moneyIn: had.moneyIn + d.moneyIn,
+              moneyOut: had.moneyOut + d.moneyOut,
+              net: had.net + d.net,
+              count: had.count + d.count,
+              countIn: had.countIn + d.countIn,
+              countOut: had.countOut + d.countOut,
+              close: had.close + d.close,
+              low: had.low + d.low,
+            }
+          : d,
+      );
+    }
+  return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+}
 /** The moment the figures run up to: the newest transaction, not the clock on the wall. */
 export const latest = (books: CompanyBooks[]) =>
   books.reduce<Date | null>((a, b) => {

@@ -2,6 +2,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
+import { Badge } from "./ui/badge";
 
 export type Place = {
   href: string;
@@ -18,27 +19,32 @@ function useCurrent(places: Place[]) {
   return places.find((p) => under(p.href) || p.also?.some(under))?.href;
 }
 /** Shows straight away that a page is on its way. */
-function Loading() {
+function Loading({ className = "" }: { className?: string }) {
   const { pending } = useLinkStatus();
-  return pending ? <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden /> : null;
+  return pending ? <span aria-hidden className={`h-1 animate-pulse bg-foam ${className}`} /> : null;
 }
 const Count = ({ p, className = "" }: { p: Place; className?: string }) =>
   p.count ? (
-    <span className={`count ${p.hot ? "hot" : ""} ${className}`}>
+    <Badge variant={p.hot ? "hot" : "count"} className={className}>
       {p.count}
       <span className="sr-only"> waiting</span>
-    </span>
+    </Badge>
   ) : null;
 
 export function TopNav({ places }: { places: Place[] }) {
   const now = useCurrent(places);
   return (
-    <nav className="nav" aria-label="Main">
+    <nav className="hidden self-stretch lg:flex" aria-label="Main">
       {places.map((p) => (
-        <Link key={p.href} href={p.href} aria-current={now === p.href ? "page" : undefined}>
+        <Link
+          key={p.href}
+          href={p.href}
+          aria-current={now === p.href ? "page" : undefined}
+          className="relative inline-flex items-center gap-2 px-3.5 font-medium whitespace-nowrap text-deep-text hover:text-white aria-[current]:text-white aria-[current]:after:absolute aria-[current]:after:inset-x-2.5 aria-[current]:after:bottom-0 aria-[current]:after:h-1 aria-[current]:after:bg-foam"
+        >
           {p.label}
           <Count p={p} />
-          <Loading />
+          <Loading className="absolute inset-x-2.5 bottom-0" />
         </Link>
       ))}
     </nav>
@@ -48,16 +54,25 @@ export function TopNav({ places }: { places: Place[] }) {
 export function TabBar({ places }: { places: Place[] }) {
   const now = useCurrent(places);
   return (
-    <nav className="tabbar no-print lg:hidden" aria-label="Main">
+    <nav
+      aria-label="Main"
+      className="no-print fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-line-strong bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
       {places
         .filter((p) => !p.wideOnly)
         .map((p) => (
-          <Link key={p.href} href={p.href} aria-current={now === p.href ? "page" : undefined}>
+          <Link
+            key={p.href}
+            href={p.href}
+            aria-current={now === p.href ? "page" : undefined}
+            className="relative grid min-h-15 content-center justify-items-center gap-[3px] text-[0.6875rem] font-semibold text-muted-foreground aria-[current]:text-water-dark aria-[current]:shadow-[inset_0_3px_var(--color-water)]"
+          >
             <span className="relative">
               <Icon name={p.icon} size={22} />
-              <Count p={p} className="absolute -top-2 left-3.5 !h-[17px] !min-w-[17px] !text-[0.6875rem]" />
+              <Count p={p} className="absolute -top-2 left-3.5 min-w-4.5 px-1 py-px text-[0.6875rem]" />
             </span>
             {p.label}
+            <Loading className="absolute inset-x-3 top-0" />
           </Link>
         ))}
     </nav>

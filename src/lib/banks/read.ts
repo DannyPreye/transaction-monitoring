@@ -41,20 +41,39 @@ const squash = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** "Label: value" lines, in order. A label with nothing after it takes the next line. */
-function labelled(text: string) {
-  const lines = text.split("\n").map((l) => l.replace(/^[>\s*•·|-]+/, "").trim()),
-    split = (l: string) => /^([^:\t]{1,40}?)\s*[:\t]\s*(.*)$/.exec(l),
-    out: { label: string; value: string }[] = [];
+export type Line = {
+  label: string;
+  /** Where the label itself is in the text. */ labelAt: number;
+  labelLength: number;
+  value: string;
+  /** Where the value is in the text. */ at: number;
+};
+/** "Label: value" lines, in order, and where each one is. A label with nothing after it takes the next line. */
+export function labelled(text: string): Line[] {
+  const split = (l: string) => /^([^:\t]{1,40}?)\s*[:\t]\s*(.*)$/.exec(l),
+    lines: { text: string; at: number }[] = [],
+    out: Line[] = [];
+  let at = 0;
+  for (const raw of text.split("\n")) {
+    const lead = /^[>\s*•·|-]+/.exec(raw)?.[0].length ?? 0;
+    lines.push({ text: raw.slice(lead).trimEnd(), at: at + lead });
+    at += raw.length + 1;
+  }
   lines.forEach((line, i) => {
-    const m = split(line);
+    const m = split(line.text);
     if (!m) return;
-    const next = lines.slice(i + 1).find(Boolean) ?? "",
-      value = m[2].trim() || (split(next) ? "" : next);
-    out.push({ label: squash(m[1]), value });
+    const own = { text: m[2], at: line.at + m[0].length - m[2].length },
+      next = lines.slice(i + 1).find((l) => l.text),
+      value = own.text || !next || split(next.text) ? own : next;
+    out.push({ label: squash(m[1]), labelAt: line.at, labelLength: m[1].length, value: value.text, at: value.at });
   });
   return out;
 }
+/** Finds the lines that carry one of these labels. */
+export const under = (lines: Line[], names: string[] | undefined) => {
+  const want = new Set((names ?? []).map(squash));
+  return lines.filter((l) => want.has(l.label));
+};
 
 type Found = { value: string | null; clash: boolean };
 const NOTHING =
@@ -109,8 +128,7 @@ export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body
     lines = labelled(text);
 
   const get = (names: string[] | undefined): Found => {
-    const want = new Set((names ?? []).map(squash)),
-      values = lines.filter((l) => want.has(l.label)).map((l) => l.value),
+    const values = under(lines, names).map((l) => l.value),
       different = new Set(values.map((v) => v.replace(/\s+/g, " ").toLowerCase()));
     return { value: values[0] ?? null, clash: different.size > 1 };
   };

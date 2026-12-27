@@ -1,9 +1,11 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "./shadcn.css";
 
 /*
  * The look of a sea chart. Cash is the water level. The minimum balance is the load line painted on a ship's side.
  * Time runs along the black and white scale that charts have on their edge. Notes from AI are magenta, the colour
- * charts use for notes and for the compass.
+ * charts use for notes and for the compass. shadcn/ui components take their colours from the names below.
  */
 @font-face {
   font-family: Archivo;
@@ -26,44 +28,75 @@
     U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+:root {
+  --radius: 0.375rem;
+  --background: #e9f1f4;
+  --foreground: #0b2632;
+  --card: #fff;
+  --card-foreground: #0b2632;
+  --popover: #fff;
+  --popover-foreground: #0b2632;
+  --primary: #0a2836;
+  --primary-foreground: #fff;
+  --secondary: #dde8ed;
+  --secondary-foreground: #0b2632;
+  --muted: #eff5f7;
+  --muted-foreground: #435d6a;
+  --accent: #dceef6;
+  --accent-foreground: #0b2632;
+  --destructive: #b52e17;
+  --border: #d2dfe5;
+  --input: #738b98;
+  --ring: #1b7aa6;
+}
+
 @theme {
   --font-sans: Archivo, ui-sans-serif, sans-serif;
+  --font-weight-medium: 580;
+  --font-weight-semibold: 640;
+  --font-weight-bold: 690;
+  --text-xs: 0.8125rem;
+  --text-meta: 0.875rem;
+  --text-meta--line-height: 1.45;
+  --text-sm: 0.9375rem;
 
   --color-*: initial;
   --color-white: #fff;
-  --color-canvas: #e9f1f4;
-  --color-mist: #f4f8fa;
-  --color-line: #d2dfe5;
+  --color-black: #000;
   --color-line-strong: #afc3cd;
-  --color-edge: #738b98;
-  --color-ink: #0b2632;
-  --color-soft: #435d6a;
   --color-faint: #587180;
 
-  /* The deep: the frame around every page */
+  /* The deep: the frame around every page, and the night charts */
   --color-deep: #0a2836;
   --color-deep-2: #123c4d;
+  --color-deep-3: #1f5063;
   --color-deep-text: #bdd4de;
   --color-foam: #8fd3ee;
 
-  /* Money in, and the water level itself. Money out. Checked together for colour blindness. */
+  /* Money in, and the water level itself. Money out. Checked together for colour blindness, by day and by night. */
   --color-water: #1b7aa6;
   --color-water-dark: #115a7e;
   --color-water-wash: #dceef6;
+  --color-water-night: #3fa9d6;
   --color-buoy: #c9741a;
   --color-buoy-wash: #fbeedd;
+  --color-buoy-night: #d98324;
 
   /* Only ever used for how things stand */
   --color-risk: #b52e17;
+  --color-risk-dark: #8f2410;
   --color-risk-wash: #fcebe6;
   --color-risk-line: #edc1b5;
+  --color-risk-night: #ff9b80;
   --color-amber: #7d5200;
   --color-amber-wash: #fbf0cf;
   --color-good: #186a49;
   --color-good-wash: #e0f2e8;
+  --color-good-night: #7fd6ad;
 
   /* Written by AI */
   --color-rose: #98205f;
+  --color-rose-dark: #7c184c;
   --color-rose-wash: #fbeef5;
   --color-rose-line: #e6bfd4;
 
@@ -73,11 +106,37 @@
   --shadow-float: 0 24px 60px -16px rgb(10 40 54 / 0.45);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.2);
+}
 
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
   html {
-    background: var(--color-canvas);
-    color: var(--color-ink);
+    @apply bg-background text-foreground;
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 5.5rem;
   }
@@ -117,511 +176,68 @@
     text-wrap: pretty;
   }
   button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
   summary {
     cursor: pointer;
   }
-  :focus-visible {
-    outline: 2.5px solid var(--color-water);
+  :where(a, summary, [tabindex]):focus-visible {
+    outline: 2.5px solid var(--ring);
     outline-offset: 2px;
     border-radius: 3px;
   }
-  .on-deep :focus-visible {
-    outline-color: var(--color-foam);
-  }
-  dialog:focus-visible {
-    outline: none;
+  .on-deep :where(a, summary, button, [tabindex]):focus-visible {
+    outline: 2.5px solid var(--color-foam);
+    outline-offset: 2px;
   }
 }
 
-@layer components {
-  .skip {
-    position: absolute;
-    left: -999px;
-    z-index: 60;
-    background: var(--color-marker);
-    padding: 0.6rem 1rem;
-    font-weight: 640;
-  }
-  .skip:focus {
-    left: 1rem;
-    top: 0.5rem;
-  }
-  .link {
-    color: var(--color-water-dark);
-    font-weight: 580;
-    text-decoration: underline 1px;
-    text-decoration-color: rgb(17 90 126 / 0.4);
-    text-underline-offset: 3px;
-  }
-  .link:hover {
+/* Tall narrow numerals, like the depth marks painted on a ship's side. */
+@utility fig {
+  font-stretch: 76%;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.012em;
+  line-height: 1;
+  white-space: nowrap;
+}
+@utility num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A bank's reference, such as TXN026. */
+@utility code {
+  font-stretch: 88%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+@utility link {
+  color: var(--color-water-dark);
+  font-weight: 580;
+  text-decoration: underline 1px;
+  text-decoration-color: rgb(17 90 126 / 0.4);
+  text-underline-offset: 3px;
+  &:hover {
     text-decoration-color: currentColor;
   }
-  .meta {
-    font-size: 0.875rem;
-    color: var(--color-soft);
-  }
-  .measure {
-    max-width: 68ch;
-  }
-
-  /* Tall narrow numerals, like the depth marks painted on a ship's side. */
-  .fig {
-    font-stretch: 76%;
-    font-weight: 660;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.012em;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .num {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .ref {
-    font-stretch: 88%;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.01em;
-    white-space: nowrap;
-  }
-
-  /* ---- Surfaces ---- */
-  .card {
-    min-width: 0;
-    background: #fff;
-    border: 1px solid var(--color-line);
-    border-radius: 6px;
-  }
-  .rows > * + * {
-    border-top: 1px solid var(--color-line);
-  }
-  /* The whole row opens the record; other buttons in it still work. */
-  .opens {
-    position: relative;
-    transition: background-color 0.12s;
-  }
-  .opens:hover {
-    background: var(--color-mist);
-  }
-  .opens .cover::after {
+}
+/* Makes a link fill the nearest positioned parent, so a whole row opens its record. */
+@utility cover {
+  &::after {
     content: "";
     position: absolute;
     inset: 0;
   }
-  .opens .above {
-    position: relative;
-    z-index: 1;
+}
+@utility rows {
+  & > * + * {
+    border-top: 1px solid var(--border);
   }
+}
 
-  /* ---- Buttons ---- */
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    min-height: 42px;
-    padding: 0.5rem 1.05rem;
-    border: 1px solid var(--color-deep);
-    border-radius: 5px;
-    background: var(--color-deep);
-    color: #fff;
-    font-weight: 620;
-    line-height: 1.2;
-    text-align: center;
-    transition:
-      background-color 0.15s,
-      border-color 0.15s;
-  }
-  .btn:hover {
-    background: var(--color-deep-2);
-    border-color: var(--color-deep-2);
-  }
-  .btn:active {
-    translate: 0 1px;
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: progress;
-  }
-  .btn.second {
-    background: #fff;
-    border-color: var(--color-line-strong);
-    color: var(--color-ink);
-  }
-  .btn.second:hover {
-    background: var(--color-mist);
-    border-color: var(--color-edge);
-  }
-  .btn.ai {
-    background: var(--color-rose);
-    border-color: var(--color-rose);
-  }
-  .btn.ai:hover {
-    background: #7c184c;
-  }
-  .btn.risky {
-    background: #fff;
-    border-color: var(--color-risk-line);
-    color: var(--color-risk);
-  }
-  .btn.risky:hover {
-    background: var(--color-risk-wash);
-  }
-  .btn.small {
-    min-height: 34px;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.875rem;
-  }
-  @media (pointer: coarse) {
-    .btn,
-    .btn.small {
-      min-height: 44px;
-    }
-  }
-
-  /* ---- Forms ---- */
-  .form {
-    display: grid;
-    gap: 1.1rem;
-  }
-  .pair {
-    display: grid;
-    gap: 1.1rem;
-  }
-  .pair > * {
-    min-width: 0;
-  }
-  @media (min-width: 520px) {
-    .pair {
-      grid-template-columns: 1fr 1fr;
-    }
-    .pair > .wide {
-      grid-column: 1 / -1;
-    }
-  }
-  .field {
-    display: grid;
-    align-content: start;
-    gap: 0.35rem;
-    min-width: 0;
-  }
-  .field > label,
-  .field > .label {
-    font-weight: 590;
-  }
-  .field .hint {
-    font-size: 0.8125rem;
-    color: var(--color-soft);
-  }
-  .field .bad {
-    font-size: 0.875rem;
-    font-weight: 590;
-    color: var(--color-risk);
-  }
-  .box {
-    width: 100%;
-    min-height: 42px;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--color-edge);
-    border-radius: 5px;
-    background: #fff;
-    color: inherit;
-    font: inherit;
-  }
-  @media (pointer: coarse) {
-    .box {
-      min-height: 46px;
-      font-size: 16px;
-    }
-  }
-  .box::placeholder {
-    color: var(--color-faint);
-  }
-  .box:focus-visible {
-    outline: 2.5px solid var(--color-water);
-    outline-offset: -1px;
-    border-radius: 5px;
-  }
-  .box[aria-invalid="true"] {
-    border-color: var(--color-risk);
-  }
-  .box[readonly] {
-    background: var(--color-mist);
-    border-color: var(--color-line);
-  }
-  textarea.box {
-    min-height: 6rem;
-    resize: vertical;
-  }
-  select.box {
-    appearance: none;
-    padding-right: 2.25rem;
-    background: #fff
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%23435d6a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 7 4.5 4.5L13.5 7'/%3E%3C/svg%3E")
-      no-repeat right 0.6rem center;
-  }
-  input[type="checkbox"],
-  input[type="radio"] {
-    width: 19px;
-    height: 19px;
-    flex: none;
-    margin-top: 1px;
-    accent-color: var(--color-water-dark);
-  }
-  .secret {
-    position: relative;
-  }
-  .secret .box {
-    padding-right: 3.25rem;
-  }
-  .secret .box::-ms-reveal {
-    display: none;
-  }
-  .secret button {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: 3rem;
-    display: grid;
-    place-items: center;
-    color: var(--color-soft);
-  }
-  .say {
-    display: flex;
-    gap: 0.6rem;
-    padding: 0.7rem 0.9rem;
-    border-left: 4px solid var(--color-good);
-    background: var(--color-good-wash);
-    font-weight: 580;
-  }
-  .say.bad {
-    border-color: var(--color-risk);
-    background: var(--color-risk-wash);
-    color: #8f2410;
-  }
-
-  /* A switch between a few views. */
-  .switch {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 7px;
-    background: #d9e6eb;
-  }
-  .switch > a,
-  .switch > button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-height: 34px;
-    padding: 0.25rem 0.8rem;
-    border-radius: 5px;
-    font-size: 0.875rem;
-    font-weight: 590;
-    color: var(--color-soft);
-  }
-  .switch > :hover {
-    color: var(--color-ink);
-  }
-  .switch > [aria-current],
-  .switch > [aria-pressed="true"] {
-    background: #fff;
-    color: var(--color-ink);
-    box-shadow: 0 1px 2px rgb(10 40 54 / 0.18);
-  }
-
-  /* ---- Status ---- */
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.14rem 0.55rem 0.14rem 0.4rem;
-    border-radius: 4px;
-    background: #e3ebef;
-    color: #3d5561;
-    font-size: 0.8125rem;
-    font-weight: 620;
-    line-height: 1.35;
-    white-space: nowrap;
-  }
-  .chip.good {
-    background: var(--color-good-wash);
-    color: var(--color-good);
-  }
-  .chip.watch {
-    background: var(--color-amber-wash);
-    color: var(--color-amber);
-  }
-  .chip.high {
-    background: var(--color-risk-wash);
-    color: var(--color-risk);
-  }
-  .chip.critical {
-    background: var(--color-risk);
-    color: #fff;
-  }
-  .chip.ai {
-    background: var(--color-rose-wash);
-    color: var(--color-rose);
-  }
-  .count {
-    display: inline-grid;
-    place-items: center;
-    min-width: 20px;
-    height: 20px;
-    padding-inline: 0.35rem;
-    border-radius: 99px;
-    background: var(--color-foam);
-    color: var(--color-deep);
-    font-size: 0.75rem;
-    font-weight: 700;
-    line-height: 1;
-  }
-  .count.hot {
-    background: #ff9a7d;
-  }
-
-  /* A transaction's reference, wherever it is mentioned. */
-  .receipt {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0 0.4rem;
-    border: 1px solid var(--color-line-strong);
-    border-radius: 4px;
-    background: #fff;
-    font-size: 0.8125rem;
-    font-stretch: 86%;
-    font-weight: 620;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  a.receipt:hover {
-    border-color: var(--color-water);
-    background: var(--color-water-wash);
-  }
-
-  /* ---- The frame ---- */
-  .top {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    background: var(--color-deep);
-    color: #fff;
-  }
-  .nav {
-    display: none;
-  }
-  @media (min-width: 1024px) {
-    .nav {
-      display: flex;
-      align-self: stretch;
-    }
-  }
-  .nav a {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding-inline: 0.8rem;
-    font-weight: 580;
-    color: var(--color-deep-text);
-    white-space: nowrap;
-  }
-  .nav a:hover {
-    color: #fff;
-  }
-  .nav a[aria-current] {
-    color: #fff;
-  }
-  /* The page you are on sits at the waterline. */
-  .nav a[aria-current]::after {
-    content: "";
-    position: absolute;
-    inset: auto 0.55rem 0;
-    height: 4px;
-    background: var(--color-foam);
-  }
-  .tabbar {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 30;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    border-top: 1px solid var(--color-line-strong);
-    background: #fff;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .tabbar a {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 3px;
-    min-height: 60px;
-    font-size: 0.6875rem;
-    font-weight: 620;
-    color: var(--color-soft);
-  }
-  .tabbar a[aria-current] {
-    color: var(--color-water-dark);
-    box-shadow: inset 0 3px var(--color-water);
-  }
-
-  /* ---- Find or ask ---- */
-  .finder {
-    position: relative;
-  }
-  .finder input {
-    width: 100%;
-    min-height: 38px;
-    padding: 0.35rem 0.75rem 0.35rem 2.3rem;
-    border: 1px solid #35606f;
-    border-radius: 5px;
-    background: rgb(255 255 255 / 0.08);
-    color: #fff;
-  }
-  .finder input::placeholder {
-    color: #a9c4cf;
-  }
-  .finder input:focus {
-    background: #fff;
-    color: var(--color-ink);
-    outline: none;
-    box-shadow: 0 0 0 2.5px var(--color-foam);
-  }
-  .finder input:focus::placeholder {
-    color: var(--color-faint);
-  }
-  .finder .results {
-    position: absolute;
-    inset: calc(100% + 8px) 0 auto auto;
-    width: min(440px, calc(100vw - 2rem));
-    max-height: 70dvh;
-    overflow-y: auto;
-    border: 1px solid var(--color-line-strong);
-    border-radius: 6px;
-    background: #fff;
-    color: var(--color-ink);
-    box-shadow: var(--shadow-float);
-  }
-  .finder [role="option"] {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 0.9rem;
-    cursor: pointer;
-  }
-  .finder [aria-selected="true"] {
-    background: var(--color-water-wash);
-  }
-
+@layer components {
   /* ---- The sea chart ---- */
-  .sea {
-    position: relative;
-    touch-action: pan-y;
-  }
   .sea > svg {
     position: absolute;
     inset: 0;
@@ -629,7 +245,7 @@
     height: 100%;
     overflow: visible;
   }
-  .sea .fill-in {
+  .tide {
     animation: tide 0.9s var(--ease-out) both;
   }
   @keyframes tide {
@@ -643,95 +259,26 @@
   /* Depth marks up the side. */
   .depth {
     position: absolute;
-    left: 0;
     translate: 0 -50%;
-    padding-right: 5px;
     font-size: 0.8125rem;
     font-stretch: 74%;
     font-weight: 640;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-    color: var(--color-soft);
+    white-space: nowrap;
   }
   /* The black and white scale along the edge of a chart. One block for each day. */
   .scale {
     display: flex;
     height: 9px;
-    border: 1.5px solid var(--color-ink);
-    background: #fff;
+    border: 1.5px solid var(--ink, var(--foreground));
+    background: var(--paper, #fff);
   }
-  .scale i {
-    flex: 1 1 0;
-  }
-  .scale i:nth-child(odd) {
-    background: var(--color-ink);
-  }
-  .tip {
-    position: absolute;
-    z-index: 5;
-    pointer-events: none;
-    width: max-content;
-    max-width: 250px;
-    padding: 0.6rem 0.75rem;
-    border-radius: 5px;
-    background: var(--color-deep);
-    color: #fff;
-    font-size: 0.8125rem;
-    line-height: 1.4;
-    box-shadow: var(--shadow-float);
-  }
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.8125rem;
-    color: var(--color-soft);
-  }
-  .key i {
-    width: 14px;
-    height: 10px;
-    border-radius: 2px;
-  }
-
-  /* ---- Tables ---- */
-  .log {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  .log th {
-    padding: 0.6rem 0.75rem;
-    border-bottom: 1.5px solid var(--color-ink);
-    font-size: 0.8125rem;
-    font-weight: 620;
-    text-align: left;
-    color: var(--color-soft);
-    white-space: nowrap;
-  }
-  .log td {
-    padding: 0.65rem 0.75rem;
-    border-bottom: 1px solid var(--color-line);
-    vertical-align: top;
-  }
-  .log tr:last-child td {
-    border-bottom: 0;
-  }
-  .log :is(th, td):first-child {
-    padding-left: 1.25rem;
-  }
-  .log :is(th, td):last-child {
-    padding-right: 1.25rem;
-  }
-  .log .right {
-    text-align: right;
+  .scale > :nth-child(odd) {
+    background: var(--ink, var(--foreground));
   }
 
   /* ---- A source email, with what was read from it marked in it ---- */
-  .paper {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-size: 0.9375rem;
-    line-height: 1.75;
-  }
   .paper mark {
     background: linear-gradient(transparent 12%, var(--color-marker) 12% 90%, transparent 90%);
     color: inherit;
@@ -739,164 +286,19 @@
     transition: box-shadow 0.15s;
   }
   .paper mark[data-on] {
-    box-shadow: 0 0 0 2.5px var(--color-ink);
+    box-shadow: 0 0 0 2.5px var(--foreground);
     border-radius: 2px;
   }
 
   /* ---- Where each email in a file went: one square for each ---- */
-  .tray {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .tray a {
-    width: 15px;
-    height: 15px;
-    border-radius: 2px;
-    background: var(--tone);
+  .tray > a {
     animation: land 0.35s var(--ease-out) both;
     animation-delay: calc(var(--i) * 3ms);
-  }
-  .tray a:hover {
-    outline: 2px solid var(--color-ink);
-    outline-offset: 1px;
   }
   @keyframes land {
     from {
       opacity: 0;
       translate: 0 -12px;
-    }
-  }
-
-  .drop {
-    display: grid;
-    justify-items: center;
-    gap: 0.4rem;
-    padding: 2.25rem 1.5rem;
-    border: 2px dashed var(--color-line-strong);
-    border-radius: 6px;
-    background: var(--color-mist);
-    text-align: center;
-    transition:
-      background-color 0.15s,
-      border-color 0.15s;
-  }
-  .drop[data-over] {
-    border-color: var(--color-water);
-    background: var(--color-water-wash);
-  }
-
-  /* ---- Notes in time order ---- */
-  .thread > li {
-    position: relative;
-    padding: 0 0 1.1rem 1.6rem;
-  }
-  .thread > li:last-child {
-    padding-bottom: 0;
-  }
-  .thread > li::before {
-    content: "";
-    position: absolute;
-    left: 2px;
-    top: 6px;
-    width: 10px;
-    height: 10px;
-    border: 2px solid var(--color-edge);
-    border-radius: 99px;
-    background: #fff;
-    z-index: 1;
-  }
-  .thread > li.done::before {
-    background: var(--color-good);
-    border-color: var(--color-good);
-  }
-  .thread > li:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    left: 6.5px;
-    top: 14px;
-    bottom: -8px;
-    border-left: 1px solid var(--color-line-strong);
-  }
-
-  /* ---- Folding sections ---- */
-  details > summary {
-    list-style: none;
-  }
-  details > summary::-webkit-details-marker {
-    display: none;
-  }
-  details > summary .turn {
-    transition: rotate 0.18s;
-  }
-  details[open] > summary .turn {
-    rotate: 90deg;
-  }
-
-  /* ---- Side panel: from the right on a computer, from the bottom on a phone ---- */
-  .drawer {
-    position: fixed;
-    inset: 0 0 0 auto;
-    margin: 0;
-    width: min(480px, 100vw);
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    border: 0;
-    padding: 0;
-    background: #fff;
-    color: var(--color-ink);
-    box-shadow: var(--shadow-float);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    transition:
-      translate 0.26s var(--ease-out),
-      overlay 0.26s allow-discrete,
-      display 0.26s allow-discrete;
-    translate: 100% 0;
-  }
-  .drawer[open] {
-    translate: 0 0;
-  }
-  @starting-style {
-    .drawer[open] {
-      translate: 100% 0;
-    }
-  }
-  .drawer::backdrop {
-    background: rgb(10 40 54 / 0);
-    transition:
-      background-color 0.26s,
-      overlay 0.26s allow-discrete,
-      display 0.26s allow-discrete;
-  }
-  .drawer[open]::backdrop {
-    background: rgb(10 40 54 / 0.5);
-  }
-  @media (max-width: 639px) {
-    .drawer {
-      inset: auto 0 0;
-      width: 100vw;
-      height: auto;
-      max-height: 92dvh;
-      border-radius: 12px 12px 0 0;
-      translate: 0 100%;
-    }
-    @starting-style {
-      .drawer[open] {
-        translate: 0 100%;
-      }
-    }
-  }
-
-  .bone {
-    border-radius: 5px;
-    background: var(--color-line);
-    animation: breathe 1.3s ease-in-out infinite alternate;
-  }
-  @keyframes breathe {
-    to {
-      opacity: 0.45;
     }
   }
 }
@@ -906,8 +308,9 @@
   *::before,
   *::after,
   ::backdrop {
-    animation: none !important;
-    transition: none !important;
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
   }
 }
 
@@ -920,17 +323,14 @@
     background: #fff;
     font-size: 11pt;
   }
-  .top,
-  .tabbar,
   .no-print {
     display: none !important;
-  }
-  .card {
-    break-inside: avoid;
-    border-color: #999;
   }
   main {
     padding: 0 !important;
     max-width: none !important;
+  }
+  [data-slot="card"] {
+    break-inside: avoid;
   }
 }

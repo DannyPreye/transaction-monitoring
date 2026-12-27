@@ -9,7 +9,7 @@ import { addNote, alertFor, moveAlerts, setLimits, toggleAction } from "@/server
 import { booksFor } from "@/server/books";
 import { addAccount, completeHeld, dismissHeld, evidence, replaceWithHeld, undoSettled } from "@/server/held";
 import { importFile } from "@/server/importing";
-import { clearPractice } from "@/server/seed";
+import { restartPractice } from "@/server/seed";
 import { alertA, alertB, BANK_B, mailbox, snapshot, world } from "./world";
 
 let db: Db, lead: Viewer, analyst: Viewer, practice: Viewer;
@@ -359,8 +359,22 @@ describe("who sees what", () => {
     const mine = await book();
     expect(await booksFor(db, practice, mine.id)).toEqual([]);
     await expect(setLimits(db, practice, mine.id, limitsSchema.parse({}))).rejects.toThrow("do not have access");
-    await clearPractice(db, practice.institutionId);
-    expect((await booksFor(db, practice)).every((b) => b.entries.length === 0)).toBe(true);
+    // Starting the practice workspace again empties it, and only it.
+    const [theirs] = await booksFor(db, practice);
+    await addNote(db, practice, { companyId: theirs.id }, { body: "Checked with the bank." });
+    await expect(restartPractice(db, lead)).rejects.toThrow("Only the practice workspace");
+    await expect(restartPractice(db, { ...practice, role: "analyst" })).rejects.toThrow("Only a monitoring lead");
+    await restartPractice(db, practice);
+    const again = await booksFor(db, practice);
+    expect(again.map((b) => [b.name, b.opening, b.entries.length])).toEqual([
+      ["Alpha Commodities", 800_000_000, 0],
+      ["Horizon Trading", 1_500_000_000, 0],
+    ]);
+    const left = await db
+      .select({ id: s.notes.id })
+      .from(s.notes)
+      .where(eq(s.notes.companyId, theirs.id));
+    expect(left).toEqual([]);
     expect(totals((await book()).entries).count).toBe(1);
     expect((await importFile(db, practice, "a", mail)).counts.posted).toBe(1);
   });

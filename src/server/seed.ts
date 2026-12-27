@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { count, eq } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { limitsSchema } from "@/lib/limits";
-import type { Viewer } from "./access";
+import { assertLead, Refused, type Viewer } from "./access";
 import { importFile } from "./importing";
-import { together } from "./store";
+import { lock, record, together } from "./store";
 
 /** The registry from the brief's README. Balances and limits are given in naira. */
 const REGISTRY = [
@@ -20,20 +20,20 @@ export const DEMO = {
   /** An empty workspace, for trying the import from the start. */ practice: "practice@bas-finance.example",
 };
 
-async function workspace(db: Db, name: string, practice: boolean) {
-  const [house] = await db.insert(s.institutions).values({ name, domain: "bas-finance.example", practice }).returning();
+/** The two companies from the registry, each with its account and limits. */
+async function openBooks(db: Db, institutionId: string) {
   const companies: Record<string, string> = {};
   for (const r of REGISTRY) {
     const [c] = await db
       .insert(s.companies)
       .values({
-        institutionId: house.id,
+        institutionId,
         name: r.name,
         limits: limitsSchema.parse({ floor: r.floor * 100, large: r.large * 100 }),
       })
       .returning({ id: s.companies.id });
     await db.insert(s.accounts).values({
-      institutionId: house.id,
+      institutionId,
       companyId: c.id,
       bank: r.bank,
       last4: r.last4,
@@ -42,7 +42,11 @@ async function workspace(db: Db, name: string, practice: boolean) {
     });
     companies[r.name] = c.id;
   }
-  return { house, companies };
+  return companies;
+}
+async function workspace(db: Db, name: string, practice: boolean) {
+  const [house] = await db.insert(s.institutions).values({ name, domain: "bas-finance.example", practice }).returning();
+  return { house, companies: await openBooks(db, house.id) };
 }
 
 async function person(
@@ -97,11 +101,23 @@ export async function seed(db: Db, passwordHash: string, file?: { name: string; 
   return people;
 }
 
-/** Empties a practice workspace of everything that came from emails. Companies, accounts and limits stay. */
-export async function clearPractice(db: Db, institutionId: string) {
+/** Puts a practice workspace back to how it began: the two companies, their opening balances, and no emails. */
+export async function restartPractice(db: Db, v: Viewer) {
+  assertLead(v);
+  if (!v.practice) throw new Refused("Only the practice workspace can be started again.");
   await together(db, async (tx) => {
-    await tx.delete(s.transactions).where(eq(s.transactions.institutionId, institutionId));
-    await tx.delete(s.failedPayments).where(eq(s.failedPayments.institutionId, institutionId));
-    await tx.delete(s.imports).where(eq(s.imports.institutionId, institutionId));
+    await lock(tx, v.institutionId);
+    // Companies take their accounts, transactions, alerts, notes and AI summaries with them.
+    await tx.delete(s.companies).where(eq(s.companies.institutionId, v.institutionId));
+    await tx.delete(s.imports).where(eq(s.imports.institutionId, v.institutionId));
+    await tx.delete(s.insights).where(eq(s.insights.institutionId, v.institutionId));
+    await tx.delete(s.questions).where(
+      inArray(
+        s.questions.userId,
+        tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.institutionId, v.institutionId)),
+      ),
+    );
+    await openBooks(tx, v.institutionId);
+    await record(tx, v, "practice", "Started the practice workspace again");
   });
 }

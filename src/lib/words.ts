@@ -1,0 +1,37 @@
+import type { Books } from "./rules";
+import { count, naira, type Kobo } from "./money";
+
+/** What is left now, going by the newest transaction. */
+export const cashNow = (b: Pick<Books, "entries" | "opening">): Kobo => b.entries.at(-1)?.total ?? b.opening;
+export const shortName = (name: string) => name.split(" ")[0];
+
+/** Where a company stands against its minimum, in one or two sentences anyone can follow. */
+export function standing(b: Books & { name: string }) {
+  const cash = cashNow(b),
+    room = cash - b.limits.floor,
+    under = b.days.filter((d) => d.low < b.limits.floor).length,
+    who = shortName(b.name),
+    first = !b.limits.floor
+      ? `${who} has ${naira(cash)} and no minimum set`
+      : room < 0
+        ? `${who} is ${naira(-room)} under its minimum`
+        : `${who} is ${naira(room)} above its minimum`;
+  if (!b.entries.length || !b.limits.floor) return `${first}.`;
+  if (!under) return `${first} and has never gone under it.`;
+  return `${first}. It was under it at some point on ${under === b.days.length ? "every day" : `${under} of ${count(b.days.length, "day")}`}.`;
+}
+
+/**
+ * How many more ordinary payments fit before cash reaches the minimum. An ordinary payment is the middle one when they
+ * are put in order of size, so a few very large ones do not distort it.
+ */
+export function room(b: Books) {
+  const out = b.entries
+      .filter((e) => e.kind === "debit")
+      .map((e) => e.amount)
+      .sort((x, y) => x - y),
+    left = cashNow(b) - b.limits.floor;
+  if (out.length < 5 || !b.limits.floor) return null;
+  const usual = out[Math.floor(out.length / 2)];
+  return { usual, left, payments: left < 0 ? 0 : Math.floor(left / usual) };
+}

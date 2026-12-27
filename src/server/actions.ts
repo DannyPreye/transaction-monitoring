@@ -6,13 +6,19 @@ import { redirect, RedirectType } from "next/navigation";
 import { ZodError } from "zod";
 import { getDb, type Db } from "@/db";
 import { BadFile } from "@/lib/mail";
+import { limitsFrom } from "@/lib/limits";
 import { insidePath } from "@/lib/paths";
+import { count } from "@/lib/money";
 import { Refused, type Viewer } from "./access";
+import { addNote, moveAlerts, setLimits, toggleAction } from "./alerts";
 import { auth, requireViewer } from "./auth";
-import { startAttempt } from "./signin";
 import type { FormState } from "./form-state";
+import { addAccount, completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
+import { importFile } from "./importing";
+import { restartPractice } from "./seed";
+import { limitUse, startAttempt } from "./signin";
 
-type Outcome = { done?: string; to?: string };
+type Outcome = { /** What to say. */ done?: string; /** Where to go next. */ to?: string };
 
 /** Each problem goes beside its own field, and one line says how many there are. */
 function marked(e: ZodError): FormState {
@@ -62,5 +68,86 @@ export async function signOut() {
   await (await auth()).api.signOut({ headers: await headers() });
   redirect("/login");
 }
-void act;
-void plain;
+
+/* ---- Importing ---- */
+export async function importEmails(_: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const file = f.get("file");
+    if (!(file instanceof File) || !file.size) throw new Refused("Choose a file first.");
+    await limitUse(db, "import", v.userId, 60);
+    const { importId } = await importFile(db, v, file.name, new Uint8Array(await file.arrayBuffer()));
+    return { to: `/import/${importId}` };
+  });
+}
+export async function startPracticeAgain() {
+  return act(async (db, v) => {
+    await restartPractice(db, v);
+    return { done: "The practice workspace is empty again." };
+  });
+}
+
+/* ---- Emails that wait for a person ---- */
+export async function fillInHeld(id: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { transactionId } = await completeHeld(db, v, id, plain(f));
+    return { to: `/transactions/${transactionId}` };
+  });
+}
+export async function setHeldAside(id: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    await dismissHeld(db, v, id, plain(f));
+    return { to: "/held" };
+  });
+}
+export async function useHeldInstead(id: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { transactionId } = await replaceWithHeld(db, v, id, plain(f));
+    return { to: `/transactions/${transactionId}` };
+  });
+}
+export async function undoHeld(id: string) {
+  return act(async (db, v) => {
+    await undoSettled(db, v, id);
+    return { done: "Undone. The email is waiting again." };
+  });
+}
+
+/* ---- Companies, accounts and limits ---- */
+export async function saveAccount(back: string | null, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { companyId, company, read } = await addAccount(db, v, plain(f));
+    return back === "company"
+      ? { to: `/companies/${companyId}` }
+      : { done: `Account added to ${company}.${read ? ` ${count(read, "waiting email")} read again.` : ""}` };
+  });
+}
+export async function saveLimits(companyId: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { changed, alerts } = await setLimits(db, v, companyId, limitsFrom(plain(f)));
+    return {
+      done: changed
+        ? `Limits saved. ${count(alerts, "alert applies", "alerts apply")} now.`
+        : "Nothing was different, so nothing changed.",
+    };
+  });
+}
+
+/* ---- Alerts, notes and planned actions ---- */
+export async function changeAlerts(ids: string[], _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const n = await moveAlerts(db, v, ids, { status: text(f, "status"), note: text(f, "note") });
+    const said = { open: "opened again", looking: "marked as being looked at", resolved: "resolved" }[text(f, "status")];
+    return { done: `${n === 1 ? "Alert" : count(n, "alert")} ${said}.` };
+  });
+}
+export async function saveNote(on: { companyId?: string; alertId?: string }, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    await addNote(db, v, on, plain(f));
+    return { done: text(f, "kind") === "action" ? "Action planned." : "Note saved." };
+  });
+}
+export async function tickAction(id: string) {
+  return act(async (db, v) => ({
+    done: (await toggleAction(db, v, id)) ? "Marked as done." : "Put back on the list.",
+  }));
+}

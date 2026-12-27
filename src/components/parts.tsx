@@ -2,44 +2,37 @@ import Link from "next/link";
 import { naira, type Direction, type Kobo } from "@/lib/money";
 import type { Severity } from "@/lib/rules";
 import { Icon, type IconName } from "./icons";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty";
 
-export type Tone = "plain" | "good" | "watch" | "high" | "critical" | "ai";
-
-export function Chip({ tone = "plain", icon, children }: { tone?: Tone; icon?: IconName; children: React.ReactNode }) {
-  return (
-    <span className={`chip ${tone}`}>
-      {icon && <Icon name={icon} size={14} />}
-      {children}
-    </span>
-  );
-}
 const LEVELS: Record<Severity, { label: string; icon: IconName }> = {
   watch: { label: "Watch", icon: "eye" },
   high: { label: "High", icon: "alert" },
   critical: { label: "Urgent", icon: "alert" },
 };
+/** How serious an alert is, in words and a picture as well as a colour. */
 export const Level = ({ of }: { of: Severity }) => (
-  <Chip tone={of} icon={LEVELS[of].icon}>
+  <Badge variant={of}>
+    <Icon name={LEVELS[of].icon} />
     {LEVELS[of].label}
-  </Chip>
+  </Badge>
 );
 
 export function LinkButton({
   href,
   icon,
-  look = "",
   children,
-}: {
-  href: string;
-  icon?: IconName;
-  look?: string;
-  children: React.ReactNode;
-}) {
+  ...rest
+}: { href: string; icon?: IconName } & Omit<React.ComponentProps<typeof Button>, "asChild">) {
   return (
-    <Link href={href} className={`btn ${look}`}>
-      {icon && <Icon name={icon} size={18} />}
-      {children}
-    </Link>
+    <Button asChild {...rest}>
+      <Link href={href}>
+        {icon && <Icon name={icon} />}
+        {children}
+      </Link>
+    </Button>
   );
 }
 
@@ -59,21 +52,13 @@ export function PageHead({
 }) {
   return (
     <header className="mb-6">
-      {back && (
-        <Link
-          href={back.href}
-          className="mb-2 -ml-1 inline-flex min-h-9 items-center gap-1.5 px-1 text-sm font-[580] text-soft hover:text-ink"
-        >
-          <Icon name="back" size={16} />
-          {back.label}
-        </Link>
-      )}
+      {back && <BackLink {...back} />}
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div className="flex min-w-0 items-center gap-4">
           {lead}
           <div className="min-w-0">
             <h1>{title}</h1>
-            {sub && <div className="mt-1.5 text-soft">{sub}</div>}
+            {sub && <div className="mt-1.5 text-muted-foreground">{sub}</div>}
           </div>
         </div>
         {actions && <div className="no-print flex flex-wrap gap-2.5">{actions}</div>}
@@ -81,8 +66,18 @@ export function PageHead({
     </header>
   );
 }
+export const BackLink = ({ href, label, deep }: { href: string; label: string; deep?: boolean }) => (
+  <Link
+    href={href}
+    className={`no-print mb-2 -ml-1 inline-flex min-h-9 items-center gap-1.5 px-1 text-meta font-medium ${deep ? "text-deep-text hover:text-white" : "text-muted-foreground hover:text-foreground"}`}
+  >
+    <Icon name="back" size={16} />
+    {label}
+  </Link>
+);
 
-export function Card({
+/** A titled block on a page. */
+export function Panel({
   title,
   note,
   action,
@@ -100,25 +95,25 @@ export function Card({
   children?: React.ReactNode;
 }) {
   return (
-    <section className={`card ${className}`} id={id}>
+    <Card id={id} className={`${flush ? "pb-0" : ""} ${title ? "" : flush ? "pt-0" : ""} gap-4 ${className}`}>
       {title && (
-        <div
-          className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4 ${flush ? "pb-3" : "pb-3.5"}`}
-        >
-          <div className="min-w-0">
+        <CardHeader>
+          <CardTitle asChild>
             <h2>{title}</h2>
-            {note && <p className="meta mt-0.5">{note}</p>}
-          </div>
-          {action}
-        </div>
+          </CardTitle>
+          {note && <CardDescription>{note}</CardDescription>}
+          {action && <CardAction>{action}</CardAction>}
+        </CardHeader>
       )}
-      <div className={flush ? "" : `px-5 pb-5 ${title ? "" : "pt-5"}`}>{children}</div>
-    </section>
+      <CardContent className={flush ? `overflow-hidden rounded-b-xl px-0 ${title ? "border-t" : "rounded-t-xl"}` : ""}>
+        {children}
+      </CardContent>
+    </Card>
   );
 }
 
 /** Says plainly that there is nothing here, and what will change that. */
-export function Empty({
+export function Nothing({
   icon,
   title,
   children,
@@ -130,12 +125,16 @@ export function Empty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="grid justify-items-center gap-1.5 px-6 py-10 text-center">
-      <Icon name={icon} size={30} className="text-edge" />
-      <h3 className="mt-1.5 text-[1.0625rem]">{title}</h3>
-      {children && <div className="max-w-[48ch] text-soft">{children}</div>}
-      {action && <div className="mt-3 flex flex-wrap justify-center gap-2.5">{action}</div>}
-    </div>
+    <Empty className="py-10">
+      <EmptyHeader>
+        <EmptyMedia className="text-input">
+          <Icon name={icon} size={30} />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        {children && <EmptyDescription>{children}</EmptyDescription>}
+      </EmptyHeader>
+      {action && <EmptyContent>{action}</EmptyContent>}
+    </Empty>
   );
 }
 
@@ -147,8 +146,8 @@ export function Facts({ items, className = "" }: { items: Fact[]; className?: st
         (f, i) =>
           f && (
             <div key={i} className="flex items-baseline justify-between gap-5 py-2 first:pt-0 last:pb-0">
-              <dt className="text-soft">{f[0]}</dt>
-              <dd className="min-w-0 text-right font-[600] [overflow-wrap:anywhere] tabular-nums">{f[1]}</dd>
+              <dt className="text-muted-foreground">{f[0]}</dt>
+              <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">{f[1]}</dd>
             </div>
           ),
       )}
@@ -160,10 +159,8 @@ export function Facts({ items, className = "" }: { items: Fact[]; className?: st
 export function Money({ kind, amount, big }: { kind: Direction; amount: Kobo; big?: boolean }) {
   const into = kind === "credit";
   return (
-    <span className={`inline-flex items-center gap-1.5 ${big ? "fig text-[2rem]" : "num font-[620]"}`}>
-      <span className={`grid shrink-0 place-items-center ${into ? "text-water" : "text-buoy"}`}>
-        <Icon name={into ? "in" : "out"} size={big ? 26 : 16} />
-      </span>
+    <span className={`inline-flex items-center gap-1.5 ${big ? "fig" : "num font-semibold"}`}>
+      <Icon name={into ? "in" : "out"} size={big ? 28 : 16} className={into ? "text-water" : "text-buoy"} />
       <span className="sr-only">{into ? "Money in" : "Money out"}</span>
       {into ? "+" : "−"}
       {naira(amount)}
@@ -171,32 +168,29 @@ export function Money({ kind, amount, big }: { kind: Direction; amount: Kobo; bi
   );
 }
 
-export const Receipt = ({ id, reference }: { id: string; reference: string }) => (
-  <Link href={`/transactions/${id}`} className="receipt">
-    {reference}
-  </Link>
-);
-
 /** A figure with its name above it. */
 export function Stat({
   label,
   value,
   note,
   dot,
+  deep,
 }: {
   label: string;
   value: React.ReactNode;
   note?: React.ReactNode;
-  dot?: string;
+  /** The colour this figure has in the chart beside it. */ dot?: string;
+  deep?: boolean;
 }) {
+  const quiet = deep ? "text-deep-text" : "text-muted-foreground";
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-sm text-soft">
-        {dot && <i className="size-2.5 rounded-[2px]" style={{ background: dot }} />}
+      <div className={`flex items-center gap-1.5 text-meta ${quiet}`}>
+        {dot && <i className={`size-2.5 rounded-[2px] ${dot}`} />}
         {label}
       </div>
       <div className="fig mt-1.5 text-[1.625rem]">{value}</div>
-      {note && <div className="meta mt-1.5">{note}</div>}
+      {note && <div className={`mt-1.5 text-meta ${quiet}`}>{note}</div>}
     </div>
   );
 }

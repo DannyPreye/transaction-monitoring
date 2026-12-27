@@ -1,18 +1,18 @@
-"use server";
+import "server-only";
 import type { IconName } from "@/components/icons";
 import { naira, nairaShort, parseAmount } from "@/lib/money";
 import { who } from "@/lib/rules";
 import { momentShort } from "@/lib/time";
-import { currentViewer } from "./auth";
-import { cashOf, myBooks } from "./view";
+import type { Viewer } from "./access";
+import { cashNow } from "@/lib/words";
+import { myBooks } from "./view";
 
 export type Match = { href: string; title: string; sub: string; icon: IconName };
 
 /** Looks through what this person may see, for the search box at the top. */
-export async function find(typed: string): Promise<Match[]> {
-  const v = await currentViewer(),
-    q = String(typed).trim().toLowerCase().slice(0, 100);
-  if (!v || q.length < 2) return [];
+export async function find(v: Viewer, typed: string): Promise<Match[]> {
+  const q = typed.trim().toLowerCase().slice(0, 100);
+  if (q.length < 2) return [];
   const books = await myBooks(v),
     amount = parseAmount(q),
     want = amount.ok ? amount.kobo : null,
@@ -21,7 +21,7 @@ export async function find(typed: string): Promise<Match[]> {
       .map((b) => ({
         href: `/companies/${b.id}`,
         title: b.name,
-        sub: `${naira(cashOf(b))} in cash`,
+        sub: `${naira(cashNow(b))} in cash`,
         icon: "building",
       }));
   const hits = books.flatMap((b) =>
