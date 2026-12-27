@@ -30,7 +30,7 @@ export function PlanButton({ companyId, text }: { companyId: string; text: strin
       }
     >
       <Icon name={planned ? "check" : "plan"} size={16} />
-      {planned ? "Planned" : "Plan this"}
+      {planned ? "Recorded as an action" : "Record as an action"}
     </Button>
   );
 }

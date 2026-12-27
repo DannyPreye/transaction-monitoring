@@ -15,7 +15,7 @@ import { AiDown, complete, type Message } from "./openrouter";
 import { asData, RULES_FOR_AI } from "./words";
 
 /** Raise this when the instructions change, so that old summaries count as out of date. */
-const VERSION = 1;
+const VERSION = 2;
 const text = z.string().trim().min(1).max(600),
   title = z.string().trim().min(1).max(120),
   refs = z.array(z.string().trim().max(80)).max(20),
@@ -46,7 +46,10 @@ const object = (properties: Record<string, object>) => ({
 /** The shape the answer must have. The service enforces it, and it is checked again here. */
 const SHAPE = object({
   headline: { ...object(said), description: "The one thing that matters most, in one sentence." },
-  summary: list("Two or three statements: where cash stands, and what moved it.", object(said)),
+  summary: list(
+    "Two or three statements: where the estimated balance stands against the minimum, and what moved it.",
+    object(said),
+  ),
   unusual: list("Up to four things that are out of the ordinary, each with what makes it so.", object(titled)),
   risks: list(
     "Up to four risks that are building up, the most serious first.",
@@ -67,7 +70,7 @@ const SHAPE = object({
 });
 
 const TASK = {
-  company: `Write a summary of this company for the person at the lender who watches it. Say what the figures mean for whether the company can pay its way, not only what they are. Look for patterns that link several transactions, such as money that leaves soon after it arrives, or a payee whose payments come just before cash runs low.`,
+  company: `Write a summary of this company for the person at the lender who watches it. Say what the figures mean for whether the company can pay its way, not only what they are. Look for patterns that link several transactions, such as money that leaves soon after it arrives, or a counterparty whose payments come just before the balance runs low.`,
   portfolio: `Write a summary of the whole portfolio for the person at the lender who watches it. Compare the companies, say which one needs attention first and why, and name each company you write about.`,
 };
 

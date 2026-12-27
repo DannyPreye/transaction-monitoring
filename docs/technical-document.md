@@ -79,7 +79,7 @@ or set an email aside. Each decision needs a reason, is logged, and can be undon
 Every email in a file gets a line that says what became of it, so the counts always add up to the file. Every
 transaction shows the email it came from, with the words that were read marked in it.
 
-**Categories** (fuel, storage, goods and so on) come from a fixed list of words. What fits none is shown as "Not clear".
+**Categories** (fuel, storage, goods and so on) come from a fixed list of words. What fits none is shown as "Not categorised".
 
 ## 3. Calculations and risk rules
 

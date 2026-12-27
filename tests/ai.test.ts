@@ -164,7 +164,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
     const go = (v: Viewer, b: CompanyBooks[], q: string, follow = false) => ask(db, v, b, [], q, follow, quiet);
     it("looks things up, answers and keeps the links", async () => {
       ai.will(
-        { calls: [["find_transactions", { company: "Alpha", direction: "out", text: "XYZ Suppliers" }]] },
+        { calls: [["find_transactions", { company: "Alpha", type: "debit", text: "XYZ Suppliers" }]] },
         { content: "Alpha paid XYZ Suppliers ₦17,760,000 in 7 payments. The largest is worth a look." },
       );
       const a = await go(lead, books, "How much did Alpha pay XYZ Suppliers?");
@@ -174,18 +174,18 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       });
       expect(a.steps).toEqual([
         {
-          say: "Looked at 7 payments out of Alpha with “XYZ Suppliers”",
+          say: "Looked at 7 debits of Alpha with “XYZ Suppliers”",
           href: `/transactions?company=${alpha()}&type=debit&q=XYZ+Suppliers`,
         },
       ]);
       expect(ai.sent[1].messages.at(-1)!.content).toContain(
-        "7 transactions found.\nMoney out: 7 payments, total ₦17,760,000",
+        "7 transactions found.\nOutflows: 7 payments, total ₦17,760,000",
       );
       expect((await earlier(db, lead, books))[0].question).toBe("How much did Alpha pay XYZ Suppliers?");
     });
     it("takes out statements the look-ups do not bear out", async () => {
       ai.will(
-        { calls: [["cash_at", { company: "Alpha Commodities", when: "2026-12-26 15:05" }]] },
+        { calls: [["balance_at", { company: "Alpha Commodities", when: "2026-12-26 15:05" }]] },
         { content: "Cash was ₦395,000 [TXN026]. It was ₦1 the day before." },
         { content: "Cash was ₦395,000 [TXN026]. It was ₦7 the day before." },
       );
@@ -212,7 +212,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       expect(given[0]).toContain("can see no company called “Horizon Trading”. They can see: Alpha Commodities.");
       expect(given[1]).toContain("No transaction fits that.");
       expect(JSON.stringify(ai.sent)).not.toMatch(/HB0\d\d \||5678|14,880,000/);
-      expect(ai.sent[0].tools!.map((t) => t.function.name)).not.toContain("waiting_emails");
+      expect(ai.sent[0].tools!.map((t) => t.function.name)).not.toContain("notifications_to_review");
       expect(a.removed).toBe(0);
     });
     it("hides an old answer once its company is out of reach", async () => {
@@ -249,11 +249,11 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
     const look = () => lookups(books, []),
       text = (name: string, args: object, l = look()) => l.call(name, JSON.stringify(args)).text;
     it("gives the figures in the answer key", () => {
-      expect(text("company_overview", { company: "horizon" })).toContain("Cash now, our estimate: ₦14,880,000");
+      expect(text("company_overview", { company: "horizon" })).toContain("Estimated balance now: ₦14,880,000");
       expect(text("company_overview", {})).toMatch(/COMPANY: Alpha Commodities[\s\S]+COMPANY: Horizon Trading/);
-      expect(text("cash_at", { company: "Alpha", when: "2026-12-26" })).toContain("₦395,000");
-      expect(text("cash_at", { company: "Alpha", when: "2026-12-20" })).toContain("₦8,000,000");
-      expect(text("find_transactions", { direction: "out", min_naira: 10_000_001 })).toMatch(/^4 transactions found\./);
+      expect(text("balance_at", { company: "Alpha", when: "2026-12-26" })).toContain("₦395,000");
+      expect(text("balance_at", { company: "Alpha", when: "2026-12-20" })).toContain("₦8,000,000");
+      expect(text("find_transactions", { type: "debit", min_naira: 10_000_001 })).toMatch(/^4 transactions found\./);
       expect(text("find_transactions", { company: "Alpha", from: "2026-12-31", to: "2026-12-27" })).toMatch(
         /^\d+ transactions found/,
       );
@@ -261,7 +261,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
     it("finds what was spent on one thing, whatever the bank called it", () => {
       const l = look(),
         fuel = l.call("find_transactions", JSON.stringify({ company: "Alpha", category: "Fuel" }));
-      expect(fuel.text).toMatch(/^7 transactions found\.\nMoney out: 7 payments, total ₦9,770,000,/);
+      expect(fuel.text).toMatch(/^7 transactions found\.\nOutflows: 7 payments, total ₦9,770,000,/);
       expect(fuel.text).toContain("Diesel purchase");
       expect(fuel.step).toMatchObject({ say: "Looked at 7 transactions of Alpha in “Fuel”" });
       expect(fuel.step?.href).toMatch(/^\/transactions\?company=[^&]+&category=fuel$/);
@@ -283,8 +283,8 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
     });
     it("survives nonsense", () => {
       expect(look().call("drop_tables", "{}").text).toContain("no look-up called");
-      expect(look().call("cash_at", "{oops").text).toContain("could not be read");
-      expect(text("cash_at", { company: "Alpha", when: "yesterday" })).toContain("is not a day and time");
+      expect(look().call("balance_at", "{oops").text).toContain("could not be read");
+      expect(text("balance_at", { company: "Alpha", when: "yesterday" })).toContain("is not a day and time");
       expect(text("find_transactions", { limit: 9000 })).toContain("Check the details");
     });
     it("splits an answer into statements without losing a reference", () => {

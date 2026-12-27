@@ -68,10 +68,11 @@ type Props = {
   height?: number;
   /** Transactions to mark from the start. */ lit?: string[];
   /** For the dark band at the top of a page. */ night?: boolean;
+  /** Another chart below it has the same days, and shows them for both where there is room to line up. */ above?: boolean;
 };
 
 /**
- * Cash as a water level. The dashed line is the minimum balance. Where the level drops under it, the gap is red. The
+ * The estimated balance as a water level. The dashed line is the minimum. Where the level drops under it, the gap is red. The
  * level moves in steps, because money does: nothing is smoothed.
  */
 export function Waterline({
@@ -86,6 +87,7 @@ export function Waterline({
   height = 200,
   lit,
   night,
+  above,
 }: Props) {
   const router = useRouter(),
     look = night ? NIGHT : DAY,
@@ -133,7 +135,7 @@ export function Waterline({
     return best;
   };
   const say = (p: Point) =>
-    `${momentShort(new Date(p.at))}. ${p.company ? `${p.company}. ` : ""}${p.reference}, ${naira(p.amount)} ${p.kind === "credit" ? "in from" : "out to"} ${p.who}. Cash after: ${naira(p.total)}${floor && p.total < floor ? `, ${naira(floor - p.total)} under the minimum` : ""}.`;
+    `${momentShort(new Date(p.at))}. ${p.company ? `${p.company}. ` : ""}${p.reference}, ${naira(p.amount)} ${p.kind === "credit" ? "in from" : "out to"} ${p.who}. Estimated balance after: ${naira(p.total)}${floor && p.total < floor ? `, ${naira(floor - p.total)} below the minimum` : ""}.`;
 
   return (
     <div className="min-w-0 pl-[60px]">
@@ -143,7 +145,7 @@ export function Waterline({
         style={{ height }}
         tabIndex={points.length ? 0 : -1}
         role="group"
-        aria-label={`Cash level, ${name}. Use the left and right arrow keys to move through its transactions, and Enter to open one.`}
+        aria-label={`Estimated balance, ${name}. Use the left and right arrow keys to move through its transactions, and Enter to open one.`}
         onPointerMove={(e) => {
           if (e.pointerType === "mouse") setTouch(false);
           setOn(nearest(e.clientX));
@@ -274,11 +276,11 @@ export function Waterline({
                 <span className="code">{active.reference}</span>, {naira(active.amount)}
               </div>
               <div className={`num mt-1 border-t pt-1 ${night ? "" : "border-white/20"}`}>
-                Cash after: {naira(active.total)}
+                Estimated balance after: {naira(active.total)}
               </div>
               {floor > 0 && active.total < floor && (
                 <div className={`num font-semibold ${night ? "text-risk" : "text-risk-night"}`}>
-                  {naira(floor - active.total)} under the minimum
+                  {naira(floor - active.total)} below the minimum
                 </div>
               )}
               {touch && (
@@ -293,7 +295,9 @@ export function Waterline({
           {active ? say(active) : ""}
         </span>
       </div>
-      <Scale blocks={blocks} night={night} />
+      <div className={above ? "sm:hidden" : ""}>
+        <Scale blocks={blocks} night={night} />
+      </div>
     </div>
   );
 }
@@ -328,7 +332,7 @@ export function Key({ night, floor, flags }: { night?: boolean; floor: boolean; 
   return (
     <ul className={`flex flex-wrap gap-x-5 gap-y-1.5 text-xs ${look.text}`}>
       <li className="flex items-center gap-1.5">
-        <i className="h-0.5 w-4" style={{ background: look.level }} /> Cash, our estimate
+        <i className="h-0.5 w-4" style={{ background: look.level }} /> Estimated balance
       </li>
       {floor && (
         <li className="flex items-center gap-1.5">
@@ -338,7 +342,7 @@ export function Key({ night, floor, flags }: { night?: boolean; floor: boolean; 
       )}
       {has("large") && (
         <li className="flex items-center gap-1.5">
-          <i className="size-2.5 rounded-full" style={{ background: look.large }} /> Large payment out
+          <i className="size-2.5 rounded-full" style={{ background: look.large }} /> Large outgoing transfer
         </li>
       )}
       {has("refused") && (
@@ -346,7 +350,7 @@ export function Key({ night, floor, flags }: { night?: boolean; floor: boolean; 
           <span className="relative size-[11px]">
             <Dot x={50} y={50} tone={look.refused} ring="ring-transparent" cross />
           </span>
-          Payment the bank refused
+          Failed payment
         </li>
       )}
     </ul>

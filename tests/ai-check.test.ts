@@ -55,10 +55,10 @@ describe.runIf(hasDataset)("checking what AI wrote about the real emails", async
 
   it("gives the AI figures that match the answer key, already worked out", () => {
     for (const x of [
-      "Cash now, our estimate: ₦2,655,000",
-      "₦74,300,000 in from 39 payments, ₦79,645,000 out in 52 payments, net −₦5,345,000",
-      "Lowest cash: ₦395,000 after TXN026 on 26 Dec, 15:05",
-      "48 of 48 match our estimate",
+      "Estimated balance now: ₦2,655,000",
+      "Total inflows: ₦74,300,000 from 39 credits. Total outflows: ₦79,645,000 in 52 debits. Net cash flow: −₦5,345,000",
+      "Lowest estimated balance: ₦395,000 after TXN026 on 26 Dec, 15:05",
+      "48 of 48 match the estimate",
       "XYZ Suppliers | ₦17,760,000 | 22.3% | 7 payments",
       "TXNFAILED | 30 Dec, 17:59 | tried to pay ₦7,500,000",
     ])

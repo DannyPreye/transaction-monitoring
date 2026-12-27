@@ -13,7 +13,7 @@ export type Chip = {
   amount: Kobo;
   who: string;
   /** Milliseconds, so it travels to the browser as a plain number. */ at: number;
-  /** Cash after it. */ total: Kobo;
+  /** The estimated balance after it. */ total: Kobo;
   /** Set for a payment the bank refused: where its alert is. No money moved, so it has no record of its own. */
   refused?: string;
 };
@@ -47,7 +47,7 @@ export function RefChip({ chip: c }: { chip: Chip }) {
         <div className="mt-2 font-semibold">{c.who}</div>
         <div className="num text-muted-foreground">{momentShort(new Date(c.at))}</div>
         <div className="num mt-2 border-t pt-2 text-muted-foreground">
-          {c.refused ? "Refused by the bank. No money moved." : `Cash after: ${naira(c.total)}`}
+          {c.refused ? "The payment failed. No money moved." : `Estimated balance after: ${naira(c.total)}`}
         </div>
       </HoverCardContent>
     </HoverCard>

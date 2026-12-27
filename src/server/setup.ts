@@ -62,7 +62,7 @@ export function likelyName(from: string) {
 export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[]; accounts: Missing[] }> {
   assertLead(v);
   const [house] = await db.select().from(s.institutions).where(eq(s.institutions.id, v.institutionId));
-  if (!house) throw new NotFound("That workspace");
+  if (!house) throw new NotFound("That portfolio");
   const banks = await banksFor(db, house.id),
     here = await db
       .select({ bank: s.accounts.bank, last4: s.accounts.last4, company: s.companies.name })
@@ -85,10 +85,11 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
           inArray(s.emails.reason, ["account", "sender"]),
         ),
       );
-  const groups = new Map<string, { bank: string | null; domain: string | null; last4: string; parts: Parts[] }>(),
+  type Group = { bank: string | null; domain: string | null; last4: string; emails: number; parts: Parts[] };
+  const groups = new Map<string, Group>(),
     senders = new Map<string, Sender>();
   for (const row of rows) {
-    const { sender, parts } = readStored(row, banks),
+    const { sender, parts, failed } = readStored(row, banks),
       { bank, last4 } = parts,
       domain = bank ? null : domainOf(sender);
     if (domain) {
@@ -106,8 +107,10 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
     // Forwarded by a stranger, about an account that is here: that is for the page of waiting emails.
     if (!last4 || (bank && here.some((a) => a.bank === bank && a.last4 === last4))) continue;
     const key = `${bank ?? `@${domain}`}|${last4}`,
-      group = groups.get(key) ?? { bank, domain, last4, parts: [] };
-    group.parts.push(parts);
+      group = groups.get(key) ?? { bank, domain, last4, emails: 0, parts: [] };
+    group.emails++;
+    // A payment that failed moved no money, so it is no part of any figure.
+    if (!failed) group.parts.push(parts);
     groups.set(key, group);
   }
 
@@ -122,7 +125,7 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
       return found ?? null;
     };
   const accounts = [...groups.values()]
-    .sort((a, b) => b.parts.length - a.parts.length)
+    .sort((a, b) => b.emails - a.emails)
     .map((g): Missing => {
       const once = new Map(g.parts.filter((p) => p.reference && p.amount && p.kind).map((p) => [p.reference, p])),
         times = g.parts.flatMap((p) => (p.occurredAt ? [p.occurredAt.getTime()] : [])),
@@ -135,7 +138,7 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
         bank: g.bank,
         domain: g.domain,
         last4: g.last4,
-        emails: g.parts.length,
+        emails: g.emails,
         transactions: once.size,
         first: times.length ? new Date(Math.min(...times)) : null,
         last: times.length ? new Date(Math.max(...times)) : null,
@@ -268,7 +271,7 @@ export async function setUp(db: Db, v: Viewer, raw: unknown) {
       tx,
       v,
       "account",
-      `Set up ${count(added.size, "account")} for ${[...companies.values()].join(", ")}. ${count(again.read, "waiting email")} read again`,
+      `Set up ${count(added.size, "account")} for ${[...companies.values()].join(", ")}. ${count(again.read, "notification")} read again`,
     );
     return { accounts: added.size, companies: companies.size, read: again.read };
   });

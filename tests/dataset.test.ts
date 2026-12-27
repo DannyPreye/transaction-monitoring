@@ -127,9 +127,9 @@ describe.skipIf(!hasDataset)("the 200 emails from the brief", () => {
         .map((r) => r.title)
         .sort(),
     ).toEqual([
-      "20.9% of money out went on “Warehouse charges”",
-      "22.1% of money out went on “Depot services”",
-      "22.3% of money out went to XYZ Suppliers",
+      "20.9% of outflows went on “Warehouse charges”",
+      "22.1% of outflows went on “Depot services”",
+      "22.3% of outflows went to XYZ Suppliers",
     ]);
   });
 

@@ -3,16 +3,16 @@ import { Page } from "@/components/page";
 import { BackLink, LinkButton, Money, PageHead, Panel } from "@/components/parts";
 import type { Query } from "@/lib/filters";
 import { count } from "@/lib/money";
-import { LINE_RESULTS, RESULTS, type LineResult } from "@/lib/results";
+import { BECAME, RESULTS, type Became } from "@/lib/results";
 import { moment } from "@/lib/time";
 import { requireLead } from "@/server/auth";
 import { importWith, orMissing } from "@/server/records";
 
-export const metadata = { title: "Import" };
+export const metadata = { title: "Import result" };
 const PER_PAGE = 100;
 
 /** Shapes as well as colours, so the squares can be told apart without seeing colour. */
-const Square = ({ of, big }: { of: LineResult; big?: boolean }) => (
+const Square = ({ of, big }: { of: Became; big?: boolean }) => (
   <i className={`block rounded-[2px] ${big ? "size-4" : "size-3.5"} ${RESULTS[of].square}`} />
 );
 
@@ -26,21 +26,21 @@ export default async function ImportResult({
   const [{ id }, q] = await Promise.all([params, searchParams]),
     v = await requireLead(`/import/${id}`),
     file = await orMissing(importWith(v, id)),
-    counts = Object.fromEntries(
-      LINE_RESULTS.map((r) => [r, file.lines.filter((l) => l.result === r).length]),
-    ) as Record<LineResult, number>,
-    show = LINE_RESULTS.find((r) => r === q.show && counts[r]) ?? null,
+    counts = Object.fromEntries(BECAME.map((r) => [r, file.lines.filter((l) => l.result === r).length])) as Record<
+      Became,
+      number
+    >,
+    show = BECAME.find((r) => r === q.show && counts[r]) ?? null,
     list = show ? file.lines.filter((l) => l.result === show) : file.lines,
     page = Math.min(Math.max(1, Math.trunc(Number(q.page)) || 1), Math.max(1, Math.ceil(list.length / PER_PAGE))),
     rows = list.slice((page - 1) * PER_PAGE, page * PER_PAGE),
-    stillHeld = file.lines.filter((l) => l.result === "held" && l.now === "held").length,
     copies = counts.copy + counts.repeat,
     to = (l: (typeof list)[number]) =>
       l.transactionId ? `/transactions/${l.transactionId}` : l.emailId ? `/emails/${l.emailId}` : null,
     at = (p: number) => `/import/${id}?${new URLSearchParams({ ...(show ? { show } : {}), page: String(p) })}`;
   return (
     <Page>
-      <BackLink href="/import" label="Import" />
+      <BackLink href="/import" label="Import notifications" />
       <PageHead
         title={
           counts.posted
@@ -52,18 +52,18 @@ export default async function ImportResult({
         sub={`${file.fileName}, ${moment(file.importedAt)}${file.by ? `, ${file.by}` : ""}`}
         actions={
           <>
-            {stillHeld > 0 && (
+            {counts.held > 0 && (
               <LinkButton href="/held" icon="mail">
-                Decide on {count(stillHeld, "email")}
+                Review {count(counts.held, "notification")}
               </LinkButton>
             )}
-            <LinkButton href="/" variant={stillHeld ? "outline" : "default"} icon="tide">
-              See the overview
+            <LinkButton href="/" variant={counts.held ? "outline" : "default"} icon="dashboard">
+              Open the dashboard
             </LinkButton>
           </>
         }
       />
-      <Panel title="Where each email went" note="One square for each email, in the order they are in the file">
+      <Panel title="What became of each email" note="One square for each email, in the order they are in the file">
         <div className="tray flex flex-wrap gap-[3px]">
           {file.lines.slice(0, 2000).map((l, i) => {
             const href = to(l),
@@ -89,7 +89,7 @@ export default async function ImportResult({
           })}
         </div>
         <ul className="mt-6 flex flex-wrap gap-2.5" aria-label="Show only">
-          {LINE_RESULTS.filter((r) => counts[r]).map((r) => (
+          {BECAME.filter((r) => counts[r]).map((r) => (
             <li key={r}>
               <Link
                 href={show === r ? `/import/${id}` : `/import/${id}?show=${r}`}
@@ -124,11 +124,11 @@ export default async function ImportResult({
                     <span className="font-semibold">This entry could not be opened</span>
                   )}
                   <p className="text-meta text-muted-foreground [overflow-wrap:anywhere]">
+                    {l.waited && l.result !== "held" && "It waited for review at first. "}
                     {l.why ?? l.sender}
-                    {l.result === "held" && l.now !== "held" && " Someone has since decided on it."}
                   </p>
                 </div>
-                <div className="flex items-center gap-3 max-sm:col-start-2 max-sm:mt-1 sm:justify-end">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:col-start-2 max-sm:mt-1 sm:justify-end">
                   {l.reference && l.kind && l.amount !== null && (
                     <span className="num text-meta">
                       <span className="code">{l.reference}</span>{" "}

@@ -24,7 +24,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     company_overview: z.object({ company: naming }),
     find_transactions: z.object({
       company: naming,
-      direction: z.enum(["in", "out"]).nullish(),
+      type: z.enum(["credit", "debit"]).nullish(),
       category: z.enum(CATEGORY_NAMES).nullish(),
       from: day.nullish(),
       to: day.nullish(),
@@ -34,12 +34,12 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       order: z.enum(["newest", "oldest", "largest", "smallest"]).nullish(),
       limit: z.number().int().min(1).max(40).nullish(),
     }),
-    cash_at: z.object({ company: z.string().max(120), when: z.string().max(40) }),
+    balance_at: z.object({ company: z.string().max(120), when: z.string().max(40) }),
     work_out: z.object({
       what: z.enum(["difference", "sum", "average", "share"]),
       amounts: z.array(z.string().max(40)).min(2).max(12),
     }),
-    waiting_emails: z.object({}),
+    notifications_to_review: z.object({}),
   };
 type Name = keyof typeof INPUTS;
 
@@ -56,15 +56,15 @@ const says = (description: string, more: object = {}) => ({ type: ["string", "nu
 export const toolsFor = (lead: boolean): Tool[] => [
   tool(
     "company_overview",
-    "Where a company stands: cash now, its minimum, totals, every day's figures, money in and out by category and by name, alerts with their reasons, and refused payments. Start here for most questions, and for any that compare companies.",
+    "Where a company stands: its estimated balance, thresholds, totals, every day's figures, inflows and outflows by category and by counterparty, risk alerts with their reasons, and failed payments. Start here for most questions, and for any that compare companies.",
     { company: COMPANY },
   ),
   tool(
     "find_transactions",
-    "Finds transactions, and gives how many there are, their total, average, largest and smallest, and a list. Use it for one payee, one category, one stretch of days or one size of payment.",
+    "Finds transactions, and gives how many there are, their total, average, largest and smallest, and a list. Use it for one counterparty, one category, one stretch of days or one size of payment.",
     {
       company: COMPANY,
-      direction: says("in or out", { enum: ["in", "out", null] }),
+      type: says("credit for money received, debit for money paid out", { enum: ["credit", "debit", null] }),
       category: says("What the payments were for", { enum: [...CATEGORY_NAMES, null] }),
       from: says("First day, as 2026-12-27"),
       to: says("Last day, as 2026-12-28"),
@@ -76,8 +76,8 @@ export const toolsFor = (lead: boolean): Tool[] => [
     },
   ),
   tool(
-    "cash_at",
-    "The cash a company had at one moment, our estimate, with the transactions just before and after it.",
+    "balance_at",
+    "The estimated balance of a company at one moment, with the transactions just before and after it.",
     {
       company: { type: "string", description: "The company's name" },
       when: {
@@ -101,8 +101,8 @@ export const toolsFor = (lead: boolean): Tool[] => [
   ...(lead
     ? [
         tool(
-          "waiting_emails",
-          "Bank emails the app could not be sure about. They wait for a person, and count in no figure.",
+          "notifications_to_review",
+          "Bank emails the app could not be sure about. A person has to review them, and they count in no figure until then.",
           {},
         ),
       ]
@@ -145,7 +145,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
     find_transactions(x) {
       const list = pick(x.company);
       if (!list.length) return unknown(x.company!);
-      const kind = x.direction === "in" ? "credit" : x.direction === "out" ? "debit" : null,
+      const kind = x.type ?? null,
         [from, to] = x.from && x.to && x.from > x.to ? [x.to, x.from] : [x.from, x.to],
         q = x.text?.trim().toLowerCase(),
         sorts = CATEGORIES.filter((c) => c.name === x.category && (!kind || c.kind === kind)),
@@ -170,14 +170,13 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
             total = amounts.reduce((a, n) => a + n, 0);
           return amounts.length
             ? [
-                `${k === "credit" ? "Money in" : "Money out"}: ${count(amounts.length, "payment")}, total ${naira(total)}, average ${naira(Math.round(total / amounts.length))}, largest ${naira(Math.max(...amounts))}, smallest ${naira(Math.min(...amounts))}`,
+                `${k === "credit" ? "Inflows" : "Outflows"}: ${count(amounts.length, "payment")}, total ${naira(total)}, average ${naira(Math.round(total / amounts.length))}, largest ${naira(Math.max(...amounts))}, smallest ${naira(Math.min(...amounts))}`,
               ]
             : [];
         }),
         head = `${count(hits.length, "transaction")} found.\n${sums.join("\n")}`,
         one = list.length === 1 && books.length > 1 ? list[0] : null,
         what = [
-          kind === "credit" ? "payments in" : kind === "debit" ? "payments out" : "transactions",
           one && `of ${shortName(one.name)}`,
           x.category && `in “${x.category}”`,
           q && `with “${x.text!.trim()}”`,
@@ -193,14 +192,14 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
         ];
       return {
         text: hits.length
-          ? `${head}\n${shown.length < hits.length ? `${shown.length} of them, ${x.order ?? "newest"} first` : "All of them"}: reference | when | in or out | description | cash after it, our estimate${list.length > 1 ? " | company" : ""}\n${shown.map(({ e, b }) => `${entryLine(e, names)}${list.length > 1 ? ` | ${oneLine(b.name)}` : ""}`).join("\n")}`
-          : "No transaction fits that. Try other words, or fewer conditions.",
+          ? `${head}\n${shown.length < hits.length ? `${shown.length} of them, ${x.order ?? "newest"} first` : "All of them"}: reference | when | credit or debit | description | estimated balance after it${list.length > 1 ? " | company" : ""}\n${shown.map(({ e, b }) => `${entryLine(e, names)}${list.length > 1 ? ` | ${oneLine(b.name)}` : ""}`).join("\n")}`
+          : `No transaction fits that. All ${list.reduce((a, b) => a + b.entries.length, 0).toLocaleString("en-US")} recorded transactions of ${list.map((b) => oneLine(b.name)).join(" and ")} were searched. If the name or word could be written in another way, try that, or fewer conditions.`,
         known: {
           refs: own(hits.map(({ e }) => [names.nameOf(e.id), entryLine(e, names)])).refs,
           general: figuresIn(head),
         },
         step: {
-          say: `Looked at ${hits.length.toLocaleString("en-US")} ${what.filter(Boolean).join(" ")}`,
+          say: `Looked at ${[count(hits.length, kind ?? "transaction"), ...what.filter(Boolean)].join(" ")}`,
           // The register cannot narrow by a range of amounts, so then the link shows a little more.
           href: addressFor({
             company: one?.id,
@@ -213,19 +212,19 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
         },
       };
     },
-    cash_at({ company, when }) {
+    balance_at({ company, when }) {
       const [b] = pick(company).filter((c) => c.entries.length);
       if (!b) return unknown(company);
       const at = parseBankTime(/\d:\d/.test(when) ? when : `${when.trim()} 23:59`);
       if (!at) return nothing(`“${oneLine(when, 40)}” is not a day and time such as 2026-12-26 15:00.`);
       const i = b.entries.findLastIndex((e) => e.at <= at),
         near = b.entries.slice(Math.max(0, i - 3), i + 4),
-        head = `Cash at ${oneLine(b.name)} at ${momentShort(at)}, our estimate: ${naira(i < 0 ? b.opening : b.entries[i].total)}. ${b.limits.floor ? `The minimum is ${naira(b.limits.floor)}.` : "No minimum is set."}`;
+        head = `Estimated balance of ${oneLine(b.name)} at ${momentShort(at)}: ${naira(i < 0 ? b.opening : b.entries[i].total)}. ${b.limits.floor ? `The minimum is ${naira(b.limits.floor)}.` : "No minimum is set."}`;
       return {
         text: `${head}\nAround then:\n${near.map((e) => entryLine(e, names)).join("\n")}`,
         known: { refs: own(near.map((e) => [names.nameOf(e.id), entryLine(e, names)])).refs, general: figuresIn(head) },
         step: {
-          say: `Read the cash of ${shortName(b.name)} at ${momentShort(at)}`,
+          say: `Read the estimated balance of ${shortName(b.name)} at ${momentShort(at)}`,
           href: addressFor({ company: b.id, from: dayOf(at), to: dayOf(at) }),
         },
       };
@@ -248,7 +247,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
         text = `${what} of ${read.map((r) => r.a).join(", ")}: ${said[what]()}`;
       return { ...nothing(text), step: { say: `Worked out a ${what}: ${said[what]()}` } };
     },
-    waiting_emails() {
+    notifications_to_review() {
       const lines = waiting.map(
         (w) =>
           `${w.sent ? momentShort(w.sent) : "no date"} | ${w.account ?? "account not clear"} | ${oneLine(w.why ?? w.reason, 160)}`,
@@ -256,10 +255,10 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
       return {
         ...nothing(
           lines.length
-            ? `${count(lines.length, "email")} waiting for a person:\n${lines.join("\n")}`
-            : "No email is waiting.",
+            ? `${count(lines.length, "notification")} to review:\n${lines.join("\n")}`
+            : "There are no notifications to review.",
         ),
-        step: { say: `Checked the emails that are waiting: ${lines.length}`, href: "/held" },
+        step: { say: `Checked the notifications to review: ${lines.length}`, href: "/held" },
       };
     },
   };
@@ -271,7 +270,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
     /** Figures from an earlier answer in the same conversation, which was checked at the time. */
     remember: (k: Known) => void (seen = merge(seen, k)),
     call(name: string, args: string): Found {
-      if (!(name in INPUTS) || (name === "waiting_emails" && !waiting))
+      if (!(name in INPUTS) || (name === "notifications_to_review" && !waiting))
         return nothing(`There is no look-up called ${oneLine(name, 40)}.`);
       let raw: unknown;
       try {
@@ -296,6 +295,6 @@ export const scopeLine = (books: CompanyBooks[]) =>
   books
     .map((b) => {
       const last = b.entries.at(-1);
-      return `- ${oneLine(b.name)}: ${last ? `transactions from ${dayShort(b.days[0].day)} to ${momentShort(last.at)}, cash now ${naira(cashNow(b))}` : "no transactions yet"}`;
+      return `- ${oneLine(b.name)}: ${last ? `transactions from ${dayShort(b.days[0].day)} to ${momentShort(last.at)}, estimated balance now ${naira(cashNow(b))}` : "no transactions yet"}`;
     })
     .join("\n");

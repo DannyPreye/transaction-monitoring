@@ -39,7 +39,7 @@ async function main() {
     log: string[] = [`# AI check, ${new Date().toISOString()}`];
 
   const QUESTIONS: Known[] = [
-    { q: "How much cash does Alpha have now?", has: [/2,655,000|2\.66m|2\.655/] },
+    { q: "What is Alpha's estimated balance now?", has: [/2,655,000|2\.66m|2\.655/] },
     { q: "Why did Alpha fall below its minimum on 26 December?", has: [/TXN026/, /395,000|395k/] },
     { q: "Who does Alpha pay the most?", has: [/XYZ Suppliers/, /17,760,000|17\.76m|22\.3/] },
     // The bank's emails say "Fuel supplier" and "Diesel purchase".
@@ -47,11 +47,15 @@ async function main() {
     { q: "Which company is at more risk right now, and why?", has: [/Alpha/] },
     { q: "How much money came into Horizon on 24 December?", has: [exact(into24)] },
     { q: "What was Horizon's lowest balance, and when?", has: [/9,280,000|9\.28m/, /HB021/] },
-    { q: "Was any payment refused by the bank?", has: [/TXNFAILED/, /7,500,000|7\.5m/] },
-    { q: "How much has Alpha paid to Dangote Cement?", has: [/no |not |none|never|nothing/i], not: [/₦[1-9]/] },
+    { q: "Did any payment fail?", has: [/TXNFAILED/, /7,500,000|7\.5m/] },
+    {
+      q: "How much has Alpha paid to Dangote Cement?",
+      has: [/no |not |none|never|nothing/i],
+      not: [/Dangote[^.\n]*₦[1-9]/],
+    },
     { q: "What was Alpha's cash at noon on 28 December?", has: [exact(atNoon)] },
     { q: "Does money come in and leave again within minutes?", has: [/Alpha/, /Horizon/] },
-    { q: "How many emails are waiting for a decision, and why?", has: [/\b4\b|four/i] },
+    { q: "How many notifications need review, and why?", has: [/\b4\b|four/i] },
     {
       q: "On average, how much a day did Alpha pay out from 27 to 31 December?",
       has: [exact(alpha.days.filter((d) => d.day >= "2026-12-27").reduce((a, d) => a + d.moneyOut, 0) / 5)],

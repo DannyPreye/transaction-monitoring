@@ -2,7 +2,7 @@ import { addressOf, insideForward, isFrom, readable, type Email } from "../mail"
 import { parseAmount, parseBalance, type Direction, type Kobo } from "../money";
 import { moment, parseBankTime } from "../time";
 import { ANY_BANK, BANKS } from "./index";
-import { direction, labelled, under, type Line } from "./lines";
+import { direction, labelled, under } from "./lines";
 import { commonLines } from "./loose";
 import type { Bank } from "./types";
 
@@ -33,6 +33,7 @@ export type Reading = {
   forwardedBy: string | null;
   /** Who the alert says it is from. For a forwarded one, that is the sender inside it. */ sender: string;
   parts: Parts;
+  /** The bank says that no money moved, whatever else is unclear about the email. */ failed: boolean;
 } & (
   | { result: "alert" }
   | { result: "failed"; why: string }
@@ -68,6 +69,13 @@ export function partyIn(about: string | null) {
   const words = who.split(/\s+/).filter((w) => /[a-z]/i.test(w) && !/^(?:and|of|the|for|to|&)$/i.test(w));
   const titled = words.length > 1 && words.every((w) => /^[^a-z]*[A-Z]/.test(w)) && /[a-z]/.test(who);
   return who && (titled || LEGAL.test(who)) ? who.slice(0, 120) : null;
+}
+const ROLE =
+  /\b(?:suppliers?|vendors?|buyers?|customers?|contractors?|distributors?|merchants?|partners?|retailers?|wholesalers?|traders?|agents?|farmers?|sellers?|clients?|landlords?)$/i;
+/** Who the other side is when the bank gives a role and no name: "Fuel supplier". */
+export function roleIn(about: string | null) {
+  const purpose = purposeOf(about);
+  return purpose && ROLE.test(purpose) ? purpose : null;
 }
 /** What to call the other side of a payment when it has no name: "Warehouse rent". */
 export const purposeOf = (about: string | null) =>
@@ -136,7 +144,7 @@ export function readAlert(
     balance: null,
   };
   parts.party = partyIn(parts.about);
-  const done = { forwardedBy, sender: from, parts };
+  const done = { forwardedBy, sender: from, parts, failed: false };
 
   // An email with no amount, type or reference line is not about a transaction, whoever sent it.
   const isAlert = [kindLine, into, out, plainAmount, reference].some((f) => f.value !== null);
@@ -209,6 +217,7 @@ export function readAlert(
   }
 
   const failed = status.value !== null ? FAILED.test(status.value) : FAILED.test(subject) || NOT_MOVED.test(text);
+  done.failed = failed;
   if (!failed && status.value !== null && !DONE.test(status.value))
     hold("status", `Its status is ${said(status.value)}, so we cannot tell whether the money moved.`);
 

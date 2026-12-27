@@ -10,17 +10,17 @@ import { moment, momentShort } from "@/lib/time";
 import { requireLead } from "@/server/auth";
 import { heldFor } from "@/server/records";
 
-export const metadata = { title: "Waiting emails" };
+export const metadata = { title: "Notifications to review" };
 
 export default async function Held() {
   const v = await requireLead("/held"),
     { waiting, decided } = await heldFor(v);
   return (
     <Page>
-      <BackLink href="/import" label="Import" />
+      <BackLink href="/import" label="Import notifications" />
       <PageHead
-        title="Emails waiting for a decision"
-        sub="The app could not be sure about these, so none of them count in any figure yet"
+        title="Notifications to review"
+        sub="The app could not be sure about these. None of them counts in any figure until you decide."
       />
       <Panel flush>
         {waiting.length ? (
@@ -34,13 +34,13 @@ export default async function Held() {
                 >
                   <div className="min-w-0">
                     <Link href={`/emails/${e.id}`} className="cover text-base font-semibold">
-                      {e.reason ? HOLDS[e.reason] : "It needs a look"}
+                      {e.reason ? HOLDS[e.reason] : "Needs review"}
                     </Link>
                     <p className="max-w-[80ch]">{e.why}</p>
                     <p className="mt-1 text-meta text-muted-foreground [overflow-wrap:anywhere]">
                       {[
                         p.last4 && `${p.bank ? bankName(p.bank) : "Account"} ••${p.last4}`,
-                        p.kind && (p.kind === "credit" ? "money in" : "money out"),
+                        p.kind,
                         p.amount && naira(p.amount),
                         p.reference,
                         e.sentAt && `sent ${momentShort(e.sentAt)}`,
@@ -50,7 +50,7 @@ export default async function Held() {
                     </p>
                   </div>
                   <span className="link inline-flex items-center gap-1">
-                    Decide <Icon name="next" size={16} />
+                    Review <Icon name="next" size={16} />
                   </span>
                 </li>
               );
@@ -59,29 +59,24 @@ export default async function Held() {
         ) : (
           <Nothing
             icon="check"
-            title="Nothing is waiting"
+            title="Nothing to review"
             action={
               <LinkButton href="/import" variant="outline">
-                Import more emails
+                Import more notifications
               </LinkButton>
             }
           >
-            When an email is unclear, it waits here until someone decides.
+            When a notification is unclear, it waits here until someone decides.
           </Nothing>
         )}
       </Panel>
       {decided.length > 0 && (
-        <Panel
-          className="mt-4"
-          title="Decided by a person"
-          note="Each decision can be read again, and most can be undone"
-          flush
-        >
+        <Panel className="mt-4" title="Reviewed" note="Each decision can be read again, and most can be undone" flush>
           <ul className="rows">
             {decided.map((e) => (
               <li key={e.id} className="relative px-5 py-3 hover:bg-muted">
                 <Link href={`/emails/${e.id}`} className="cover font-semibold">
-                  {e.result === "posted" ? "Recorded" : e.result === "failed" ? "Recorded as refused" : "Set aside"}:{" "}
+                  {e.result === "posted" ? "Recorded" : e.result === "failed" ? "Recorded as failed" : "Set aside"}:{" "}
                   {e.subject || "No subject"}
                 </Link>
                 <p className="[overflow-wrap:anywhere]">“{e.settledWhy}”</p>

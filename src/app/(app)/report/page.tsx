@@ -2,14 +2,14 @@ import Link from "@/components/link";
 import { InsightCard } from "@/components/insight-card";
 import { STATUS } from "@/components/alert-status";
 import { Page } from "@/components/page";
-import { BackLink, Fit, Level, LinkTabs, Nothing, PageHead, Panel, Stat } from "@/components/parts";
+import { BackLink, Fit, Level, LinkTabs, Nothing, PageHead, Panel, Stat, TIGHT } from "@/components/parts";
 import { PrintButton } from "@/components/print-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Key, Waterline } from "@/components/waterline";
-import { WriteInsight } from "@/components/write-insight";
 import { bankName } from "@/lib/banks";
 import type { Query } from "@/lib/filters";
 import { groupAlerts } from "@/lib/groups";
+import { ruleById } from "@/lib/rules";
 import { bankCheck, totals } from "@/lib/ledger";
 import { count, naira, nairaChange, percent } from "@/lib/money";
 import { shares } from "@/lib/shares";
@@ -21,10 +21,67 @@ import type { CompanyBooks } from "@/server/books";
 import { notesFor } from "@/server/records";
 import { chartOf, myAlerts, myBooks, type AlertRow } from "@/server/view";
 
-export const metadata = { title: "Report" };
+export const metadata = { title: "Reports" };
 type Notes = Awaited<ReturnType<typeof notesFor>>;
 
-/** One company on paper: figures, chart, alerts with what was found, days, payees and notes. */
+/** Every company added together, then one line for each. */
+function Totals({ books, alerts }: { books: CompanyBooks[]; alerts: AlertRow[] }) {
+  const t = totals(books.flatMap((b) => b.entries)),
+    open = (id?: string) => alerts.filter((a) => a.status !== "resolved" && (!id || a.companyId === id)).length;
+  return (
+    <Panel title="Portfolio totals" flush>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 px-5 py-5 sm:grid-cols-3 @5xl:grid-cols-6 print:grid-cols-3">
+        <Stat label="Estimated balance" value={naira(books.reduce((a, b) => a + cashNow(b), 0))} />
+        <Stat label="Total inflows" value={naira(t.moneyIn)} note={count(t.countIn, "credit")} />
+        <Stat label="Total outflows" value={naira(t.moneyOut)} note={count(t.countOut, "debit")} />
+        <Stat label="Net cash flow" value={nairaChange(t.net)} />
+        <Stat label="Transactions" value={t.count.toLocaleString("en-US")} />
+        <Stat label="Outstanding risk alerts" value={open().toLocaleString("en-US")} />
+      </div>
+      <div className="border-t">
+        <Table className={TIGHT}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Company</TableHead>
+              <TableHead className="text-right">Inflows</TableHead>
+              <TableHead className="text-right">Outflows</TableHead>
+              <TableHead className="text-right">Estimated balance</TableHead>
+              <TableHead className="text-right max-sm:hidden">Minimum threshold</TableHead>
+              <TableHead className="pr-5 text-right max-sm:hidden">Outstanding alerts</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {books.map((b) => {
+              const own = totals(b.entries);
+              return (
+                <TableRow key={b.id}>
+                  <TableCell className="pl-5 font-semibold whitespace-normal">{b.name}</TableCell>
+                  <TableCell className="num text-right">
+                    <Fit kobo={own.moneyIn} />
+                  </TableCell>
+                  <TableCell className="num text-right">
+                    <Fit kobo={own.moneyOut} />
+                  </TableCell>
+                  <TableCell
+                    className={`num text-right font-semibold ${cashNow(b) < b.limits.floor ? "text-risk" : ""}`}
+                  >
+                    <Fit kobo={cashNow(b)} />
+                  </TableCell>
+                  <TableCell className="num text-right max-sm:hidden">
+                    {b.limits.floor ? naira(b.limits.floor) : "Not set"}
+                  </TableCell>
+                  <TableCell className="num pr-5 text-right max-sm:hidden">{open(b.id)}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </Panel>
+  );
+}
+
+/** One company on paper: figures, chart, risk alerts with what was found, days, payees, observations and actions. */
 function Company({
   b,
   alerts,
@@ -46,16 +103,17 @@ function Company({
   return (
     <>
       <Panel
-        title={several ? b.name : "Where it stands"}
-        note={`${standing(b)} ${given ? `${agree} of ${given} balances printed by the bank match our estimate.` : "The bank has printed no balance yet."}`}
+        title={several ? b.name : "Financial position"}
+        note={`${standing(b)} ${given ? `${agree} of ${given} bank-reported balances match the estimate.` : "The bank has reported no balance yet."}`}
       >
-        <div className="mb-7 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Cash, our estimate" value={naira(cashNow(b))} />
-          <Stat label="Money in" value={naira(t.moneyIn)} note={count(t.countIn, "payment")} />
-          <Stat label="Money out" value={naira(t.moneyOut)} note={count(t.countOut, "payment")} />
-          <Stat label="Net" value={nairaChange(t.net)} />
+        <div className="mb-7 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 @5xl:grid-cols-6 print:grid-cols-3">
+          <Stat label="Estimated balance" value={naira(cashNow(b))} />
+          <Stat label="Total inflows" value={naira(t.moneyIn)} note={count(t.countIn, "credit")} />
+          <Stat label="Total outflows" value={naira(t.moneyOut)} note={count(t.countOut, "debit")} />
+          <Stat label="Net cash flow" value={nairaChange(t.net)} />
+          <Stat label="Transactions" value={t.count.toLocaleString("en-US")} />
           <Stat
-            label="Lowest cash"
+            label="Lowest balance"
             value={naira(low)}
             note={`Minimum ${b.limits.floor ? naira(b.limits.floor) : "not set"}`}
           />
@@ -65,7 +123,7 @@ function Company({
           <Key floor={b.limits.floor > 0} flags={chart.flags} />
         </div>
       </Panel>
-      <Panel title={several ? `Alerts at ${b.name}` : "Alerts"} flush>
+      <Panel title={several ? `Risk alerts at ${b.name}` : "Risk alerts"} flush>
         {alerts.length ? (
           <ul className="rows">
             {groupAlerts(alerts).map((g) => {
@@ -77,14 +135,14 @@ function Company({
               return (
                 <li key={g.key} className="break-inside-avoid px-5 py-3.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="font-semibold">{g.title}</span>
+                    <span className="font-semibold">{ruleById(g.rule)?.name ?? g.title}</span>
                     <Level of={g.severity} />
                     <span className="text-meta text-muted-foreground">
-                      {g.alerts.length > 1 ? `${open} of ${g.alerts.length} still open` : STATUS[g.newest.status]}
+                      {g.alerts.length > 1 ? `${open} of ${g.alerts.length} outstanding` : STATUS[g.newest.status]}
                     </span>
                   </div>
                   <p className="mt-0.5 max-w-[95ch]">
-                    {g.alerts.length > 1 && "The newest: "}
+                    {g.title}. {g.alerts.length > 1 && "The newest: "}
                     {g.newest.why}
                   </p>
                   {found.slice(0, 3).map((n) => (
@@ -97,18 +155,18 @@ function Company({
             })}
           </ul>
         ) : (
-          <p className="px-5 py-4">No alerts.</p>
+          <p className="px-5 py-4">No risk alerts.</p>
         )}
       </Panel>
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 print:grid-cols-1">
-        <Panel title="Day by day" flush>
-          <Table className="max-sm:[&_:is(td,th)]:px-2 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
+      <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-2 print:grid-cols-1">
+        <Panel title="Cash flow by day" flush>
+          <Table className={TIGHT}>
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Day</TableHead>
-                <TableHead className="text-right">In</TableHead>
-                <TableHead className="text-right">Out</TableHead>
-                <TableHead className="pr-5 text-right">Cash at the end</TableHead>
+                <TableHead className="text-right">Inflows</TableHead>
+                <TableHead className="text-right">Outflows</TableHead>
+                <TableHead className="pr-5 text-right">Balance at the end</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -124,18 +182,18 @@ function Company({
                   <TableCell
                     className={`num pr-5 text-right ${d.close < b.limits.floor ? "font-semibold text-risk" : ""}`}
                   >
-                    {naira(d.close)}
+                    <Fit kobo={d.close} />
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </Panel>
-        <Panel title="What money went on" flush>
-          <Table className="max-sm:[&_:is(td,th)]:px-2 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
+        <Panel title="Where outflows go" flush>
+          <Table className={TIGHT}>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-5">Payee or purpose</TableHead>
+                <TableHead className="pl-5">Counterparty or purpose</TableHead>
                 <TableHead className="text-right">Paid</TableHead>
                 <TableHead className="pr-5 text-right">Share</TableHead>
               </TableRow>
@@ -146,7 +204,9 @@ function Company({
                 .map((s) => (
                   <TableRow key={s.name}>
                     <TableCell className="pl-5 whitespace-normal">{s.name}</TableCell>
-                    <TableCell className="num text-right">{naira(s.amount)}</TableCell>
+                    <TableCell className="num text-right">
+                      <Fit kobo={s.amount} />
+                    </TableCell>
                     <TableCell className="num pr-5 text-right">{percent(s.percent)}</TableCell>
                   </TableRow>
                 ))}
@@ -155,7 +215,7 @@ function Company({
         </Panel>
       </div>
       {written.length > 0 && (
-        <Panel title={several ? `Notes and actions for ${b.name}` : "Notes and actions"} flush>
+        <Panel title={several ? `Observations and actions for ${b.name}` : "Observations and actions"} flush>
           <ul className="rows">
             {written.map((n) => (
               <li key={n.id} className="break-inside-avoid px-5 py-3">
@@ -187,7 +247,7 @@ export default async function Report({ searchParams }: { searchParams: Promise<Q
   if (!list.length)
     return (
       <Page>
-        <PageHead title="Report" />
+        <PageHead title="Reports" />
         <Panel>
           <Nothing icon="file" title="There is nothing to report yet">
             A report needs imported transactions.
@@ -204,10 +264,10 @@ export default async function Report({ searchParams }: { searchParams: Promise<Q
   return (
     <Page className="max-w-[1080px]">
       <div className="no-print">
-        <BackLink href={only ? `/companies/${only.id}` : "/"} label={only ? only.name : "Overview"} />
+        <BackLink href={only ? `/companies/${only.id}` : "/"} label={only ? only.name : "Dashboard"} />
       </div>
       <PageHead
-        title={only ? `${only.name}: monitoring report` : "Portfolio monitoring report"}
+        title={only ? `${only.name} monitoring report` : "Portfolio monitoring report"}
         sub={
           <>
             {v.institution}. From {count(n, "transaction")}, {dayText(list.map((b) => b.days[0].day).sort()[0])} to{" "}
@@ -220,7 +280,7 @@ export default async function Report({ searchParams }: { searchParams: Promise<Q
               <LinkTabs
                 label="What the report covers"
                 items={[
-                  ...(v.role === "lead" ? [{ href: "/report", label: "Every company", on: !only }] : []),
+                  ...(v.role === "lead" ? [{ href: "/report", label: "Whole portfolio", on: !only }] : []),
                   ...active.map((b) => ({ href: `/report?company=${b.id}`, label: b.name, on: only === b })),
                 ]}
               />
@@ -230,12 +290,20 @@ export default async function Report({ searchParams }: { searchParams: Promise<Q
         }
       />
       {insight?.on && (insight.by === "rules" || !insight.current) && (
-        <div className="no-print mb-4">
-          <WriteInsight companyId={only?.id ?? null} again={insight.by === "ai"} />
-        </div>
+        <p className="no-print mb-4 text-muted-foreground">
+          {insight.by === "rules"
+            ? "AI has not written the insights in this report yet."
+            : "The figures have changed since AI wrote the insights in this report."}{" "}
+          <Link href={only ? `/insights?about=${only.id}` : "/insights"} className="link">
+            Update them on the AI insights page
+          </Link>
+        </p>
       )}
       <div className="grid grid-cols-1 gap-4">
-        {insight && <InsightCard x={insight} companyId={only?.id ?? null} whole />}
+        {list.length > 1 && <Totals books={list} alerts={alerts} />}
+        {insight && (
+          <InsightCard x={insight} companyId={only?.id ?? null} name={only ? only.name : "the portfolio"} paper />
+        )}
         {list.map((b, i) => (
           <Company
             key={b.id}
@@ -248,9 +316,9 @@ export default async function Report({ searchParams }: { searchParams: Promise<Q
         <Panel title="How to read this">
           <div className="grid max-w-[95ch] gap-2">
             <p>
-              Cash is our own estimate: the opening balance, plus money in, less money out, in the order the bank gives.
-              It comes from alert emails, not from a bank statement. A payment the bank never emailed about is not in
-              it.
+              Estimated balances are worked out by the app: the opening balance, plus credits, less debits, in time
+              order. They come from the bank’s notification emails, not from a bank statement. A payment the bank never
+              emailed about is not in them.
             </p>
             <p>
               Accounts:{" "}

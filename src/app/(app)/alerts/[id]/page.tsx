@@ -18,7 +18,7 @@ import { requireViewer } from "@/server/auth";
 import { alertWith, notesFor, orMissing } from "@/server/records";
 import { chartOf, myBanks, rowsOf } from "@/server/view";
 
-export const metadata = { title: "Alert" };
+export const metadata = { title: "Risk alert" };
 const MOST = 40;
 
 export default async function AlertPage({ params }: { params: Promise<{ id: string }> }) {
@@ -35,7 +35,7 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
     <Page>
       <BackLink
         href={x.like > 1 ? `/alerts?company=${b.id}${a.status === "resolved" ? "&show=all" : ""}#${a.rule}` : "/alerts"}
-        label="Alerts"
+        label="Risk alerts"
       />
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div className="min-w-0">
@@ -70,10 +70,19 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
           </nav>
         )}
       </header>
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid grid-cols-1 min-w-0 gap-4">
-          <Panel title="What happened">
+          <Panel title="What triggered this alert">
             <p className="max-w-[72ch] text-base">{a.why}</p>
+            <p className="mt-3 max-w-[72ch] text-meta text-muted-foreground">
+              <span className="font-medium text-foreground">The rule:</span> {rule?.about(b.limits)}
+              {x.like > 1 && ` It was raised ${x.like} times for this company.`}{" "}
+              {v.role === "lead" && a.rule !== "failed-payment" && a.rule !== "bank-gap" && (
+                <Link href={`/settings?company=${b.id}`} className="link">
+                  Change the threshold
+                </Link>
+              )}
+            </p>
             <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
               {a.facts.map((f) => (
                 <div key={f.label}>
@@ -96,7 +105,7 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
                 { label: "Company", value: b.name, field: "account" },
                 ...a.facts.slice(0, 1).map((f) => ({ label: f.label, value: f.value, field: "amount" as const })),
                 { label: "When", value: moment(a.startedAt), field: "time" },
-                { label: "Why it was refused", value: refused.why, field: "status" },
+                { label: "Why it failed", value: refused.why, field: "status" },
               ]}
               text={trace.text}
               marks={trace.marks}
@@ -110,52 +119,20 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
               <Arrivals of={refused.source} linked={v.role === "lead"} />
             </SourceEmail>
           )}
-          {entries.length > 0 && (
-            <Panel
-              title={
-                entries.length === 1 ? "The transaction behind it" : `The ${entries.length} transactions behind it`
-              }
-              flush
-            >
-              <Entries rows={rowsOf(b, entries.slice(-MOST)).reverse()} />
-              {entries.length > MOST && (
-                <p className="border-t px-5 py-3 text-meta text-muted-foreground">
-                  The newest {MOST} are shown.{" "}
-                  <Link
-                    className="link"
-                    href={`/transactions?company=${b.id}&from=${dayOf(a.startedAt)}&to=${dayOf(a.endedAt)}`}
-                  >
-                    See every transaction from those days
-                  </Link>
-                </p>
-              )}
-            </Panel>
-          )}
         </div>
-        <aside className="grid grid-cols-1 gap-4 max-xl:row-start-1">
-          <Panel title="Where it stands">
+        <aside className="grid grid-cols-1 gap-4">
+          <Panel title="Status">
             <AlertStatus key={a.status} id={a.id} status={a.status} />
             <LinkButton
-              href={`/ask?q=${encodeURIComponent(`Explain the alert “${a.title}” at ${shortName(b.name)}, ${when}. What led to it?`)}`}
+              href={`/insights?q=${encodeURIComponent(`Explain the alert “${a.title}” at ${shortName(b.name)}, ${when}. What led to it?`)}`}
               variant="ai"
               icon="compass"
               className="mt-4 w-full"
             >
-              Ask what led to it
+              Ask AI what led to it
             </LinkButton>
           </Panel>
-          <Panel title="Why the app raised it">
-            <p>
-              A fixed rule: <span className="font-medium">{rule?.about(b.limits)}</span>
-              {x.like > 1 && ` It was raised ${x.like} times for this company.`}
-            </p>
-            {v.role === "lead" && a.rule !== "failed-payment" && a.rule !== "bank-gap" && (
-              <Link href={`/settings?company=${b.id}`} className="link mt-3 inline-block">
-                Change the limit
-              </Link>
-            )}
-          </Panel>
-          <Panel title="Notes and actions">
+          <Panel title="Observations and actions">
             <NoteForm on={{ alertId: a.id }} />
             <div className="mt-5 border-t pt-4">
               <NoteList notes={notes} today={dayOf(new Date())} onAlert />
@@ -163,6 +140,26 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
           </Panel>
         </aside>
       </div>
+      {entries.length > 0 && (
+        <Panel
+          className="mt-4"
+          title={entries.length === 1 ? "The transaction behind it" : `The ${entries.length} transactions behind it`}
+          flush
+        >
+          <Entries rows={rowsOf(b, entries.slice(-MOST)).reverse()} from="account" />
+          {entries.length > MOST && (
+            <p className="border-t px-5 py-3 text-meta text-muted-foreground">
+              The newest {MOST} are shown.{" "}
+              <Link
+                className="link"
+                href={`/transactions?company=${b.id}&from=${dayOf(a.startedAt)}&to=${dayOf(a.endedAt)}`}
+              >
+                See every transaction from those days
+              </Link>
+            </p>
+          )}
+        </Panel>
+      )}
     </Page>
   );
 }

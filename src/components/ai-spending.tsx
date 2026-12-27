@@ -12,8 +12,8 @@ export function AiSpending({ x }: { x: Spending }) {
       title="What AI costs"
       note={
         x.on
-          ? "At the limit, AI stops. Figures, alerts and the rule-written summaries go on."
-          : "AI is not switched on. Figures, alerts and the rule-written summaries work without it."
+          ? "At the limit, AI stops. Figures, risk alerts and the rule-written summaries go on."
+          : "AI is not switched on. Figures, risk alerts and the rule-written summaries work without it."
       }
     >
       <div
@@ -38,7 +38,7 @@ export function AiSpending({ x }: { x: Spending }) {
           ["Answers questions", model(x.models.quick)],
         ]}
       />
-      <p className="mt-3 text-meta text-muted-foreground">Every workspace on this app shares the budget.</p>
+      <p className="mt-3 text-meta text-muted-foreground">Every portfolio on this app shares the budget.</p>
     </Panel>
   );
 }

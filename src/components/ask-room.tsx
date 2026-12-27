@@ -78,19 +78,26 @@ const Steps = ({ a }: { a: ShownAnswer }) => (
   </div>
 );
 
-/** Questions in plain words. The answer comes with its transactions, marked on the chart beside it. */
+/**
+ * The AI page: a question box, and under it the insight into a company or the portfolio. An answer comes with its
+ * transactions, marked on the chart beside the question.
+ */
 export function AskRoom({
   charts,
   questions,
   earlier,
   first,
   on,
+  home,
+  children,
 }: {
   charts: Chart[];
   questions: string[];
   earlier: ShownAnswer[];
   /** Asked straight away: it came from the search box or an alert. */ first?: string;
   on: boolean;
+  /** This page without a question in its address. */ home: string;
+  /** The insight, under the answers. */ children?: React.ReactNode;
 }) {
   const [typed, setTyped] = useState(""),
     [asked, setAsked] = useState<string | null>(null),
@@ -101,7 +108,7 @@ export function AskRoom({
     begun = useRef(false),
     latest = answers[0],
     cited = latest ? charts.filter((c) => c.points.some((p) => latest.refs.some((r) => r.id === p.id))) : [],
-    shown = (cited.length ? cited : charts).slice(0, 2);
+    shown = cited.slice(0, 2);
 
   const send = async (said: string) => {
     const question = said.trim();
@@ -125,21 +132,22 @@ export function AskRoom({
     if (!first || begun.current) return;
     begun.current = true;
     // Without this, loading the page again would ask, and pay, again.
-    window.history.replaceState(null, "", "/ask");
+    window.history.replaceState(null, "", home);
     void begin.current(first);
-  }, [first]);
+  }, [first, home]);
 
   return (
     <>
       <Deep>
-        <div className="grid grid-cols-1 items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="grid grid-cols-1 items-start gap-x-10 gap-y-5 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div>
-            <h1>Ask about the money</h1>
-            <p className="mt-2 max-w-[46ch] text-base text-deep-text">
-              Answers come from your own records, with the transactions behind them.
+            <h1>AI insights</h1>
+            <p className="mt-2 max-w-[60ch] text-deep-text">
+              AI explains what the recorded figures mean and suggests what to do. The app does the sums and checks every
+              statement against the records.
             </p>
             <form
-              className="mt-5 flex items-end gap-2 rounded-lg bg-card p-2 text-foreground focus-within:ring-3 focus-within:ring-foam"
+              className="mt-4 flex items-end gap-2 rounded-lg bg-card p-2 text-foreground focus-within:ring-3 focus-within:ring-foam"
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(typed);
@@ -158,7 +166,7 @@ export function AskRoom({
                 rows={1}
                 maxLength={500}
                 aria-label="Your question"
-                placeholder={latest ? "Ask a follow-up, or something new" : "Why did cash fall on 26 December?"}
+                placeholder={latest ? "Ask a follow-up, or something new" : "Ask a question about these companies"}
                 className="field-sizing-content max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-faint"
               />
               <Button type="submit" variant="ai" disabled={!on || !!asked || !typed.trim()}>
@@ -168,34 +176,37 @@ export function AskRoom({
             </form>
             {!on && (
               <p className="mt-3 text-meta text-deep-text">
-                AI is not switched on here. The search box at the top still finds any transaction.
+                AI is not switched on here. The search box in the menu still finds any transaction.
               </p>
-            )}
-            {!!questions.length && !latest && !asked && (
-              <ul className="mt-4 flex flex-wrap gap-2" aria-label="Questions to start with">
-                {questions.map((q) => (
-                  <li key={q}>
-                    <button
-                      type="button"
-                      disabled={!on}
-                      onClick={() => void send(q)}
-                      className="min-h-9 rounded-lg border border-deep-3 px-3 py-1.5 text-left text-meta text-deep-text hover:border-foam/60 hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {q}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             )}
           </div>
           <div className="grid grid-cols-1 gap-6">
+            {!cited.length && !!questions.length && (
+              <div>
+                <h2 className="text-meta font-medium text-deep-text">Questions to start with</h2>
+                <ul className="mt-2.5 flex flex-wrap gap-2">
+                  {questions.map((q) => (
+                    <li key={q}>
+                      <button
+                        type="button"
+                        disabled={!on || !!asked}
+                        onClick={() => void send(q)}
+                        className="min-h-9 rounded-lg border border-deep-3 px-3 py-1.5 text-left text-meta text-deep-text hover:border-foam/60 hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11"
+                      >
+                        {q}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {shown.map((c) => (
               <figure key={c.id} className="min-w-0">
                 <figcaption className="mb-2 pl-[60px] text-meta text-deep-text">
                   <Link href={`/companies/${c.id}`} className="font-semibold text-white hover:underline">
                     {c.name}
                   </Link>
-                  {cited.length > 0 && ", with the transactions from the answer marked"}
+                  , with the transactions from the answer marked
                 </figcaption>
                 <Waterline {...c} height={shown.length > 1 ? 118 : 220} lit={latest?.refs.map((r) => r.id)} night />
               </figure>
@@ -238,12 +249,10 @@ export function AskRoom({
               </div>
             </Card>
           ))}
-          {!asked && !answers.length && !error && !earlier.length && (
-            <p className="py-6 text-muted-foreground">Your questions and their answers are kept here.</p>
-          )}
+          {children}
           {earlier.length > 0 && (
             <section className="mt-3">
-              <h2 className="mb-3">Asked before</h2>
+              <h2 className="mb-3">Questions you asked before</h2>
               <Card className="gap-0 py-0">
                 <ul className="rows">
                   {earlier.map((a) => (

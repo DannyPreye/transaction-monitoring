@@ -154,7 +154,7 @@ describe("more emails", () => {
     expect((await live("bank-gap"))[0]).toMatchObject({
       severity: "high",
       ongoing: true,
-      title: "The bank shows ₦500,000 less than we do",
+      title: "The bank reports ₦500,000 less than estimated",
     });
     await send({ body: alertA({ ref: "TXN102", amount: "NGN 500,000.00", at: "02-Jan-2027 10:00" }) });
     expect(await live("bank-gap")).toEqual([]);
@@ -170,7 +170,7 @@ describe("more emails", () => {
     );
     expect(await live("income-fall")).toEqual([]);
     await send(day(27, "NGN 100,000.00"));
-    expect((await live("income-fall"))[0]).toMatchObject({ title: "Money in fell by 75%", severity: "high" });
+    expect((await live("income-fall"))[0]).toMatchObject({ title: "Inflows fell by 75%", severity: "high" });
   });
 
   it("saves nothing at all when something goes wrong half way", async () => {
@@ -463,7 +463,7 @@ describe("who sees what", () => {
     // Starting the practice workspace again empties it, and only it.
     const [theirs] = await booksFor(db, practice);
     await addNote(db, practice, { companyId: theirs.id }, { body: "Checked with the bank." });
-    await expect(restartPractice(db, lead)).rejects.toThrow("Only the practice workspace");
+    await expect(restartPractice(db, lead)).rejects.toThrow("Only the practice portfolio");
     await expect(restartPractice(db, { ...practice, role: "analyst" })).rejects.toThrow("Only a monitoring lead");
     await restartPractice(db, practice);
     const again = await booksFor(db, practice);

@@ -1,5 +1,5 @@
 import type { Books } from "./rules";
-import { count, naira, type Kobo } from "./money";
+import { count, naira, nairaChange, type Kobo } from "./money";
 
 /** What is left now, going by the newest transaction. */
 export const cashNow = (b: Pick<Books, "entries" | "opening">): Kobo => b.entries.at(-1)?.total ?? b.opening;
@@ -12,13 +12,13 @@ export function standing(b: Books & { name: string }) {
     under = b.days.filter((d) => d.low < b.limits.floor).length,
     who = shortName(b.name),
     first = !b.limits.floor
-      ? `${who} has ${naira(cash)} and no minimum set`
+      ? `${who} has an estimated ${naira(cash)}, and no minimum is set`
       : room < 0
-        ? `${who} is ${naira(-room)} under its minimum`
+        ? `${who} is ${naira(-room)} below its minimum`
         : `${who} is ${naira(room)} above its minimum`;
   if (!b.entries.length || !b.limits.floor) return `${first}.`;
-  if (!under) return `${first} and has never gone under it.`;
-  return `${first}. It was under it at some point on ${under === b.days.length ? "every day" : `${under} of ${count(b.days.length, "day")}`}.`;
+  if (!under) return `${first} and has never fallen below it.`;
+  return `${first}. It fell below it at some point on ${under === b.days.length ? "every day" : `${under} of ${count(b.days.length, "day")}`}.`;
 }
 
 /**
@@ -39,11 +39,9 @@ export function room(b: Books) {
 /** What the newest days added or took away, next to the same number of days before them. */
 export function lately(days: Books["days"]) {
   const n = Math.min(3, Math.floor(days.length / 2)),
-    net = (list: Books["days"]) => list.reduce((a, d) => a + d.net, 0),
-    say = (kobo: Kobo) =>
-      `${naira(Math.abs(kobo))} more ${kobo < 0 ? "went out than came in" : "came in than went out"}`;
+    net = (list: Books["days"]) => nairaChange(list.reduce((a, d) => a + d.net, 0));
   if (n < 2) return null;
-  return `Over the last ${count(n, "day")}, ${say(net(days.slice(-n)))}. Over the ${count(n, "day")} before, ${say(net(days.slice(-2 * n, -n)))}.`;
+  return `Net cash flow was ${net(days.slice(-n))} over the last ${count(n, "day")}, and ${net(days.slice(-2 * n, -n))} over the ${count(n, "day")} before.`;
 }
 
 /** The moment the figures run up to: the newest transaction, not the clock on the wall. */

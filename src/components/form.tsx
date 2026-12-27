@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { nairaShort, parseAmount } from "@/lib/money";
 import type { FormState } from "@/server/form-state";
 import { Icon, type IconName } from "./icons";
+import { useOpenPortfolio } from "./portfolio";
 import { useClosePanel } from "./side-panel";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -151,6 +152,12 @@ export function Say({ state, inline, children }: { state: FormState; inline?: bo
   );
 }
 
+/** Says which portfolio a form was filled in for. */
+export function Portfolio() {
+  const open = useOpenPortfolio();
+  return open && <input type="hidden" name="workspace" value={open} />;
+}
+
 type FormProps = {
   action: Action;
   submit: string;
@@ -162,6 +169,7 @@ type FormProps = {
   inline?: boolean;
   /** Fills the width with the button, for short forms on their own page. */
   wide?: boolean;
+  /** Says what to do first. The button comes after that. */ first?: string;
   className?: string;
   onDone?: (s: FormState) => void;
   children?: React.ReactNode;
@@ -175,6 +183,7 @@ export function ActionForm({
   reset,
   inline,
   wide,
+  first,
   className = "grid gap-5",
   onDone,
   children,
@@ -184,12 +193,17 @@ export function ActionForm({
   return (
     <Problems of={state.fields}>
       <form ref={form} className={className} noValidate onSubmit={send}>
+        <Portfolio />
         {children}
         <Say state={state} inline={inline} />
-        <Button variant={look} size={size} className={wide ? "w-full" : "justify-self-start"} disabled={pending}>
-          {pending ? <Spinner /> : icon && <Icon name={icon} />}
-          {pending ? "Working…" : submit}
-        </Button>
+        {first ? (
+          <p className="text-muted-foreground">{first}</p>
+        ) : (
+          <Button variant={look} size={size} className={wide ? "w-full" : "justify-self-start"} disabled={pending}>
+            {pending ? <Spinner /> : icon && <Icon name={icon} />}
+            {pending ? "Working…" : submit}
+          </Button>
+        )}
       </form>
     </Problems>
   );
@@ -201,6 +215,7 @@ type TextFieldProps = {
   hint?: React.ReactNode;
   /** For naira. Repeats what was typed the short way, such as ₦50m, so extra zeros stand out. */
   amount?: boolean;
+  /** Keeps the hint beside what is repeated, when the hint says something that matters. */ steady?: boolean;
   as?: "input" | "textarea" | "select";
   /** Extra classes for the whole field, such as its width. */ className?: string;
   children?: React.ReactNode;
@@ -212,6 +227,7 @@ export function TextField({
   name,
   hint,
   amount,
+  steady,
   as = "input",
   className,
   children,
@@ -225,7 +241,14 @@ export function TextField({
     [shown, setShown] = useState(false),
     [typed, setTyped] = useState(String(rest.value ?? rest.defaultValue ?? ""));
   const echo = amount && echoOf(rest.value !== undefined ? String(rest.value) : typed),
-    help = echo || hint,
+    help =
+      steady && echo ? (
+        <>
+          <span className="font-medium text-foreground">{echo}.</span> {hint}
+        </>
+      ) : (
+        echo || hint
+      ),
     control = {
       id,
       name,
@@ -283,7 +306,7 @@ export function TextField({
           {bad}
         </FieldError>
       ) : help ? (
-        <FieldDescription id={note} className={echo ? "font-medium text-foreground" : ""}>
+        <FieldDescription id={note} className={echo && !steady ? "font-medium text-foreground" : ""}>
           {help}
         </FieldDescription>
       ) : null}

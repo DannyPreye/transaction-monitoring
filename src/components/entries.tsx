@@ -2,7 +2,7 @@ import Link from "./link";
 import { categoryOf } from "@/lib/category";
 import type { Entry } from "@/lib/ledger";
 import { naira } from "@/lib/money";
-import { who } from "@/lib/rules";
+import { counterpartyOf, typeName, who } from "@/lib/rules";
 import { clock, dayOf, dayShort } from "@/lib/time";
 import { Icon } from "./icons";
 import { Money } from "./parts";
@@ -15,75 +15,101 @@ export type Row = Entry & {
 };
 const small = "block text-meta font-normal text-muted-foreground";
 
-/** Transactions in a list. A table on a computer, and cards that say the same on a phone. */
-export function Entries({
-  rows,
-  from,
-}: {
-  rows: Row[];
-  /** Says whose they are, where that is not clear already. */ from?: "company" | "account";
-}) {
+/** Credit or debit, in words, with an arrow in the colour the charts use for it. */
+export const Kind = ({ of }: { of: Entry["kind"] }) => (
+  <span className="inline-flex items-center gap-1 font-medium">
+    <Icon name={of === "credit" ? "in" : "out"} size={16} className={of === "credit" ? "text-water" : "text-buoy"} />
+    {typeName(of)}
+  </span>
+);
+/** The other side of a payment. What the bank did not give is said, not guessed. */
+export function Counterparty({ of }: { of: Pick<Entry, "party" | "about"> }) {
+  const c = counterpartyOf(of);
+  if (!c) return <span className="text-muted-foreground">Not given</span>;
   return (
     <>
-      <div className="max-md:hidden">
-        <Table>
+      {c.name}
+      {!c.named && <span className={small}>name not given</span>}
+    </>
+  );
+}
+const Reported = ({ r }: { r: Row }) =>
+  r.reported === null ? (
+    <span className="text-muted-foreground">Not given</span>
+  ) : (
+    <span className="inline-flex items-center gap-1">
+      {naira(r.reported)}
+      <span className={r.reported === r.estimate ? "text-good" : "text-risk"}>
+        <Icon name={r.reported === r.estimate ? "check" : "alert"} size={15} />
+        <span className="sr-only">
+          {r.reported === r.estimate ? "matches the estimate" : "does not match the estimate"}
+        </span>
+      </span>
+    </span>
+  );
+
+/** Transactions in a list: a table where there is room for every column, and cards that say the same where not. */
+export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. */ from?: "company" | "account" }) {
+  return (
+    <div className="@container/list">
+      <div className="@max-[58rem]/list:hidden">
+        <Table className="[&_:is(td,th)]:px-2 [&_:is(td,th):first-child]:pl-5 [&_:is(td,th):last-child]:pr-5">
           <TableHeader>
-            <TableRow>
-              <TableHead>Date</TableHead>
-              <TableHead>Who or what for</TableHead>
+            <TableRow className="[&>th]:h-12 [&>th]:leading-tight [&>th]:whitespace-normal">
+              <TableHead>Date and time</TableHead>
               {from && <TableHead>{from === "company" ? "Company and account" : "Account"}</TableHead>}
+              <TableHead>Type</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead>Counterparty</TableHead>
               <TableHead>Reference</TableHead>
               <TableHead className="text-right">Amount</TableHead>
-              <TableHead className="text-right">Cash after, our estimate</TableHead>
-              <TableHead className="text-right">Balance in the email</TableHead>
+              <TableHead className="text-right">Estimated balance</TableHead>
+              <TableHead className="text-right">Bank-reported balance</TableHead>
               <TableHead className="text-right">Source</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.id} className="relative">
-                <TableCell className="num">
+                <TableCell className="num whitespace-nowrap">
                   <Link href={`/transactions/${r.id}`} className="cover">
-                    {dayShort(dayOf(r.at))} <span className="text-muted-foreground">{clock(r.at)}</span>
+                    {dayShort(dayOf(r.at))}
+                    <span className={small}>{clock(r.at)}</span>
                   </Link>
                 </TableCell>
-                <TableCell className="font-medium">
-                  {who(r)}
-                  <span className={small}>{categoryOf(r).name}</span>
-                </TableCell>
                 {from && (
-                  <TableCell className="num">
+                  <TableCell className={r.company.length < 24 ? "whitespace-nowrap" : ""}>
                     {from === "company" && r.company}
-                    <span className={from === "company" ? small : ""}>{r.account}</span>
+                    <span className={`num ${from === "company" ? small : ""}`}>{r.account}</span>
                   </TableCell>
                 )}
+                <TableCell>
+                  <Kind of={r.kind} />
+                </TableCell>
+                <TableCell>
+                  {r.about ?? <span className="text-muted-foreground">Not given</span>}
+                  <span className={small}>{categoryOf(r).name}</span>
+                </TableCell>
+                <TableCell>
+                  <Counterparty of={r} />
+                </TableCell>
                 <TableCell className="code">{r.reference}</TableCell>
-                <TableCell className="text-right">
-                  <Money kind={r.kind} amount={r.amount} />
+                <TableCell className="num text-right font-semibold">
+                  {r.kind === "credit" ? "+" : "−"}
+                  {naira(r.amount)}
                 </TableCell>
                 <TableCell className={`num text-right ${r.total < r.floor ? "font-semibold text-risk" : ""}`}>
                   {naira(r.estimate)}
                 </TableCell>
                 <TableCell className="num text-right">
-                  {r.reported === null ? (
-                    <span className="text-faint">none</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      {naira(r.reported)}
-                      <span className={r.reported === r.estimate ? "text-good" : "text-risk"}>
-                        <Icon name={r.reported === r.estimate ? "check" : "alert"} size={15} />
-                        <span className="sr-only">{r.reported === r.estimate ? "matches" : "does not match"}</span>
-                      </span>
-                    </span>
-                  )}
+                  <Reported r={r} />
                 </TableCell>
                 <TableCell className="text-right">
                   <Link
                     href={`/transactions/${r.id}#email`}
-                    className="link relative z-1 inline-flex items-center gap-1.5"
-                    aria-label={`The email behind ${r.reference}`}
+                    className="link relative z-1"
+                    aria-label={`Email behind ${r.reference}`}
                   >
-                    <Icon name="mail" size={16} />
                     Email
                   </Link>
                 </TableCell>
@@ -92,25 +118,37 @@ export function Entries({
           </TableBody>
         </Table>
       </div>
-      <ul className="rows md:hidden">
+      <ul className="rows @[58rem]/list:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-3">
+          <li
+            key={r.id}
+            className="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 px-5 py-3 hover:bg-muted max-sm:px-4"
+          >
             <Link href={`/transactions/${r.id}`} className="cover min-w-0 font-semibold">
               {who(r)}
             </Link>
             <Money kind={r.kind} amount={r.amount} />
             <span className="num text-meta text-muted-foreground">
-              {dayShort(dayOf(r.at))} {clock(r.at)}, <span className="code">{r.reference}</span>
+              {typeName(r.kind)}, {dayShort(dayOf(r.at))} {clock(r.at)}, <span className="code">{r.reference}</span>
             </span>
             <span className={`num text-right text-meta ${r.total < r.floor ? "text-risk" : "text-muted-foreground"}`}>
-              {naira(r.estimate)} after
+              Estimated {naira(r.estimate)}
             </span>
-            <span className="num col-span-2 text-meta text-muted-foreground">
+            <span className="text-meta text-muted-foreground">
               {[categoryOf(r).name, from === "company" && r.company, from && r.account].filter(Boolean).join(", ")}
+            </span>
+            <span className="num text-right text-meta text-muted-foreground">
+              {r.reported === null ? (
+                "Bank gave none"
+              ) : (
+                <span className="inline-flex gap-1">
+                  Bank <Reported r={r} />
+                </span>
+              )}
             </span>
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

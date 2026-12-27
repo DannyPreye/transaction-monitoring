@@ -1,21 +1,32 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Match } from "@/server/find";
 import { Icon, type IconName } from "./icons";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "./ui/command";
-import { Kbd } from "./ui/kbd";
 
 type Page = { href: string; label: string; icon: IconName };
 const TONES: Partial<Record<IconName, string>> = { in: "text-water", out: "text-buoy", compass: "text-rose" };
 const isQuestion = (t: string) =>
   /\?$|^(?:which|what|why|how|who|when|where|is|are|did|does|show|compare|list|explain)\b/i.test(t);
 
+const Opener = createContext<() => void>(() => {});
+/** Opens the search box, from any button. */
+export const usePalette = () => useContext(Opener);
+
 /**
  * One box for everything. A reference, a name or an amount opens the record, a page name goes there, and anything else
- * can be asked as a question.
+ * can be asked as a question. There is one of it, and every search button opens it.
  */
-export function Palette({ pages, questions }: { pages: Page[]; questions: string[] }) {
+export function PaletteProvider({
+  pages,
+  questions,
+  children,
+}: {
+  pages: Page[];
+  questions: string[];
+  children: React.ReactNode;
+}) {
   const router = useRouter(),
     [open, setOpen] = useState(false),
     [typed, setTyped] = useState(""),
@@ -64,7 +75,7 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
       setTyped("");
       router.push(href);
     },
-    ask = (q: string) => go(`/ask?q=${encodeURIComponent(q)}`),
+    ask = (q: string) => go(`/insights?q=${encodeURIComponent(q)}`),
     records = text.length < 2 ? [] : found.matches,
     places = pages.filter((p) => !text || p.label.toLowerCase().includes(text.toLowerCase()));
   const Ask = text && (
@@ -81,17 +92,8 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
     </CommandGroup>
   );
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-keyshortcuts="/ Control+K"
-        className="flex h-10 w-full items-center gap-2.5 rounded-lg border border-deep-3 bg-white/8 px-3 text-left text-deep-text hover:border-foam/60 hover:bg-white/12"
-      >
-        <Icon name="search" size={17} />
-        <span className="min-w-0 flex-1 truncate">Find or ask</span>
-        <Kbd className="bg-white/12 text-deep-text max-sm:hidden">/</Kbd>
-      </button>
+    <Opener value={() => setOpen(true)}>
+      {children}
       <CommandDialog
         open={open}
         onOpenChange={(o) => {
@@ -152,6 +154,6 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
           </CommandList>
         </Command>
       </CommandDialog>
-    </>
+    </Opener>
   );
 }

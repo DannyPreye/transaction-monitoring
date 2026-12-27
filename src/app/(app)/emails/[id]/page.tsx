@@ -19,16 +19,16 @@ import { bornOut, evidence, type Evidence } from "@/server/held";
 import { emailWith, orMissing } from "@/server/records";
 import { myBanks, myBooks } from "@/server/view";
 
-export const metadata = { title: "Email" };
+export const metadata = { title: "Notification" };
 
 const none = <span className="text-faint">not given</span>;
 /** What the figures suggest about an unclear email. A hint for the person deciding, never a decision. */
 function Hint({ of, name }: { of: Evidence; name: string }) {
   const says =
     of.say === "no-movement"
-      ? `The bank’s next balance, with ${of.next.reference} on ${momentShort(of.next.at)}, matches ours without this payment. It looks as if no money moved.`
+      ? `The next bank-reported balance, with ${of.next.reference} on ${momentShort(of.next.at)}, matches the estimate without this payment. It looks as if no money moved.`
       : of.say === "moved"
-        ? `The bank’s next balance, with ${of.next.reference} on ${momentShort(of.next.at)}, is ${naira(of.amount)} ${of.kind === "credit" ? "more" : "less"} than ours. That fits a payment ${of.kind === "credit" ? "in" : "out"} of ${naira(of.amount)}.`
+        ? `The next bank-reported balance, with ${of.next.reference} on ${momentShort(of.next.at)}, is ${naira(of.amount)} ${of.kind === "credit" ? "more" : "less"} than the estimate. That fits a ${of.kind} of ${naira(of.amount)}.`
         : `The bank has given no balance for ${name} since then, so the figures cannot settle it.`;
   return (
     <Alert variant={of.say === "unknown" ? "default" : "good"} className="mb-5">
@@ -76,21 +76,21 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
       held && book && account && said.occurredAt && e.reason !== "conflict" && e.reason !== "early"
         ? evidence(book.entries, account.id, said.occurredAt, said.kind)
         : null;
-  const way = (kind: string) => (kind === "credit" ? "Money in" : "Money out"),
-    went = (through: boolean) => (through ? "It went through" : "The bank refused it"),
+  const way = (kind: string) => (kind === "credit" ? "Credit" : "Debit"),
+    went = (through: boolean) => (through ? "Went through" : "Failed"),
     compare =
       held && e.reason === "conflict" && old
         ? [
             ...(refused || says === "failed"
-              ? [{ what: "What happened", now: went(!refused), here: went(says !== "failed") }]
+              ? [{ what: "Outcome", now: went(!refused), here: went(says !== "failed") }]
               : []),
             { what: "Amount", now: naira(old.amount), here: said.amount ? naira(said.amount) : null },
-            ...(had ? [{ what: "Which way", now: way(had.kind), here: said.kind && way(said.kind) }] : []),
+            ...(had ? [{ what: "Type", now: way(had.kind), here: said.kind && way(said.kind) }] : []),
             { what: "Date and time", now: moment(old.at), here: said.occurredAt && moment(said.occurredAt) },
             ...(had
               ? [
                   {
-                    what: "Balance after",
+                    what: "Bank-reported balance",
                     now: had.reported === null ? null : naira(had.reported),
                     here: said.balance === null ? null : naira(said.balance),
                   },
@@ -107,14 +107,14 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
     <Page>
       <BackLink
         href={held || e.settledAt ? "/held" : "/import"}
-        label={held || e.settledAt ? "Waiting emails" : "Import"}
+        label={held || e.settledAt ? "Notifications to review" : "Import notifications"}
       />
       <PageHead
         title={
           held
             ? e.reason
               ? HOLDS[e.reason]
-              : "This email needs a look"
+              : "This notification needs review"
             : e.result === "dismissed"
               ? "Set aside"
               : RESULTS[e.result].one
@@ -122,18 +122,18 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
         sub={<span className="block max-w-[80ch] text-base text-foreground">{e.why}</span>}
       />
       <SourceEmail
-        title={held ? "What it says so far" : "What it says"}
+        title="What it says"
         read={[
           {
-            label: "Account",
+            label: "Bank and account",
             value: said.last4
               ? `${said.bank ? bankName(said.bank) : "Ends in"} ••${said.last4}${book ? `, ${book.name}` : ""}`
               : none,
             field: "account",
           },
           {
-            label: "Which way",
-            value: said.kind ? (said.kind === "credit" ? "Money in" : "Money out") : none,
+            label: "Type",
+            value: said.kind ? way(said.kind) : none,
             field: "kind",
           },
           { label: "Amount", value: said.amount ? naira(said.amount) : none, field: "amount" },
@@ -144,7 +144,11 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
             value: said.reference ? <span className="code">{said.reference}</span> : none,
             field: "reference",
           },
-          { label: "Balance", value: said.balance === null ? none : naira(said.balance), field: "balance" },
+          {
+            label: "Bank-reported balance",
+            value: said.balance === null ? none : naira(said.balance),
+            field: "balance",
+          },
         ]}
         text={text}
         marks={marks}
@@ -196,6 +200,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                   b.accounts.map((a) => ({ id: a.id, label: `${b.name}, ${bankName(a.bank)} ••${a.last4}` })),
                 )}
                 companies={books.map((b) => ({ id: b.id, name: b.name }))}
+                banks={banks.map((b) => ({ id: b.id, name: b.name }))}
                 unknown={{ bank: said.bank, last4: said.last4, openedOn: books[0]?.openedOn ?? "2026-12-21" }}
               />
             </Panel>
@@ -212,7 +217,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
               ) : (
                 <p>
                   {e.result === "failed"
-                    ? "The bank refused this payment, so no money moved. It is kept as an alert and counted in no total."
+                    ? "The payment failed, so no money moved. It is kept as a risk alert and counted in no total."
                     : "It does not count in any figure."}
                 </p>
               )}
@@ -226,7 +231,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                     <p className="text-meta text-muted-foreground">
                       It took the place of another email. To go back, undo the decision on that one, under{" "}
                       <Link className="link" href="/held">
-                        waiting emails
+                        notifications to review
                       </Link>
                       .
                     </p>

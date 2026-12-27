@@ -1,4 +1,4 @@
-import { and, asc, count, eq, or, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
@@ -70,30 +70,30 @@ export async function makeWorkspace(db: Db, v: Viewer, raw: unknown) {
       own = await workspacesFor(tx, v);
     if (own.some((w) => w.name.toLowerCase() === name.toLowerCase()))
       throw new z.ZodError([
-        { code: "custom", path: ["name"], message: "You already have a workspace with this name.", input: name },
+        { code: "custom", path: ["name"], message: "You already have a portfolio with this name.", input: name },
       ]);
     if (own.length > MOST_WORKSPACES)
-      throw new Refused(`You have ${MOST_WORKSPACES} workspaces already. Delete one you no longer need first.`);
+      throw new Refused(`You have ${MOST_WORKSPACES} portfolios already. Delete one you no longer need first.`);
     const [made] = await tx
       .insert(s.institutions)
       // Emails that its people forward come from the same addresses as at home.
       .values({ name, domain: house.domain, practice: true, ownerId: v.userId })
       .returning({ id: s.institutions.id });
-    await record(tx, { ...v, institutionId: made.id }, "workspace", `Made the workspace “${name}”`);
+    await record(tx, { ...v, institutionId: made.id }, "workspace", `Made the portfolio “${name}”`);
     return made.id;
   });
 }
 
 /** Deletes a workspace that this person made, with everything in it. */
 export async function deleteWorkspace(db: Db, v: Viewer, id: unknown) {
-  if (!isId(id)) throw new NotFound("That workspace");
+  if (!isId(id)) throw new NotFound("That portfolio");
   await together(db, async (tx) => {
     const [house] = await tx
       .select()
       .from(s.institutions)
       .where(and(eq(s.institutions.id, id), eq(s.institutions.ownerId, v.userId)))
       .for("update");
-    if (!house) throw new NotFound("That workspace");
+    if (!house) throw new NotFound("That portfolio");
     await forget(tx, v, house.id);
     await tx.delete(s.institutions).where(eq(s.institutions.id, house.id));
   });
@@ -114,6 +114,3 @@ export async function forget(tx: Db, v: Viewer, institutionId: string) {
   await tx.delete(s.banks).where(eq(s.banks.institutionId, institutionId));
   await tx.update(s.institutions).set({ listed: [] }).where(eq(s.institutions.id, institutionId));
 }
-
-/** For checks: how many workspaces there are in all. */
-export const countWorkspaces = async (db: Db) => (await db.select({ n: count() }).from(s.institutions))[0].n;

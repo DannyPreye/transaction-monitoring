@@ -2,11 +2,14 @@
 import { useRef, useState } from "react";
 import { MAX_BYTES } from "@/lib/size";
 import { importEmails } from "@/server/actions";
-import { Say, useSend } from "./form";
+import { Portfolio, Say, useSend } from "./form";
 import { Icon } from "./icons";
 import { Spinner } from "./ui/spinner";
 
-/** Drop files anywhere in the box, or press it to choose them. Reading starts at once, because it is safe to repeat. */
+/**
+ * Drop files anywhere in the box, or press it to choose them. Reading starts at once, because it is safe to repeat. The
+ * supplied ZIP can go in as it is.
+ */
 export function DropZone() {
   const form = useRef<HTMLFormElement>(null),
     input = useRef<HTMLInputElement>(null),
@@ -29,8 +32,9 @@ export function DropZone() {
   };
   return (
     <form ref={form} onSubmit={send} className="grid grid-cols-1 gap-4">
+      <Portfolio />
       <label
-        className={`relative grid min-h-60 cursor-pointer place-content-center justify-items-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40 ${over ? "border-water bg-accent" : "border-line-strong bg-card hover:border-water hover:bg-muted"} ${pending ? "pointer-events-none" : ""}`}
+        className={`relative grid min-h-56 cursor-pointer place-content-center justify-items-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40 ${over ? "border-water bg-accent" : "border-line-strong bg-card hover:border-water hover:bg-muted"} ${pending ? "pointer-events-none" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -48,19 +52,19 @@ export function DropZone() {
             ? `Reading ${names.length === 1 ? names[0] : `${names.length} files`}…`
             : over
               ? "Let go to read it"
-              : "Drop your bank alert emails here, or choose a file"}
+              : "Drop the bank’s notification emails here, or choose a file"}
         </span>
         <span className="max-w-[52ch] text-muted-foreground">
-          A mailbox (.mbox), saved emails (.eml), or a table with From and Body columns (.csv). Up to 8 MB.
+          The supplied ZIP as it is, a mailbox (.mbox), a table of emails (.csv) or single emails (.eml). Up to 8 MB.
         </span>
         <input
           ref={input}
           type="file"
           name="file"
           multiple
-          accept=".mbox,.eml,.csv,.txt,message/rfc822,application/mbox,text/csv"
+          accept=".zip,.mbox,.eml,.csv,.txt,.md,application/zip,message/rfc822,application/mbox,text/csv"
           className="absolute inset-0 cursor-pointer opacity-0"
-          aria-label="Choose email files to import"
+          aria-label="Choose notification files to import"
           onChange={(e) => take(e.target.files)}
         />
       </label>

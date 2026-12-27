@@ -10,7 +10,7 @@ import { readList } from "@/lib/registry";
 import { unpack } from "@/lib/stored";
 import { openAll } from "@/lib/upload";
 import type { Viewer } from "@/server/access";
-import { ask, earlier } from "@/server/ai/ask";
+import { earlier } from "@/server/ai/ask";
 import { notABank } from "@/server/banks";
 import { booksFor } from "@/server/books";
 import { addAccount } from "@/server/held";
@@ -18,9 +18,8 @@ import { importMail } from "@/server/importing";
 import { restartPractice } from "@/server/seed";
 import { keepList, likelyName, missingFrom, nested, setUp } from "@/server/setup";
 import { deleteWorkspace, makeWorkspace, MOST_WORKSPACES, viewerIn, workspacesFor } from "@/server/workspaces";
-import { alertA, bytes, CSV, file, hasDataset, mailbox, MBOX, snapshot, world } from "./world";
+import { alertA, CSV, file, hasDataset, mailbox, MBOX, snapshot, world } from "./world";
 
-void ask;
 const README = "dataset/README.txt";
 const C = "Bank C Alerts <alerts@bank-c.example>";
 /** An alert from a bank the app has never heard of. */
@@ -123,20 +122,18 @@ describe("the files Ark supplied", () => {
     ]);
     await setUp(db, v, {
       accounts: Object.fromEntries(
-        accounts
-          .slice(0, 2)
-          .map((a, i) => [
-            i,
-            {
-              bank: a.bank,
-              last4: a.last4,
-              company: a.listed!.company,
-              opening: String(a.listed!.opening! / 100),
-              openedOn: a.listed!.openedOn,
-              floor: String(a.listed!.floor! / 100),
-              large: String(a.listed!.large! / 100),
-            },
-          ]),
+        accounts.slice(0, 2).map((a, i) => [
+          i,
+          {
+            bank: a.bank,
+            last4: a.last4,
+            company: a.listed!.company,
+            opening: String(a.listed!.opening! / 100),
+            openedOn: a.listed!.openedOn,
+            floor: String(a.listed!.floor! / 100),
+            large: String(a.listed!.large! / 100),
+          },
+        ]),
       ),
     });
     // The same as the portfolio that had its accounts from the start, down to every balance and alert.
@@ -433,20 +430,18 @@ describe("another portfolio", () => {
       [alpha.id, 1],
     ] as const)
       for (let i = 0; i < n; i++)
-        await db
-          .insert(s.questions)
-          .values({
-            userId: lead.userId,
-            question: `About ${scope} ${i}`,
-            answer: "x",
-            refs: [],
-            steps: [],
-            scope: [scope],
-            removed: 0,
-          });
+        await db.insert(s.questions).values({
+          userId: lead.userId,
+          question: `About ${scope} ${i}`,
+          answer: "x",
+          refs: [],
+          steps: [],
+          scope: [scope],
+          removed: 0,
+        });
     // Thirty newer ones from the other workspace do not push it out.
     expect(await earlier(db, lead, await booksFor(db, lead))).toHaveLength(1);
-    await expect(restartPractice(db, v)).rejects.toThrow("Only the practice workspace");
+    await expect(restartPractice(db, v)).rejects.toThrow("Only the practice portfolio");
     await deleteWorkspace(db, lead, v.institutionId);
     expect((await workspacesFor(db, lead)).map((w) => w.name)).toEqual(["BAS Finance"]);
     expect((await viewerIn(db, lead.userId, v.institutionId))!.institutionId).toBe(lead.institutionId);
@@ -459,7 +454,7 @@ describe("another portfolio", () => {
     await expect(makeWorkspace(db, lead, { name: "x" })).rejects.toThrow();
     for (let i = 0; i < MOST_WORKSPACES; i++) await makeWorkspace(db, lead, { name: `Test ${i}` });
     await expect(makeWorkspace(db, lead, { name: "One more" })).rejects.toThrow("Delete one");
-    await expect(makeWorkspace(db, lead, { name: "test 3" })).rejects.toThrow("already have a workspace");
+    await expect(makeWorkspace(db, lead, { name: "test 3" })).rejects.toThrow("already have a portfolio");
   });
 });
 

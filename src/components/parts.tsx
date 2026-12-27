@@ -36,6 +36,17 @@ export function LinkButton({
   );
 }
 
+/** A button for the dark band at the top of a dashboard. */
+export const DeepLink = ({ href, icon, children }: { href: string; icon: IconName; children: React.ReactNode }) => (
+  <Link
+    href={href}
+    className="no-print inline-flex h-10 items-center gap-2 rounded-lg border border-deep-3 bg-white/6 px-3.5 text-sm font-semibold text-white hover:border-foam/60 hover:bg-white/12 pointer-coarse:h-11"
+  >
+    <Icon name={icon} size={17} />
+    {children}
+  </Link>
+);
+
 /** The top of every page: where you are, what it is, and what you can do here. */
 export function PageHead({
   title,
@@ -85,7 +96,7 @@ export function LinkTabs({
   items: { href: string; label: string; count?: number; on: boolean }[];
 }) {
   return (
-    <nav aria-label={label} className="no-print flex flex-wrap gap-1 rounded-lg bg-secondary p-1">
+    <nav aria-label={label} className="no-print flex w-fit flex-wrap gap-1 rounded-lg bg-secondary p-1">
       {items.map((i) => (
         <Link
           key={i.href}
@@ -102,11 +113,25 @@ export function LinkTabs({
   );
 }
 
+/** For a table full of figures: less room between the columns, and headings that may take two lines. */
+export const TIGHT =
+  "max-sm:text-xs [&_:is(td,th)]:px-2 max-sm:[&_:is(td,th)]:px-1.5 [&_:is(td,th):first-child]:pl-5 [&_:is(td,th):last-child]:pr-5 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4 [&_th]:py-2 [&_th]:whitespace-normal";
+/** A size for a figure that must fit in its box, however many digits it has. */
+export const figureSize = (value: string, deep?: boolean) =>
+  value.length > 16
+    ? "text-[1.0625rem] sm:text-lg"
+    : value.length > 13
+      ? "text-[1.125rem] sm:text-[1.25rem]"
+      : deep
+        ? "text-[1.25rem] @min-[22rem]:text-[1.4375rem] @wide:text-[1.5625rem]"
+        : "text-[1.25rem] sm:text-[1.625rem]";
+
 /** A titled block on a page. */
 export function Panel({
   title,
   note,
   action,
+  under,
   className = "",
   id,
   flush,
@@ -115,6 +140,7 @@ export function Panel({
   title?: React.ReactNode;
   note?: React.ReactNode;
   action?: React.ReactNode;
+  /** Puts the action under the title on a phone, for one that is a wide button. */ under?: boolean;
   className?: string;
   id?: string;
   /** Lets rows run to the edge. */ flush?: boolean;
@@ -123,12 +149,18 @@ export function Panel({
   return (
     <Card id={id} className={`${flush ? "pb-0" : ""} ${title ? "" : flush ? "pt-0" : ""} gap-4 ${className}`}>
       {title && (
-        <CardHeader>
+        <CardHeader className={under ? "max-sm:grid-cols-1!" : ""}>
           <CardTitle asChild>
             <h2>{title}</h2>
           </CardTitle>
           {note && <CardDescription>{note}</CardDescription>}
-          {action && <CardAction>{action}</CardAction>}
+          {action && (
+            <CardAction
+              className={under ? "max-sm:col-start-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-start" : ""}
+            >
+              {action}
+            </CardAction>
+          )}
         </CardHeader>
       )}
       <CardContent className={flush ? `overflow-hidden rounded-b-xl px-0 ${title ? "border-t" : "rounded-t-xl"}` : ""}>
@@ -195,7 +227,7 @@ export function Money({ kind, amount, big }: { kind: Direction; amount: Kobo; bi
   return (
     <span className={`inline-flex items-center gap-1.5 ${big ? "fig" : "num font-semibold"}`}>
       <Icon name={into ? "in" : "out"} size={big ? 28 : 16} className={into ? "text-water" : "text-buoy"} />
-      <span className="sr-only">{into ? "Money in" : "Money out"}</span>
+      <span className="sr-only">{into ? "Credit" : "Debit"}</span>
       {into ? "+" : "−"}
       {naira(amount)}
     </span>
@@ -223,7 +255,7 @@ export function Stat({
         {dot && <i className={`size-2.5 rounded-[2px] ${dot}`} />}
         {label}
       </div>
-      <div className="fig mt-1.5 text-[1.625rem]">{value}</div>
+      <div className={`fig mt-1.5 ${typeof value === "string" ? figureSize(value) : "text-[1.625rem]"}`}>{value}</div>
       {note && <div className={`mt-1.5 text-meta ${quiet}`}>{note}</div>}
     </div>
   );

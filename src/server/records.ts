@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
-import type { LineResult } from "@/lib/results";
+import type { Became } from "@/lib/results";
 import { assertLead, isId, NotFound, visible, type Viewer } from "./access";
 import { alertFor } from "./alerts";
 import { oneBook } from "./view";
@@ -193,6 +193,12 @@ const inHouse = (v: Viewer) => {
   assertLead(v);
   return eq(s.emails.institutionId, v.institutionId);
 };
+/**
+ * What became of an email by now. An import only says how it began: one that had to wait may have been recorded since.
+ * A copy of an email that was here already stays a copy, whatever became of the first one.
+ */
+const became = sql<Became>`case when ${s.importLines.result} in ('repeat', 'unreadable')
+  then ${s.importLines.result}::text else ${s.emails.result}::text end`;
 /** Past imports, the newest first, with what became of the emails in each. */
 export async function importsFor(v: Viewer) {
   assertLead(v);
@@ -203,21 +209,22 @@ export async function importsFor(v: Viewer) {
         fileName: s.imports.fileName,
         importedAt: s.imports.importedAt,
         by: s.user.name,
-        result: s.importLines.result,
+        result: became,
         n: count(),
       })
       .from(s.imports)
       .innerJoin(s.importLines, eq(s.importLines.importId, s.imports.id))
+      .leftJoin(s.emails, eq(s.emails.id, s.importLines.emailId))
       .leftJoin(s.user, eq(s.user.id, s.imports.importedBy))
       .where(eq(s.imports.institutionId, v.institutionId))
-      .groupBy(s.imports.id, s.user.name, s.importLines.result)
+      .groupBy(s.imports.id, s.user.name, became)
       .orderBy(desc(s.imports.importedAt));
   return [...Map.groupBy(rows, (r) => r.id).values()].slice(0, 50).map((some) => ({
     id: some[0].id,
     fileName: some[0].fileName,
     importedAt: some[0].importedAt,
     by: some[0].by,
-    counts: Object.fromEntries(some.map((r) => [r.result, r.n])) as Partial<Record<LineResult, number>>,
+    counts: Object.fromEntries(some.map((r) => [r.result, r.n])) as Partial<Record<Became, number>>,
     total: some.reduce((a, r) => a + r.n, 0),
   }));
 }
@@ -241,12 +248,13 @@ export async function importWith(v: Viewer, id: string) {
   const lines = await db
     .select({
       position: s.importLines.position,
-      result: s.importLines.result,
-      why: s.importLines.why,
+      result: became,
+      waited: sql<boolean>`${s.importLines.result} = 'held'`,
+      why: sql<string | null>`case when ${became} = 'repeat' then ${s.importLines.why}
+        else coalesce(${s.emails.settledWhy}, ${s.emails.why}, ${s.importLines.why}) end`,
       emailId: s.importLines.emailId,
       subject: s.emails.subject,
       sender: s.emails.sender,
-      now: s.emails.result,
       transactionId: s.emails.transactionId,
       reference: s.transactions.reference,
       kind: s.transactions.kind,
@@ -323,7 +331,13 @@ export async function peopleFor(v: Viewer) {
     people = await db
       .select({ id: s.user.id, name: s.user.name, email: s.user.email, role: s.user.role })
       .from(s.user)
-      .where(and(eq(s.user.institutionId, v.institutionId), isNull(s.user.disabledAt)))
+      .where(
+        and(
+          // In a portfolio that someone made, only they can get in.
+          v.own ? eq(s.user.id, v.userId) : eq(s.user.institutionId, v.institutionId),
+          isNull(s.user.disabledAt),
+        ),
+      )
       .orderBy(asc(s.user.createdAt)),
     given = await db
       .select({ userId: s.userCompanies.userId, name: s.companies.name })

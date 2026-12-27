@@ -1,4 +1,4 @@
-import { purposeOf } from "./banks/read";
+import { purposeOf, roleIn } from "./banks/read";
 import { byDay, lastDays, totals, type Day, type Entry } from "./ledger";
 import type { Limits } from "./limits";
 import { count, naira, nairaShort, percent, type Kobo } from "./money";
@@ -48,6 +48,13 @@ export type Rule = {
 };
 
 export const who = (e: Pick<Entry, "party" | "about">) => e.party ?? purposeOf(e.about) ?? "no name given";
+/** The other side of a payment as the bank gave it: by name, by role such as "Fuel supplier", or not at all. */
+export function counterpartyOf(e: Pick<Entry, "party" | "about">) {
+  if (e.party) return { name: e.party, named: true };
+  const role = roleIn(e.about);
+  return role ? { name: role, named: false } : null;
+}
+export const typeName = (kind: Entry["kind"]) => (kind === "credit" ? "Credit" : "Debit");
 const balanceBefore = (b: Books, at: Date) => b.entries.findLast((e) => e.at <= at)?.total ?? b.opening;
 const sum = (list: { amount: Kobo }[]) => list.reduce((a, e) => a + e.amount, 0);
 const inDays = (b: Books, first: string, last: string) =>
@@ -56,10 +63,12 @@ const endOf = (day: string) => new Date(startOf(addDays(day, 1)).getTime() - 1);
 
 const lowBalance: Rule = {
   id: "low-balance",
-  name: "Below the minimum balance",
+  name: "Low liquidity",
   about: (l) =>
-    l.floor ? `The estimated balance falls below ${naira(l.floor)}.` : "The estimated balance falls below zero.",
-  many: (n) => `Cash fell below the minimum ${n} times`,
+    l.floor
+      ? `The estimated balance falls below the minimum liquidity threshold of ${naira(l.floor)}.`
+      : "The estimated balance falls below zero.",
+  many: (n) => `The estimated balance fell below the minimum ${n} times`,
   check(b) {
     const { floor } = b.limits,
       dips: Entry[][] = [];
@@ -82,13 +91,13 @@ const lowBalance: Rule = {
       return {
         key: `low:${first.accountId}:${first.reference}`,
         severity: !end ? "critical" : lowest.total * 2 < floor ? "high" : "watch",
-        title: `Cash fell to ${naira(lowest.total)}`,
+        title: `The estimated balance fell to ${naira(lowest.total)}`,
         why: end
-          ? `After ${first.reference}, cash was ${naira(first.total)}, under the ${naira(floor)} minimum. It stayed under for ${span(first.at, until)}, until ${end.reference} came in.`
-          : `After ${first.reference}, cash was ${naira(first.total)}, under the ${naira(floor)} minimum. It is still under it.`,
+          ? `After ${first.reference}, the estimated balance was ${naira(first.total)}, below the ${naira(floor)} minimum. It stayed below for ${span(first.at, until)}, until ${end.reference} came in.`
+          : `After ${first.reference}, the estimated balance was ${naira(first.total)}, below the ${naira(floor)} minimum. It is still below it.`,
         facts: [
-          { label: "Lowest point", value: naira(lowest.total) },
-          { label: "Short of the minimum by", value: naira(floor - lowest.total) },
+          { label: "Lowest balance", value: naira(lowest.total) },
+          { label: "Below the minimum by", value: naira(floor - lowest.total) },
           { label: "Time below", value: end ? span(first.at, until) : `${span(first.at, until)} so far` },
           { label: "Transactions while below", value: String(dip.length) },
         ],
@@ -106,10 +115,12 @@ export const isLarge = (e: Pick<Entry, "kind" | "amount">, l: Pick<Limits, "larg
   e.kind === "debit" && l.large > 0 && e.amount > l.large;
 const largePayment: Rule = {
   id: "large-payment",
-  name: "Large payment out",
+  name: "Large outgoing transfer",
   about: (l) =>
-    l.large ? `One outgoing transfer is over ${naira(l.large)}.` : "No threshold is set, so this raises nothing.",
-  many: (n) => `${n} large payments out`,
+    l.large
+      ? `One outgoing transfer is over the threshold of ${naira(l.large)}.`
+      : "No threshold is set, so this raises nothing.",
+  many: (n) => `${n} unusually large outgoing transfers`,
   check: (b) =>
     b.entries
       .filter((e) => isLarge(e, b.limits))
@@ -119,12 +130,12 @@ const largePayment: Rule = {
         return {
           key: `large:${e.accountId}:${e.reference}`,
           severity: under ? "high" : "watch",
-          title: `${naira(e.amount)} paid out at once`,
-          why: `${e.reference} (${who(e)}) is over the ${naira(b.limits.large)} limit for one payment. It used ${percent((100 * e.amount) / before, 0)} of the cash the company had${under ? ", and took it below its minimum" : ""}.`,
+          title: `${naira(e.amount)} sent in one transfer`,
+          why: `${e.reference} (${who(e)}) is over the ${naira(b.limits.large)} threshold for one outgoing transfer. It used ${percent((100 * e.amount) / before, 0)} of the balance the company had${under ? ", and took it below its minimum" : ""}.`,
           facts: [
-            { label: "Cash before", value: naira(before) },
-            { label: "Cash after", value: naira(e.total) },
-            { label: "Over the limit by", value: naira(e.amount - b.limits.large) },
+            { label: "Balance before", value: naira(before) },
+            { label: "Balance after", value: naira(e.total) },
+            { label: "Over the threshold by", value: naira(e.amount - b.limits.large) },
           ],
           from: e.at,
           to: e.at,
@@ -136,9 +147,9 @@ const largePayment: Rule = {
 
 const refusedPayment: Rule = {
   id: "failed-payment",
-  name: "Payment refused by the bank",
-  about: () => "The bank refuses a payment, for example because there is not enough money.",
-  many: (n) => `${n} payments were refused by the bank`,
+  name: "Failed payment",
+  about: () => "The bank says a payment failed, for example because there is not enough money.",
+  many: (n) => `${n} payments failed`,
   check: (b) =>
     b.refused.map((f) => {
       const before = balanceBefore(b, f.at),
@@ -146,11 +157,11 @@ const refusedPayment: Rule = {
       return {
         key: `failed:${f.accountId}:${f.reference}`,
         severity: "critical",
-        title: `A ${naira(f.amount)} payment was refused`,
+        title: `A ${naira(f.amount)} payment failed`,
         why: `The bank refused ${f.reference}: ${f.why.charAt(0).toLowerCase()}${f.why.slice(1)}. The company had about ${naira(before)}${short > 0 ? `, which is ${naira(short)} less than it tried to pay` : ""}. No money moved.`,
         facts: [
           { label: "Tried to pay", value: naira(f.amount) },
-          { label: "Cash at the time", value: naira(before) },
+          { label: "Estimated balance then", value: naira(before) },
           ...(short > 0 ? [{ label: "Short by", value: naira(short) }] : []),
         ],
         from: f.at,
@@ -182,10 +193,10 @@ export function passThrough(b: Pick<Books, "entries" | "limits">) {
 }
 const straightOut: Rule = {
   id: "pass-through",
-  name: "Money in and straight out",
+  name: "Pass-through payments",
   about: (l) =>
     `At least ${percent(l.passShare)} of a payment in leaves again within ${count(l.passMinutes, "minute")}, ${count(l.passTimes, "time")} or more.`,
-  many: (n) => `Money went straight out again, ${n} times over`,
+  many: (n) => `Money was passed straight through, ${n} times over`,
   check(b) {
     const pairs = passThrough(b);
     if (pairs.length < b.limits.passTimes) return [];
@@ -196,11 +207,11 @@ const straightOut: Rule = {
       {
         key: "pass-through",
         severity: "high",
-        title: `${count(pairs.length, "payment")} in went straight out again`,
+        title: `${count(pairs.length, "payment")} received and sent straight out again`,
         why: `Since ${momentShort(pairs[0].into.at)}, ${nairaShort(into)} came in and ${nairaShort(out)} of it left within ${count(b.limits.passMinutes, "minute")}. That is ${percent((100 * into) / since.moneyIn, 0)} of all the money that came in over that time, so very little stays in the account.`,
         facts: [
-          { label: "Came in", value: naira(into) },
-          { label: "Left straight away", value: naira(out) },
+          { label: "Received", value: naira(into) },
+          { label: "Sent straight out", value: naira(out) },
           { label: "Stayed", value: naira(into - out) },
           { label: "Pairs of payments", value: String(pairs.length) },
         ],
@@ -231,9 +242,9 @@ const dates = (first: string, last: string) =>
   first === last ? dayShort(first) : `${dayShort(first)} to ${dayShort(last)}`;
 const outflowJump: Rule = {
   id: "outflow-jump",
-  name: "Sudden jump in money out",
-  about: (l) => `A day's money out is over ${l.jumpTimes} times the average of the five days before.`,
-  many: (n) => `Money out jumped ${n} times`,
+  name: "Sudden increase in outgoing payments",
+  about: (l) => `A day's outflows are over ${l.jumpTimes} times the average of the five days before.`,
+  many: (n) => `Outflows jumped ${n} times`,
   check: (b) =>
     jumps(b, (d) => d.moneyOut).map((run) => {
       const [first, last] = [run[0].day.day, run.at(-1)!.day.day],
@@ -242,7 +253,7 @@ const outflowJump: Rule = {
       return {
         key: `outflow-jump:${first}`,
         severity: most.times >= 3 ? "high" : "watch",
-        title: `Money out jumped to ${most.times.toFixed(1)} times its usual level`,
+        title: `Outflows jumped to ${most.times.toFixed(1)} times their usual level`,
         why: `${naira(most.day.moneyOut)} went out on ${dayShort(most.day.day)}. The five days before averaged ${naira(Math.round(most.day.moneyOut / most.times))} a day.${run.length > 1 ? ` It stayed high for ${count(run.length, "day")}.` : ""}`,
         facts: run.map((r) => ({
           label: dayShort(r.day.day),
@@ -257,7 +268,7 @@ const outflowJump: Rule = {
 };
 const activityJump: Rule = {
   id: "activity-jump",
-  name: "Sudden jump in activity",
+  name: "Unusual transaction frequency",
   about: (l) => `A day has over ${l.jumpTimes} times as many transactions as the average of the five days before.`,
   many: (n) => `${n} unusually busy spells`,
   check: (b) =>
@@ -286,9 +297,9 @@ const finished = (b: Books) => b.days.slice(0, -1);
 
 const drain: Rule = {
   id: "drain",
-  name: "More going out than coming in",
-  about: (l) => `Money out is higher than money in for ${count(l.drainDays, "day")} in a row or more.`,
-  many: (n) => `More went out than came in, ${n} separate times`,
+  name: "Persistent negative net cash flow",
+  about: (l) => `Outflows are higher than inflows for ${count(l.drainDays, "day")} in a row or more.`,
+  many: (n) => `Net cash flow stayed negative, ${n} separate times`,
   check(b) {
     const runs: Day[][] = [];
     let run: Day[] = [];
@@ -304,9 +315,9 @@ const drain: Rule = {
       return {
         key: `drain:${first.day}`,
         severity: r.length >= 5 ? "high" : "watch",
-        title: `More went out than came in, ${count(r.length, "day")} in a row`,
-        why: `From ${dates(first.day, last.day)}, ${naira(-net)} more went out than came in. Cash went from ${naira(open)} to ${naira(last.close)}.`,
-        facts: r.map((d) => ({ label: dayShort(d.day), value: `${naira(-d.net)} more out than in` })),
+        title: `Net cash flow was negative ${count(r.length, "day")} in a row`,
+        why: `From ${dates(first.day, last.day)}, outflows were ${naira(-net)} higher than inflows. The estimated balance went from ${naira(open)} to ${naira(last.close)}.`,
+        facts: r.map((d) => ({ label: dayShort(d.day), value: naira(d.net) })),
         from: startOf(first.day),
         to: endOf(last.day),
         ongoing: last === finished(b).at(-1),
@@ -318,9 +329,9 @@ const drain: Rule = {
 
 const incomeFall: Rule = {
   id: "income-fall",
-  name: "Falling income",
-  about: (l) => `Money in over three days is more than ${percent(l.incomeDrop)} lower than over the three days before.`,
-  many: (n) => `Money in fell ${n} times`,
+  name: "Significant drop in incoming cash flow",
+  about: (l) => `Inflows over three days are more than ${percent(l.incomeDrop)} lower than over the three days before.`,
+  many: (n) => `Inflows fell ${n} times`,
   check(b) {
     const days = finished(b),
       runs: { end: number; now: Kobo; before: Kobo }[][] = [],
@@ -340,7 +351,7 @@ const incomeFall: Rule = {
       return {
         key: `income-fall:${days[run[0].end - 3].day}`,
         severity: "high",
-        title: `Money in fell by ${percent(fall, 0)}`,
+        title: `Inflows fell by ${percent(fall, 0)}`,
         why: `${naira(worst.now)} came in from ${dates(first, until)}. The three days before brought in ${naira(worst.before)}.`,
         facts: [
           {
@@ -363,10 +374,10 @@ const incomeFall: Rule = {
 const WINDOW = 30;
 const onePayee: Rule = {
   id: "one-payee",
-  name: "Too much to one payee",
+  name: "Concentration of payments",
   about: (l) =>
-    `Over ${percent(l.payeeShare)} of money out in ${WINDOW} days goes to one payee, in three payments or more.`,
-  many: (n) => `${n} payees take a large share of money out`,
+    `Over ${percent(l.payeeShare)} of outflows in ${WINDOW} days go to one counterparty or purpose, in three payments or more.`,
+  many: (n) => `${n} counterparties or purposes take a large share of outflows`,
   check(b) {
     const out = lastDays(b.entries, WINDOW).filter((e) => e.kind === "debit"),
       all = sum(out);
@@ -379,7 +390,7 @@ const onePayee: Rule = {
         return {
           key: `one-payee:${name.toLowerCase()}`,
           severity: share > 2 * b.limits.payeeShare ? "high" : "watch",
-          title: `${percent(share)} of money out went ${named ? `to ${name}` : `on “${name}”`}`,
+          title: `${percent(share)} of outflows went ${named ? `to ${name}` : `on “${name}”`}`,
           why: `${count(list.length, "payment")} came to ${naira(sum(list))} out of ${naira(all)} paid out in the last ${WINDOW} days.${named ? "" : " The bank's emails give a purpose, not the name of who was paid."}`,
           facts: [
             { label: "Paid", value: naira(sum(list)) },
@@ -397,9 +408,9 @@ const onePayee: Rule = {
 
 const bankGap: Rule = {
   id: "bank-gap",
-  name: "Our estimate and the bank disagree",
-  about: () => "A balance printed by the bank differs from our estimate, so an email may be missing.",
-  many: (n) => `The bank’s balance differs from ours in ${n} places`,
+  name: "Estimated and bank-reported balances differ",
+  about: () => "A balance reported by the bank differs from the estimated one, so a notification may be missing.",
+  many: (n) => `The bank-reported balance differs from the estimated one in ${n} places`,
   check(b) {
     const out: Raised[] = [];
     for (const [accountId, list] of Map.groupBy(b.entries, (e) => e.accountId)) {
@@ -416,11 +427,11 @@ const bankGap: Rule = {
         out.push({
           key: `bank-gap:${accountId}:${first.reference}`,
           severity: over ? "watch" : "high",
-          title: `The bank shows ${naira(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than we do`,
-          why: `With ${first.reference}, the bank printed ${naira(first.reported!)} and our estimate was ${naira(first.estimate)}. ${before ? `They last agreed at ${before.reference}, so an email between the two may be missing` : "They have not agreed yet, so the opening balance may be wrong"}.${over ? ` They agree again from ${e.reference}.` : ""}`,
+          title: `The bank reports ${naira(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than estimated`,
+          why: `With ${first.reference}, the bank reported ${naira(first.reported!)} and the estimated balance was ${naira(first.estimate)}. ${before ? `They last agreed at ${before.reference}, so a notification between the two may be missing` : "They have not agreed yet, so the opening balance may be wrong"}.${over ? ` They agree again from ${e.reference}.` : ""}`,
           facts: [
-            { label: "Bank", value: naira(first.reported!) },
-            { label: "Our estimate", value: naira(first.estimate) },
+            { label: "Bank-reported balance", value: naira(first.reported!) },
+            { label: "Estimated balance", value: naira(first.estimate) },
             { label: "Difference", value: naira(gap) },
           ],
           from: first.at,
@@ -437,16 +448,16 @@ const bankGap: Rule = {
 
 /** Every alert the app can raise. To add one, write a rule like those above and put it in this list. */
 export const RULES: Rule[] = [
-  refusedPayment,
   lowBalance,
-  bankGap,
-  straightOut,
   largePayment,
+  incomeFall,
+  drain,
   outflowJump,
   activityJump,
-  drain,
-  incomeFall,
   onePayee,
+  straightOut,
+  refusedPayment,
+  bankGap,
 ];
 export const ruleById = (id: string) => RULES.find((r) => r.id === id);
 

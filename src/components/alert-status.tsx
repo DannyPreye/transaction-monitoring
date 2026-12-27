@@ -8,11 +8,11 @@ import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 
 type Status = "open" | "looking" | "resolved";
 const STEPS: { id: Status; label: string; icon: IconName }[] = [
-  { id: "open", label: "Waiting", icon: "clock" },
-  { id: "looking", label: "Looking", icon: "eye" },
+  { id: "open", label: "Open", icon: "alert" },
+  { id: "looking", label: "Under review", icon: "eye" },
   { id: "resolved", label: "Resolved", icon: "check" },
 ];
-export const STATUS: Record<Status, string> = { open: "Waiting", looking: "Being looked at", resolved: "Resolved" };
+export const STATUS: Record<Status, string> = { open: "Open", looking: "Under review", resolved: "Resolved" };
 
 /** Closing an alert needs a few words, so whoever reads it later knows what was found. */
 export function ResolveForm({ ids, submit = "Resolve" }: { ids: string[]; submit?: string }) {
@@ -21,10 +21,10 @@ export function ResolveForm({ ids, submit = "Resolve" }: { ids: string[]; submit
       <input type="hidden" name="status" value="resolved" />
       <TextField
         as="textarea"
-        label="What did you find?"
+        label="Your observation"
         name="note"
         maxLength={2000}
-        hint="It stays with the alert, so the next person knows"
+        hint="What did you find? It stays with the alert, so the next person knows"
       />
     </ActionForm>
   );
@@ -57,14 +57,14 @@ export function AlertStatus({ id, status }: { id: string; status: Status }) {
         value={shown}
         disabled={pending}
         onValueChange={(x) => x && move(x as Status)}
-        aria-label="Where this alert stands"
+        aria-label="Status of this alert"
         className="w-full"
       >
         {STEPS.map((s) => (
           <ToggleGroupItem
             key={s.id}
             value={s.id}
-            className="h-10 flex-1 px-1! data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            className="h-10 min-w-0 flex-auto px-2.5! max-[350px]:px-1.5! max-[350px]:[&_svg]:hidden data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
           >
             <Icon name={s.icon} size={16} />
             {s.label}

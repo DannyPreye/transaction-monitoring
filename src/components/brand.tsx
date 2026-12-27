@@ -11,11 +11,11 @@ export function Mark({ size = 28 }: { size?: number }) {
     </svg>
   );
 }
-export function Brand() {
+export function Brand({ short }: { /** Only the mark, where the menu is folded. */ short?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <Mark />
-      <span className="text-[1.1875rem] font-[680] tracking-[-0.02em]">Waterline</span>
+      {!short && <span className="text-[1.1875rem] font-[680] tracking-[-0.02em]">Waterline</span>}
     </span>
   );
 }

@@ -12,7 +12,7 @@ const dates = (a: Block, b: Block) =>
   a.first === b.last ? dayLong(a.first) : `${dayShort(a.first)} to ${dayShort(b.last)}`;
 
 /**
- * Money in above the line and money out below it, for each day. It is also the way to choose dates: pick a day, or
+ * Inflows above the line and outflows below it, for each day. It is also the way to choose dates: pick a day, or
  * drag across several, and the register opens on them.
  */
 export function DayBars({
@@ -123,11 +123,11 @@ export function DayBars({
           >
             <div className="text-deep-text">{dates(active, active)}</div>
             <div className="mt-1 grid grid-cols-[auto_auto] gap-x-4">
-              <span>In</span>
+              <span>Inflows</span>
               <span className="text-right font-semibold">{nairaShort(active.moneyIn)}</span>
-              <span>Out</span>
+              <span>Outflows</span>
               <span className="text-right font-semibold">{nairaShort(active.moneyOut)}</span>
-              <span>Net</span>
+              <span>Net cash flow</span>
               <span className="text-right font-semibold">{nairaChange(active.moneyIn - active.moneyOut, true)}</span>
             </div>
             <div className="mt-1 text-deep-text">{count(active.count, "transaction")}</div>

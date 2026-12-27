@@ -1,27 +1,30 @@
 "use client";
 import { useState } from "react";
-import { BANKS } from "@/lib/banks";
 import { saveAccount } from "@/server/actions";
 import { ActionForm, Pair, TextField } from "./form";
 
-/** Tells the app about a bank account, for a company that is here or a new one. */
+export type KnownBank = { id: string; name: string };
+/** Tells the app about a bank account, for a company and a bank that are here or for new ones. */
 export function AccountForm({
   companies,
+  banks,
   bank,
   last4,
   openedOn,
 }: {
   companies: { id: string; name: string }[];
+  banks: KnownBank[];
   bank?: string | null;
   last4?: string | null;
   openedOn: string;
 }) {
-  const [company, setCompany] = useState(companies.length ? "" : "new");
+  const [company, setCompany] = useState(companies.length ? "" : "new"),
+    [at, setAt] = useState(bank ?? "");
   return (
     <ActionForm action={saveAccount.bind(null, null)} submit="Add the account" icon="plus">
       <TextField
         as="select"
-        label="Whose account is it?"
+        label="Portfolio company"
         name="companyId"
         value={company}
         onChange={(e) => setCompany(e.target.value)}
@@ -36,17 +39,18 @@ export function AccountForm({
         ))}
         <option value="new">A new company</option>
       </TextField>
-      {company === "new" && <TextField label="Company name" name="companyName" maxLength={120} />}
+      {company === "new" && <TextField label="Company name" name="companyName" maxLength={120} autoComplete="off" />}
       <Pair>
-        <TextField as="select" label="Bank" name="bank" defaultValue={bank ?? ""}>
+        <TextField as="select" label="Bank" name="bank" value={at} onChange={(e) => setAt(e.target.value)}>
           <option value="" disabled>
             Choose a bank
           </option>
-          {BANKS.map((b) => (
+          {banks.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
+          <option value="new">Another bank</option>
         </TextField>
         <TextField
           label="Last four digits"
@@ -57,14 +61,37 @@ export function AccountForm({
           autoComplete="off"
         />
       </Pair>
+      {at === "new" && (
+        <Pair>
+          <TextField label="Name of the bank" name="bankName" maxLength={80} autoComplete="off" />
+          <TextField
+            label="Address its emails come from"
+            name="bankFrom"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            hint="Such as alerts@bank.com. Only emails from this address are trusted"
+          />
+        </Pair>
+      )}
       <Pair>
         <TextField label="Opening balance" name="opening" amount />
         <TextField label="At the start of" name="openedOn" type="date" defaultValue={openedOn} />
       </Pair>
       {company === "new" && (
         <Pair>
-          <TextField label="Minimum balance" name="floor" amount hint="Alert below this" />
-          <TextField label="Largest single payment" name="large" amount hint="Alert above this" />
+          <TextField
+            label="Minimum liquidity threshold"
+            name="floor"
+            amount
+            hint="Alert when the balance is below this"
+          />
+          <TextField
+            label="Large outgoing transfer threshold"
+            name="large"
+            amount
+            hint="Alert when one is above this"
+          />
         </Pair>
       )}
     </ActionForm>

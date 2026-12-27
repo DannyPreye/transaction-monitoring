@@ -83,7 +83,7 @@ export async function seed(db: Db, passwordHash: string, file?: { name: string; 
   if (n) return null;
   const people = await together(db, async (tx) => {
     const main = await workspace(tx, "BAS Finance", false),
-      practice = await workspace(tx, "Practice workspace", true);
+      practice = await workspace(tx, "Practice portfolio", true);
     return {
       lead: await person(tx, passwordHash, main.house, { email: DEMO.lead, name: "Monitoring lead", role: "lead" }),
       analyst: await person(tx, passwordHash, main.house, {
@@ -106,11 +106,11 @@ export async function seed(db: Db, passwordHash: string, file?: { name: string; 
 /** Puts a practice workspace back to how it began: the two companies, their opening balances, and no emails. */
 export async function restartPractice(db: Db, v: Viewer) {
   assertLead(v);
-  if (!v.practice || v.own) throw new Refused("Only the practice workspace can be started again.");
+  if (!v.practice || v.own) throw new Refused("Only the practice portfolio can be started again.");
   await together(db, async (tx) => {
     await lock(tx, v.institutionId);
     await forget(tx, v, v.institutionId);
     await openBooks(tx, v.institutionId);
-    await record(tx, v, "practice", "Started the practice workspace again");
+    await record(tx, v, "practice", "Started the practice portfolio again");
   });
 }

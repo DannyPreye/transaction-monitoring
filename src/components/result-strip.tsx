@@ -1,9 +1,9 @@
-import { LINE_RESULTS, RESULTS, type LineResult } from "@/lib/results";
+import { BECAME, RESULTS, type Became } from "@/lib/results";
 
 /** One import as a thin bar: how much was new, and what became of the rest. */
-export const ResultStrip = ({ counts, total }: { counts: Partial<Record<LineResult, number>>; total: number }) => (
+export const ResultStrip = ({ counts, total }: { counts: Partial<Record<Became, number>>; total: number }) => (
   <div className="flex h-2.5 gap-0.5" aria-hidden>
-    {LINE_RESULTS.map(
+    {BECAME.map(
       (r) =>
         !!counts[r] && (
           <i

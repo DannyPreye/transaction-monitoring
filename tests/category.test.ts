@@ -83,9 +83,9 @@ describe("categories", () => {
     expect(of("credit", "Reversal of TXN045")).toBe("Refunds");
     expect(of("debit", "VAT December")).toBe("Tax and duty");
     expect(of("debit", "Staff salaries")).toBe("Running costs");
-    expect(of("debit", "Transfer to Adaeze Okoro", "Adaeze Okoro")).toBe("Not clear");
-    expect(of("credit", null)).toBe("Not clear");
+    expect(of("debit", "Transfer to Adaeze Okoro", "Adaeze Okoro")).toBe("Not categorised");
+    expect(of("credit", null)).toBe("Not categorised");
     // Part of a longer word does not count.
-    expect(of("debit", "Gastown Trustees")).toBe("Not clear");
+    expect(of("debit", "Gastown Trustees")).toBe("Not categorised");
   });
 });

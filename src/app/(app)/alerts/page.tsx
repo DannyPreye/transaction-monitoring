@@ -12,8 +12,8 @@ import { whenShort } from "@/lib/time";
 import { requireViewer } from "@/server/auth";
 import { myAlerts, myBooks, type AlertRow } from "@/server/view";
 
-export const metadata = { title: "Alerts" };
-const VIEWS = { waiting: "Waiting", resolved: "Resolved", all: "All" };
+export const metadata = { title: "Risk alerts" };
+const VIEWS = { waiting: "Outstanding", resolved: "Resolved", all: "All" };
 type View = keyof typeof VIEWS;
 
 const Row = ({
@@ -53,17 +53,17 @@ function Kind({ g, id, about, lead }: { g: Group<AlertRow>; id: string; about: s
         <span className="flex items-start gap-3">
           <Icon name={RULE_ICONS[g.rule] ?? "alert"} size={20} className="mt-0.5 text-muted-foreground" />
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {g.title}
+            {ruleById(g.rule)?.name ?? g.title}
             <Level of={g.severity} />
           </span>
         </span>
       }
       note={
         <span className="block pl-8">
-          {about}{" "}
+          <span className="font-medium text-foreground">{g.title}.</span> Raised when: {about}{" "}
           {lead && g.rule !== "failed-payment" && g.rule !== "bank-gap" && (
             <Link href={`/settings?company=${g.companyId}`} className="link">
-              Change the limit
+              Change the threshold
             </Link>
           )}
         </span>
@@ -75,7 +75,7 @@ function Kind({ g, id, about, lead }: { g: Group<AlertRow>; id: string; about: s
             variant="outline"
             size="sm"
             title={`Resolve ${count(open.length, "alert")} at once`}
-            intro="They share one cause, so one explanation can cover all of them. Each keeps a copy of it."
+            intro="They share one cause, so one observation can cover all of them. Each keeps a copy of it."
           >
             <ResolveForm ids={open.map((a) => a.id)} submit={`Resolve all ${open.length}`} />
           </SidePanel>
@@ -121,19 +121,15 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<Q
   return (
     <Page>
       <PageHead
-        title="Alerts"
-        sub={
-          all.length
-            ? "Raised by fixed rules from the figures, with the reason for each one"
-            : "Raised by fixed rules from the figures"
-        }
+        title="Risk alerts"
+        sub="Raised by fixed rules from the recorded figures. Open one to see what triggered it, record what you find, and resolve it."
         actions={
           <>
             {books.length > 1 && (
               <LinkTabs
                 label="Company"
                 items={[
-                  { href: to({ company: null }), label: "Every company", on: !only },
+                  { href: to({ company: null }), label: "All companies", on: !only },
                   ...books.map((b) => ({ href: to({ company: b.id }), label: b.name, on: only === b })),
                 ]}
               />
@@ -152,9 +148,9 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<Q
       />
       {!list.length && (
         <Panel>
-          <Nothing icon="check" title={show === "resolved" ? "Nothing resolved yet" : "Nothing is waiting"}>
+          <Nothing icon="check" title={show === "resolved" ? "Nothing resolved yet" : "No outstanding alerts"}>
             {show === "resolved"
-              ? "Alerts you close are kept here with what was found."
+              ? "Alerts you resolve are kept here with what was found."
               : "New alerts appear as soon as an import shows something worth a look."}
           </Nothing>
         </Panel>
@@ -181,7 +177,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<Q
       </div>
       {books[0] && (
         <details className="mt-8">
-          <summary className="link w-fit">Everything the app watches for</summary>
+          <summary className="link w-fit">Every risk the app watches for</summary>
           <dl className="mt-3 grid gap-x-10 gap-y-3 sm:grid-cols-2">
             {RULES.map((r) => (
               <div key={r.id} className="flex items-start gap-3">
@@ -195,7 +191,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<Q
           </dl>
           {books.length > 1 && !only && (
             <p className="mt-3 text-meta text-muted-foreground">
-              Shown with {books[0].name}’s limits. Each company has its own.
+              Shown with {books[0].name}’s thresholds. Each company has its own.
             </p>
           )}
         </details>

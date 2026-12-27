@@ -1,65 +1,103 @@
-import Link from "@/components/link";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { AccountMenu } from "@/components/account-menu";
-import { Brand } from "@/components/brand";
-import { TabBar, TopNav, type Place } from "@/components/nav";
-import { Palette } from "@/components/palette";
+import { AppSidebar } from "@/components/app-sidebar";
+import { TabBar, TopBar, type Place } from "@/components/nav";
+import { PaletteProvider } from "@/components/palette";
+import { PortfolioProvider } from "@/components/portfolio";
 import { ProgressLine } from "@/components/progress-line";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { suggestions } from "@/lib/suggest";
+import { cashNow } from "@/lib/words";
 import { currentViewer } from "@/server/auth";
-import { myBooks, waiting } from "@/server/view";
+import { myBooks, myWorkspaces, waiting } from "@/server/view";
+
+const MOST = 8;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const v = await currentViewer();
   // Each page sends people who are not signed in to the sign-in page, with the way back.
   if (!v) return children;
-  const [now, books] = await Promise.all([waiting(v), myBooks(v)]),
+  const [now, books, portfolios, jar] = await Promise.all([waiting(v), myBooks(v), myWorkspaces(v), cookies()]),
+    lead = v.role === "lead",
+    // For someone who watches one company, that company's page is the dashboard.
+    single = !lead && books.length === 1,
     places: Place[] = [
-      { href: "/", label: "Overview", icon: "tide", also: ["/companies", "/report"] },
-      { href: "/transactions", label: "Transactions", icon: "list" },
-      { href: "/alerts", label: "Alerts", icon: "alert", count: now.alerts, hot: true },
-      ...(v.role === "lead"
-        ? [{ href: "/import", label: "Import", icon: "inbox" as const, count: now.held, also: ["/held"] }]
+      { href: "/", label: "Dashboard", icon: "dashboard", bar: true, also: single ? ["/companies"] : [] },
+      ...(single ? [] : [{ href: "/companies", label: "Companies", icon: "building" as const }]),
+      { href: "/transactions", label: "Transactions", icon: "list", bar: true },
+      {
+        href: "/alerts",
+        label: "Risk alerts",
+        short: "Alerts",
+        icon: "alert",
+        count: now.alerts,
+        of: "outstanding",
+        hot: true,
+        bar: true,
+      },
+      { href: "/insights", label: "AI insights", icon: "compass", bar: true },
+      { href: "/report", label: "Reports", icon: "file", bar: !lead },
+      ...(lead
+        ? [
+            {
+              href: "/import",
+              label: "Import notifications",
+              short: "Import",
+              icon: "inbox" as const,
+              count: now.held,
+              of: "to review",
+              also: ["/held", "/setup", "/emails"],
+              bar: true,
+            },
+          ]
         : []),
-      { href: "/ask", label: "Ask", icon: "compass" },
-      { href: "/settings", label: "Settings", icon: "sliders", wideOnly: true },
+      { href: "/settings", label: "Settings", icon: "sliders" },
     ];
   return (
-    <>
-      <a
-        className="absolute top-2 -left-full z-60 rounded-sm bg-marker px-4 py-2 font-semibold focus:left-4"
-        href="#main"
-      >
-        Skip to content
-      </a>
-      <Suspense>
-        <ProgressLine />
-      </Suspense>
-      <header className="on-deep no-print sticky top-0 z-30 bg-deep text-white">
-        <div className="mx-auto flex h-15 max-w-[1360px] items-center gap-4 px-4 sm:gap-5 sm:px-6">
-          <Link href="/" aria-label="Waterline, overview" className="shrink-0">
-            <Brand />
-          </Link>
-          <TopNav places={places} />
-          <div className="ml-auto min-w-0 flex-1 sm:max-w-60">
-            <Palette
-              pages={places.map(({ href, label, icon }) => ({ href, label, icon }))}
-              questions={suggestions(books).slice(0, 3)}
+    <TooltipProvider>
+      <PortfolioProvider id={v.institutionId} name={v.institution}>
+        <SidebarProvider defaultOpen={jar.get("sidebar_state")?.value !== "false"}>
+          <PaletteProvider
+            pages={places.map(({ href, label, icon }) => ({ href, label, icon }))}
+            questions={suggestions(books).slice(0, 3)}
+          >
+            <a
+              className="absolute top-2 -left-full z-60 rounded-sm bg-marker px-4 py-2 font-semibold focus:left-4"
+              href="#main"
+            >
+              Skip to content
+            </a>
+            <Suspense>
+              <ProgressLine />
+            </Suspense>
+            <AppSidebar
+              places={places}
+              companies={books.slice(0, MOST).map((b) => ({
+                id: b.id,
+                name: b.name,
+                total: cashNow(b),
+                floor: b.limits.floor,
+              }))}
+              all={books.length}
+              portfolios={portfolios}
+              open={{ id: v.institutionId, name: v.institution }}
+              person={{ name: v.name, email: v.email, role: lead ? "Every company" : "Assigned companies only" }}
+              lead={lead}
             />
-          </div>
-          <AccountMenu
-            name={v.name}
-            email={v.email}
-            place={`${v.institution}, ${v.role === "lead" ? "all companies" : "assigned companies only"}`}
-          />
-        </div>
-      </header>
-      <main id="main" className="pb-28 lg:pb-14">
-        {children}
-      </main>
-      <TabBar places={places} />
-      <Toaster />
-    </>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <TopBar />
+              {/* Pages lay themselves out by the room beside the menu, not by the size of the screen. */}
+              <main id="main" className="@container w-full flex-1 pb-28 lg:pb-14">
+                {children}
+              </main>
+            </div>
+            <TabBar places={places} />
+          </PaletteProvider>
+        </SidebarProvider>
+        <Toaster />
+      </PortfolioProvider>
+    </TooltipProvider>
   );
 }

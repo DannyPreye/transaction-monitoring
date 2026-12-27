@@ -1,7 +1,7 @@
 import "server-only";
 import type { IconName } from "@/components/icons";
 import { naira, nairaShort, parseAmount } from "@/lib/money";
-import { who } from "@/lib/rules";
+import { typeName, who } from "@/lib/rules";
 import { momentShort } from "@/lib/time";
 import type { Viewer } from "./access";
 import { cashNow } from "@/lib/words";
@@ -21,7 +21,7 @@ export async function find(v: Viewer, typed: string): Promise<Match[]> {
       .map((b) => ({
         href: `/companies/${b.id}`,
         title: b.name,
-        sub: `${naira(cashNow(b))} in cash`,
+        sub: `Estimated balance ${naira(cashNow(b))}`,
         icon: "building",
       }));
   const hits = books.flatMap((b) =>
@@ -33,7 +33,7 @@ export async function find(v: Viewer, typed: string): Promise<Match[]> {
   for (const { e, b } of hits.slice(0, 6))
     out.push({
       href: `/transactions/${e.id}`,
-      title: `${e.reference} · ${nairaShort(e.amount)} ${e.kind === "credit" ? "in" : "out"}`,
+      title: `${e.reference}, ${typeName(e.kind).toLowerCase()} of ${nairaShort(e.amount)}`,
       sub: `${who(e)}, ${b.name}, ${momentShort(e.at)}`,
       icon: e.kind === "credit" ? "in" : "out",
     });

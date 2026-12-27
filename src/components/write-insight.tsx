@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { follow } from "@/lib/steps";
 import { Icon } from "./icons";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -27,13 +27,22 @@ export function Progress({ steps, done }: { steps: React.ReactNode[]; done?: boo
   );
 }
 
-/** Asks AI for a summary, shows how far it is, then shows the page with it. */
-export function WriteInsight({ companyId, again }: { companyId: string | null; again: boolean }) {
+/** Has AI write a summary, shows how far it is, then shows the page with it. */
+export function WriteInsight({
+  companyId,
+  again,
+  auto,
+}: {
+  companyId: string | null;
+  again: boolean;
+  /** Starts by itself, once. */ auto?: boolean;
+}) {
   const router = useRouter(),
     [steps, setSteps] = useState<string[] | null>(null),
     [error, setError] = useState<string | null>(null),
-    [, start] = useTransition();
-  const go = async () => {
+    [, start] = useTransition(),
+    begun = useRef(false);
+  const go = useCallback(async () => {
     setError(null);
     setSteps(["Opening the records"]);
     try {
@@ -46,13 +55,18 @@ export function WriteInsight({ companyId, again }: { companyId: string | null; a
       setSteps(null);
       setError((e as Error).message);
     }
-  };
+  }, [companyId, router]);
+  useEffect(() => {
+    if (!auto || begun.current) return;
+    begun.current = true;
+    void Promise.resolve().then(go);
+  }, [auto, go]);
   if (steps)
     return (
       <div className="rounded-lg border border-rose-line bg-rose-wash px-4 py-3.5">
         <Progress steps={steps} />
         <p className="mt-2.5 pl-7 text-meta text-muted-foreground">
-          This takes about half a minute. You can go on working.
+          AI is writing this. It takes about half a minute, and you can go on reading.
         </p>
       </div>
     );
@@ -60,7 +74,7 @@ export function WriteInsight({ companyId, again }: { companyId: string | null; a
     <div className="grid gap-3">
       <Button variant={again ? "outline" : "ai"} onClick={go} className="w-fit">
         <Icon name="compass" />
-        {again ? "Write it again" : "Explain with AI"}
+        {again ? "Write it again" : "Write it with AI"}
       </Button>
       {error && (
         <Alert variant="destructive" role="alert">

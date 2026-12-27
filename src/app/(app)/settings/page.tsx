@@ -5,6 +5,7 @@ import { Page } from "@/components/page";
 import { Facts, PageHead, Panel } from "@/components/parts";
 import { SidePanel } from "@/components/side-panel";
 import { StartAgain } from "@/components/start-again";
+import { DeletePortfolio } from "@/components/delete-portfolio";
 import { getDb } from "@/db";
 import { bankName } from "@/lib/banks";
 import type { Query } from "@/lib/filters";
@@ -14,16 +15,16 @@ import { dayText, moment } from "@/lib/time";
 import { spending } from "@/server/ai/openrouter";
 import { requireViewer } from "@/server/auth";
 import { activityFor, peopleFor } from "@/server/records";
-import { myBooks } from "@/server/view";
+import { myBanks, myBooks } from "@/server/view";
 
 export const metadata = { title: "Settings" };
 
 export default async function Settings({ searchParams }: { searchParams: Promise<Query> }) {
   const v = await requireViewer("/settings"),
     { company } = await searchParams,
-    books = await myBooks(v),
+    [books, banks] = await Promise.all([myBooks(v), myBanks(v)]),
     lead = v.role === "lead",
-    // Coming from one company, its limits are first.
+    // Coming from one company, its thresholds are first.
     list = [...books].sort((a, b) => Number(b.id === company) - Number(a.id === company)),
     people = lead ? await peopleFor(v) : [],
     log = lead ? await activityFor(v) : [],
@@ -34,8 +35,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         title="Settings"
         sub={
           lead
-            ? "Each company has its own limits. Saving them works its alerts out again"
-            : "The limits behind each company’s alerts"
+            ? "Each company has its own risk thresholds. Saving them works out its alerts again."
+            : "The thresholds behind each company’s risk alerts"
         }
         actions={
           lead && (
@@ -43,17 +44,18 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               label="Add a bank account"
               icon="plus"
               title="Add a bank account"
-              intro="Emails that were waiting for this account are read again as soon as it is added."
+              intro="Notifications that were waiting for this account are read as soon as it is added."
             >
               <AccountForm
                 companies={books.map((b) => ({ id: b.id, name: b.name }))}
+                banks={banks.map((b) => ({ id: b.id, name: b.name }))}
                 openedOn={books[0]?.openedOn ?? "2026-12-21"}
               />
             </SidePanel>
           )
         }
       />
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="grid grid-cols-1 gap-4">
           {list.map((b) => (
             <Panel
@@ -84,19 +86,41 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     <div className="text-meta text-muted-foreground [overflow-wrap:anywhere]">{p.email}</div>
                     <div className="text-meta">
                       {p.role === "lead"
-                        ? "Every company. Can import, decide on emails and change limits"
+                        ? "Every company. Can import, review notifications and change thresholds"
                         : p.companies.length
-                          ? `${p.companies.join(", ")} only. Can read, resolve alerts and write notes`
+                          ? `${p.companies.join(", ")} only. Can read, resolve alerts and record observations`
                           : "No companies yet"}
                     </div>
                   </li>
                 ))}
               </ul>
             </Panel>
-            {v.practice && (
+            <Panel
+              title="Banks it reads"
+              note="Only emails from these addresses are trusted as a bank’s notifications"
+              flush
+            >
+              <ul className="rows">
+                {banks.map((b) => (
+                  <li key={b.id} className="px-5 py-2.5">
+                    <span className="font-semibold">{b.name}</span>{" "}
+                    <span className="text-muted-foreground [overflow-wrap:anywhere]">{b.domains.join(", ")}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+            {v.own && (
+              <Panel
+                title="Delete this portfolio"
+                note={`Removes “${v.institution}” with every email, transaction, alert and note in it. It cannot be undone.`}
+              >
+                <DeletePortfolio id={v.institutionId} name={v.institution} />
+              </Panel>
+            )}
+            {v.practice && !v.own && (
               <Panel
                 title="Start the practice again"
-                note="Removes every email, transaction, alert and note in this workspace. The two companies stay."
+                note="Removes every email, transaction, alert and note in this portfolio. The two companies stay."
               >
                 <StartAgain workspace={v.institutionId} />
               </Panel>

@@ -1,28 +1,52 @@
+import Link from "./link";
 import type { Claim, Finding, Insight } from "@/lib/insight";
 import { count } from "@/lib/money";
 import { moment } from "@/lib/time";
 import type { ShownInsight } from "@/server/ai/shown";
-import { Icon } from "./icons";
-import { Level } from "./parts";
+import { Icon, type IconName } from "./icons";
+import { Level, LinkButton, Panel } from "./parts";
 import { PlanButton } from "./plan-button";
-import { Said, type Chips } from "./said";
+import { Said } from "./said";
 import { Alert, AlertDescription } from "./ui/alert";
-import { Card } from "./ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { Badge } from "./ui/badge";
 import { WriteInsight } from "./write-insight";
 
-type Part = { id: "actions" | "unusual" | "risks" | "trend"; label: string };
-const PARTS: Part[] = [
-  { id: "unusual", label: "Out of the ordinary" },
-  { id: "risks", label: "Risks building up" },
-  { id: "trend", label: "Trend" },
-  { id: "actions", label: "What to do next" },
+type Part = "unusual" | "risks" | "trend" | "actions";
+const PARTS: { id: Part; label: string; icon: IconName; none: string; order: string }[] = [
+  {
+    id: "unusual",
+    label: "Unusual activity",
+    icon: "jump",
+    none: "Nothing out of the ordinary stands out.",
+    order: "order-1",
+  },
+  { id: "risks", label: "Emerging risks", icon: "alert", none: "No risk is building up right now.", order: "order-2" },
+  {
+    id: "trend",
+    label: "Cash flow trends",
+    icon: "tide",
+    none: "There are too few days to show a trend yet.",
+    order: "order-3",
+  },
+  {
+    id: "actions",
+    label: "Recommendations",
+    icon: "plan",
+    none: "There is nothing to recommend right now.",
+    order: "order-4",
+  },
 ];
+/** Side by side where there is room, so a short part leaves no hole under it. */
+const COLUMNS: Part[][] = [
+  ["unusual", "trend"],
+  ["risks", "actions"],
+];
+type Item = Claim & Partial<Finding> & { level?: Insight["risks"][number]["level"] };
 
-function Items({ x, part, plan }: { x: ShownInsight; part: Part["id"]; plan: boolean }) {
-  const list: (Claim & Partial<Finding> & { level?: Insight["risks"][number]["level"] })[] = x.content[part];
+function Items({ x, part, plan }: { x: ShownInsight; part: Part; plan: boolean }) {
+  const list: Item[] = x.content[part];
   return (
-    <ul className={`grid gap-x-10 gap-y-6 ${list.length > 1 ? "md:grid-cols-2 print:grid-cols-2" : ""}`}>
+    <ul className="grid gap-5">
       {list.map((c, i) => {
         const to = c.refs.map((r) => x.companyOf[r]).find(Boolean);
         return (
@@ -33,11 +57,11 @@ function Items({ x, part, plan }: { x: ShownInsight; part: Part["id"]; plan: boo
                 {c.level && <Level of={c.level} />}
               </h3>
             )}
-            <p className={`max-w-[70ch] leading-[1.7] ${c.title ? "mt-1" : "text-base"}`}>
+            <p className={`max-w-[70ch] leading-[1.7] ${c.title ? "mt-1" : ""}`}>
               <Said text={c.text} refs={c.refs} chips={x.chips} />
             </p>
             {part === "actions" && plan && to && (
-              <div className="mt-3">
+              <div className="mt-2.5">
                 <PlanButton companyId={to} text={`${c.title}. ${c.text}`} />
               </div>
             )}
@@ -48,19 +72,41 @@ function Items({ x, part, plan }: { x: ShownInsight; part: Part["id"]; plan: boo
   );
 }
 
+/** Says who wrote it, so nobody takes fixed rules for AI or the other way round. */
+const By = ({ x }: { x: ShownInsight }) => (
+  <Badge variant={x.by === "ai" ? "ai" : "plain"}>
+    <Icon name={x.by === "ai" ? "compass" : "list"} size={13} />
+    {x.by === "ai" ? "Written by AI" : "Written by fixed rules"}
+  </Badge>
+);
+const Changed = () => (
+  <Alert className="mb-4">
+    <Icon name="clock" />
+    <AlertDescription>
+      The figures have changed since this was written, so parts of it may no longer hold. Have it written again.
+    </AlertDescription>
+  </Alert>
+);
+
 /** What was done to make sure of it, in words that do not promise more than that. */
 function Checks({ x }: { x: ShownInsight }) {
   const c = x.content.checks;
   if (x.by === "rules")
-    return <p>Put together by fixed rules from the same figures as everything else here. No AI was used.</p>;
+    return (
+      <p>
+        {x.on
+          ? "This summary was put together by fixed rules from the recorded figures, until AI has written one."
+          : "AI is not switched on here, so fixed rules put this together from the recorded figures."}
+      </p>
+    );
   return (
     <>
       <p>
-        {count(c.figures, "figure")} and {count(c.references, "reference")} were looked up in the records, and all of
-        them are there.
+        Every figure comes from the app’s own calculations, and AI only explains them. {count(c.figures, "figure")} and{" "}
+        {count(c.references, "reference")} in this text were looked up in the records, and all of them are there.
         {c.removed.length > 0 &&
           ` ${count(c.removed.length, "statement")} did not match, so ${c.removed.length === 1 ? "it was" : "they were"} taken out.`}{" "}
-        The wording is AI’s own, so open the transactions before you act on it.
+        Open the transactions before you act on it.
       </p>
       {c.removed.length > 0 && (
         <details className="mt-1">
@@ -76,92 +122,144 @@ function Checks({ x }: { x: ShownInsight }) {
   );
 }
 
-const Lines = ({ list, chips }: { list: Claim[]; chips: Chips }) => (
-  <p className="mt-2.5 max-w-[85ch] text-base leading-[1.75]">
-    {list.map((c, i) => (
-      <span key={i}>
-        <Said text={c.text} refs={c.refs} chips={chips} most={3} />{" "}
-      </span>
-    ))}
-  </p>
+const Lines = ({ x, large }: { x: ShownInsight; large?: boolean }) => (
+  <>
+    <p className={`max-w-[62ch] leading-snug font-semibold tracking-[-0.012em] ${large ? "text-xl" : "text-lg"}`}>
+      <Said text={x.content.headline.text} refs={x.content.headline.refs} chips={x.chips} most={3} />
+    </p>
+    <p className={`mt-2.5 max-w-[85ch] leading-[1.75] ${large ? "text-base" : ""}`}>
+      {x.content.summary.map((c, i) => (
+        <span key={i}>
+          <Said text={c.text} refs={c.refs} chips={x.chips} most={3} />{" "}
+        </span>
+      ))}
+    </p>
+  </>
 );
 
 /**
- * The summary of a company, or of every company. AI writes it when asked. Until then, and whenever AI is not there,
- * fixed rules write a plainer one, so this is never empty.
+ * The insight into one company, or into the whole portfolio: a summary, unusual activity, emerging risks, cash flow
+ * trends and recommendations, each with the transactions behind it. Until AI has written one, fixed rules do.
  */
 export function InsightCard({
   x,
   companyId,
-  whole,
+  name,
+  paper,
 }: {
   x: ShownInsight;
   companyId: string | null;
-  /** Everything at once, for a report. */ whole?: boolean;
+  /** The company, or the portfolio. */ name: string;
+  /** In a report, where nothing can be pressed. */ paper?: boolean;
 }) {
-  const ai = x.by === "ai",
-    parts = PARTS.filter((p) => x.content[p.id].length);
   return (
-    <Card className="gap-0 px-5 py-5" id="summary">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2 className={`flex items-center gap-2.5 ${ai ? "text-rose" : ""}`}>
-          <Icon name={ai ? "compass" : "list"} size={20} />
-          {ai ? "What AI makes of it" : "In short"}
-          {x.at && <span className="text-meta font-normal text-muted-foreground">{moment(x.at)}</span>}
-        </h2>
-        {x.on && (!ai || !x.current) && !whole && <WriteInsight companyId={companyId} again={ai} />}
-      </div>
-      {!x.current && (
-        <Alert className="mb-4">
-          <Icon name="clock" />
-          <AlertDescription>
-            The figures have changed since this was written, so parts of it may no longer hold.
-          </AlertDescription>
-        </Alert>
-      )}
-      <p className="max-w-[62ch] text-xl leading-snug font-semibold tracking-[-0.012em]">
-        <Said text={x.content.headline.text} refs={x.content.headline.refs} chips={x.chips} most={3} />
-      </p>
-      <Lines list={x.content.summary} chips={x.chips} />
-      {parts.length > 0 &&
-        (whole ? (
-          <div className="mt-6 grid gap-6">
-            {parts.map((p) => (
-              <section key={p.id} className="border-t pt-4">
-                <h2 className="mb-3">{p.label}</h2>
-                <Items x={x} part={p.id} plan={false} />
-              </section>
+    <div className="grid grid-cols-1 gap-4">
+      <Panel
+        id="summary"
+        title={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            Summary of {name}
+            <By x={x} />
+          </span>
+        }
+        note={x.at ? moment(x.at) : undefined}
+      >
+        {!paper && x.on && (x.by === "rules" || !x.current) && (
+          <div className="mb-5">
+            <WriteInsight
+              key={companyId ?? "all"}
+              companyId={companyId}
+              again={x.by === "ai"}
+              // The first one is written without being asked for. After that a person decides, because it costs money.
+              auto={x.by === "rules"}
+            />
+          </div>
+        )}
+        {!x.current && <Changed />}
+        <Lines x={x} large />
+      </Panel>
+      <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-2 print:grid-cols-1">
+        {COLUMNS.map((column) => (
+          <div key={column[0]} className="contents @4xl:grid @4xl:grid-cols-1 @4xl:gap-4 print:contents">
+            {PARTS.filter((p) => column.includes(p.id)).map((p) => (
+              <Panel
+                key={p.id}
+                className={p.order}
+                title={
+                  <span className="flex items-center gap-2.5">
+                    <Icon name={p.icon} className={x.by === "ai" ? "text-rose" : "text-muted-foreground"} />
+                    {p.label}
+                  </span>
+                }
+              >
+                {x.content[p.id].length ? (
+                  <Items x={x} part={p.id} plan={!paper} />
+                ) : (
+                  <p className="text-muted-foreground">{p.none}</p>
+                )}
+              </Panel>
             ))}
           </div>
-        ) : (
-          <Tabs defaultValue={parts[0].id} className="mt-6 gap-0">
-            <div className="-mx-5 overflow-x-auto border-b px-5">
-              <TabsList variant="line" className="group-data-horizontal/tabs:h-11 gap-5 p-0">
-                {parts.map((p) => (
-                  <TabsTrigger
-                    key={p.id}
-                    value={p.id}
-                    className="h-full flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:bottom-0 group-data-horizontal/tabs:after:h-[3px]"
-                  >
-                    {p.label}
-                    <span className="num text-meta font-normal">{x.content[p.id].length}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
-            {parts.map((p) => (
-              <TabsContent key={p.id} value={p.id} className="pt-5">
-                <Items x={x} part={p.id} plan />
-              </TabsContent>
-            ))}
-          </Tabs>
         ))}
-      <div className="mt-6 flex items-start gap-2.5 border-t pt-4 text-meta text-muted-foreground">
+      </div>
+      <div className="flex items-start gap-2.5 px-1 text-meta text-muted-foreground">
         <Icon name="shield" size={18} className="mt-px" />
-        <div className="max-w-[90ch] min-w-0">
+        <div className="max-w-[100ch] min-w-0">
           <Checks x={x} />
         </div>
       </div>
-    </Card>
+    </div>
+  );
+}
+
+/** The same insight on a dashboard, short: what matters most, what to do, and the way to the rest. */
+export function InsightBrief({ x, companyId }: { x: ShownInsight; companyId: string | null }) {
+  const to = companyId ? `/insights?about=${companyId}` : "/insights";
+  return (
+    <Panel
+      id="insights"
+      under
+      title={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="flex items-center gap-2.5">
+            <Icon name="compass" size={20} className="text-rose" />
+            AI insights
+          </span>
+          <By x={x} />
+        </span>
+      }
+      action={
+        <LinkButton href={to} variant={x.by === "ai" ? "outline" : "ai"} size="sm">
+          {x.by === "ai" ? "Open the full insight" : x.on ? "Have AI write it" : "Open the full summary"}
+        </LinkButton>
+      }
+    >
+      {!x.current && <Changed />}
+      <div className="grid grid-cols-1 gap-x-10 gap-y-6 @5xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <div className="min-w-0">
+          <Lines x={x} />
+        </div>
+        {x.content.actions.length > 0 && (
+          <div className="min-w-0">
+            <h3 className="mb-2.5">Recommendations</h3>
+            <ol className="rows">
+              {x.content.actions.slice(0, 3).map((a, i) => (
+                <li key={i} className="flex gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <span className="fig pt-1 text-base text-muted-foreground">{i + 1}</span>
+                  <span className="min-w-0">
+                    <Link href={to} className="font-medium hover:underline">
+                      {a.title}
+                    </Link>
+                    <span className="block text-meta text-muted-foreground">
+                      <Said text={a.text} chips={x.chips} />
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+    </Panel>
   );
 }

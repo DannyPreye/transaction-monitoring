@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { Arrivals } from "@/components/arrivals";
+import { Counterparty, Kind } from "@/components/entries";
 import { Icon } from "@/components/icons";
 import { Page } from "@/components/page";
 import { BackLink, Level, LinkButton, Money, Panel } from "@/components/parts";
@@ -82,24 +83,24 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
         </nav>
       </header>
       <SourceEmail
-        title="What was recorded"
+        title="Transaction record"
         read={[
-          { label: "Company", value: b.name, field: "account" },
-          { label: "Account", value: `${bankName(account.bank)} ••${account.last4}`, field: "account" },
-          { label: "Which way", value: e.kind === "credit" ? "Money in" : "Money out", field: "kind" },
-          { label: "Amount", value: naira(e.amount), field: "amount" },
+          { label: "Portfolio company", value: b.name, field: "account" },
+          { label: "Bank and account", value: `${bankName(account.bank)} ••${account.last4}`, field: "account" },
           { label: "Date and time", value: moment(e.at), field: "time" },
-          { label: "Description", value: e.about ?? "none given", field: "about" },
-          ...(e.party ? [{ label: e.kind === "credit" ? "From" : "To", value: e.party, field: "about" as const }] : []),
+          { label: "Amount", value: naira(e.amount), field: "amount" },
+          { label: "Type", value: <Kind of={e.kind} />, field: "kind" },
+          { label: "Description", value: e.about ?? "Not given", field: "about" },
+          { label: "Counterparty", value: <Counterparty of={e} />, field: "about" },
           { label: "Category", value: categoryOf(e).name, field: "about" },
           { label: "Reference", value: <span className="code">{e.reference}</span>, field: "reference" },
           {
-            label: "Balance in the email",
-            value: e.reported === null ? "none given" : naira(e.reported),
+            label: "Bank-reported balance",
+            value: e.reported === null ? "Not given" : naira(e.reported),
             field: "balance",
           },
           {
-            label: "Balance after, our estimate",
+            label: "Estimated balance",
             value: (
               <span className={`inline-flex items-center gap-1.5 ${under ? "text-risk" : ""}`}>
                 {naira(e.estimate)}
@@ -114,7 +115,7 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
               </span>
             ),
           },
-          ...(several ? [{ label: "All accounts together", value: naira(e.total) }] : []),
+          ...(several ? [{ label: "All accounts, estimated", value: naira(e.total) }] : []),
         ]}
         text={text}
         marks={marks}
@@ -153,12 +154,12 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
           )}
         </div>
       </SourceEmail>
-      <div className={`mt-4 grid items-start gap-4 ${t.alerts.length ? "lg:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
+      <div className={`mt-4 grid items-start gap-4 ${t.alerts.length ? "@5xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
         <Panel
-          title={`${shortName(b.name)}’s cash at that moment`}
+          title={`${shortName(b.name)}’s estimated balance at that moment`}
           note={
             under
-              ? `${naira(e.total)}, which is ${naira(b.limits.floor - e.total)} under the minimum`
+              ? `${naira(e.total)}, which is ${naira(b.limits.floor - e.total)} below the minimum`
               : `${naira(e.total)}, which is ${naira(e.total - b.limits.floor)} above the minimum`
           }
           action={
@@ -170,7 +171,7 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
           <Waterline {...chartOf(b)} lit={[e.id]} height={190} />
         </Panel>
         {t.alerts.length > 0 && (
-          <Panel title={t.alerts.length === 1 ? "The alert it is part of" : "Alerts it is part of"} flush>
+          <Panel title={t.alerts.length === 1 ? "The risk alert it is part of" : "Risk alerts it is part of"} flush>
             <ul className="rows">
               {t.alerts.map((a) => (
                 <li key={a.id} className="relative flex items-start gap-3 px-5 py-3 hover:bg-muted">

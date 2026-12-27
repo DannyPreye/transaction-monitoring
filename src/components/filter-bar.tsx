@@ -43,8 +43,8 @@ export function FilterBar({ filters: f, companies }: { filters: Filters; compani
     setTyped(f.q);
   }
   useEffect(() => () => clearTimeout(wait.current), []);
-  const several = companies.length > 1 || companies.some((c) => c.accounts.length > 1),
-    on = [f.company || f.account, f.category || f.type, f.from || f.to].filter(Boolean).length,
+  const on = [f.company, f.account, f.type, f.category, f.from || f.to].filter(Boolean).length,
+    mine = companies.filter((c) => !f.company || c.id === f.company),
     clear = (className: string) =>
       anyFilter(f) && (
         <Button
@@ -62,7 +62,7 @@ export function FilterBar({ filters: f, companies }: { filters: Filters; compani
       );
   return (
     <div className="flex flex-wrap items-end gap-x-3 gap-y-4" role="search">
-      <Named label="Reference, name, words or amount" className="min-w-52 flex-1 max-sm:w-full">
+      <Named label="Reference, name, words or amount" className="min-w-56 flex-1 max-sm:w-full">
         <InputGroup>
           <InputGroupAddon>{pending ? <Spinner /> : <Icon name="search" size={17} />}</InputGroupAddon>
           <InputGroupInput
@@ -87,42 +87,33 @@ export function FilterBar({ filters: f, companies }: { filters: Filters; compani
         {clear("")}
       </div>
       <div id="filters" className={`contents ${open ? "" : "max-sm:hidden"}`}>
-        {several && (
-          <Named label="Company or account" className="max-sm:w-full">
-            <NativeSelect
-              className="w-full sm:w-56"
-              value={f.account ? `account:${f.account}` : f.company ? `company:${f.company}` : ""}
-              onChange={(e) => {
-                const [what, id] = e.target.value.split(":");
-                go({ company: what === "company" ? id : null, account: what === "account" ? id : null });
-              }}
-            >
-              <option value="">All companies</option>
-              {companies.map((c) => (
-                <optgroup key={c.id} label={c.name}>
-                  <option value={`company:${c.id}`}>{c.name}, all accounts</option>
-                  {c.accounts.map((a) => (
-                    <option key={a.id} value={`account:${a.id}`}>
-                      {a.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </NativeSelect>
-          </Named>
-        )}
-        <Named label="Category" className="max-sm:w-full">
+        <Named label="Company" className="max-sm:w-full">
           <NativeSelect
             className="w-full sm:w-48"
-            value={f.category ?? ""}
-            onChange={(e) => go({ category: e.target.value || null, type: null })}
+            value={f.company ?? ""}
+            // An account belongs to one company, so choosing another company lets go of it.
+            onChange={(e) => go({ company: e.target.value || null, account: null })}
           >
-            <option value="">All categories</option>
-            {(["debit", "credit"] as const).map((kind) => (
-              <optgroup key={kind} label={kind === "debit" ? "Money out" : "Money in"}>
-                {CATEGORIES.filter((c) => c.kind === kind).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+            <option value="">All companies</option>
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </Named>
+        <Named label="Account" className="max-sm:w-full">
+          <NativeSelect
+            className="w-full sm:w-44"
+            value={f.account ?? ""}
+            onChange={(e) => go({ account: e.target.value || null })}
+          >
+            <option value="">All accounts</option>
+            {mine.map((c) => (
+              <optgroup key={c.id} label={c.name}>
+                {c.accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
                   </option>
                 ))}
               </optgroup>
@@ -130,12 +121,12 @@ export function FilterBar({ filters: f, companies }: { filters: Filters; compani
           </NativeSelect>
         </Named>
         <div className="grid gap-1.5 text-meta font-medium max-sm:w-full">
-          <span id="which-way">Which way</span>
+          <span id="type-of">Type</span>
           <ToggleGroup
             type="single"
             variant="outline"
             spacing={0}
-            aria-labelledby="which-way"
+            aria-labelledby="type-of"
             value={f.type ?? categoryById(f.category)?.kind ?? "all"}
             onValueChange={(x) => {
               const type = x === "credit" || x === "debit" ? x : null;
@@ -149,11 +140,11 @@ export function FilterBar({ filters: f, companies }: { filters: Filters; compani
             </ToggleGroupItem>
             <ToggleGroupItem value="credit" className="h-10 px-3! max-sm:flex-1">
               <Icon name="in" size={16} className="text-water" />
-              In
+              Credit
             </ToggleGroupItem>
             <ToggleGroupItem value="debit" className="h-10 px-3! max-sm:flex-1">
               <Icon name="out" size={16} className="text-buoy" />
-              Out
+              Debit
             </ToggleGroupItem>
           </ToggleGroup>
         </div>
@@ -172,6 +163,24 @@ export function FilterBar({ filters: f, companies }: { filters: Filters; compani
             defaultValue={f.to ?? ""}
             onChange={(e) => go({ to: e.target.value || null })}
           />
+        </Named>
+        <Named label="Category" className="max-sm:w-full">
+          <NativeSelect
+            className="w-full sm:w-48"
+            value={f.category ?? ""}
+            onChange={(e) => go({ category: e.target.value || null, type: null })}
+          >
+            <option value="">All categories</option>
+            {(["debit", "credit"] as const).map((kind) => (
+              <optgroup key={kind} label={kind === "debit" ? "Debits" : "Credits"}>
+                {CATEGORIES.filter((c) => c.kind === kind).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </NativeSelect>
         </Named>
       </div>
       {clear("max-sm:hidden")}

@@ -54,7 +54,7 @@ export function namesFor(books: CompanyBooks[]) {
 export type Names = ReturnType<typeof namesFor>;
 
 export const entryLine = (e: Entry, names: Names) =>
-  `${names.nameOf(e.id)} | ${momentShort(e.at)} | ${e.kind === "credit" ? "in" : "out"} ${naira(e.amount)} | ${oneLine(e.about) || oneLine(who(e))} | ${naira(e.total)}${e.reported === null ? "" : ` | bank printed ${naira(e.reported)}`}`;
+  `${names.nameOf(e.id)} | ${momentShort(e.at)} | ${e.kind} ${naira(e.amount)} | ${oneLine(e.about) || oneLine(who(e))} | ${naira(e.total)}${e.reported === null ? "" : ` | bank reported ${naira(e.reported)}`}`;
 export const refusedLine = (f: Refused, names: Names) =>
   `${names.nameOf(f.id)} | ${momentShort(f.at)} | tried to pay ${naira(f.amount)}, no money moved | ${oneLine(f.about)} | ${oneLine(f.why)}`;
 const some = (ids: string[], names: Names, most: number) =>
@@ -73,10 +73,10 @@ function trend(days: Day[]) {
   if (n < 2) return [];
   const [first, last] = [days.slice(0, n), days.slice(-n)],
     say = (list: Day[]) =>
-      `${dayShort(list[0].day)} to ${dayShort(list.at(-1)!.day)}: on average ${naira(average(list, (d) => d.moneyIn))} in and ${naira(average(list, (d) => d.moneyOut))} out a day, ${count(
+      `${dayShort(list[0].day)} to ${dayShort(list.at(-1)!.day)}: inflows of ${naira(average(list, (d) => d.moneyIn))} and outflows of ${naira(average(list, (d) => d.moneyOut))} a day on average, ${count(
         list.reduce((a, d) => a + d.count, 0),
         "transaction",
-      )} in all, lowest cash ${naira(Math.min(...list.map((d) => d.low)))}`;
+      )} in all, lowest estimated balance ${naira(Math.min(...list.map((d) => d.low)))}`;
   return ["", `HOW THE FIRST ${n} DAYS COMPARE WITH THE LAST ${n}`, say(first), say(last)];
 }
 
@@ -113,25 +113,27 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
           `Account: ${bankName(a.bank)} ending ${a.last4}, opened with ${naira(a.opening)} at the start of ${dayText(a.openedOn)}`,
       ),
       `Days covered: ${dayText(b.days[0].day)} to ${dayText(b.days.at(-1)!.day)}, ${count(b.days.length, "day")}. The newest day may not be over yet.`,
-      `Cash now, our estimate: ${naira(cash)}`,
+      `Estimated balance now: ${naira(cash)}`,
       b.limits.floor
-        ? `Minimum balance the lender set: ${naira(b.limits.floor)}. Cash is ${naira(Math.abs(cash - b.limits.floor))} ${cash < b.limits.floor ? "under" : "above"} it now, and was under it at some point on ${under} of ${count(b.days.length, "day")}.`
-        : "No minimum balance is set.",
-      b.limits.large ? `Limit for one payment out: ${naira(b.limits.large)}` : "No limit is set for one payment out",
-      `Totals: ${naira(t.moneyIn)} in from ${count(t.countIn, "payment")}, ${naira(t.moneyOut)} out in ${count(t.countOut, "payment")}, net ${nairaChange(t.net)}`,
+        ? `Minimum liquidity threshold the lender set: ${naira(b.limits.floor)}. The estimated balance is ${naira(Math.abs(cash - b.limits.floor))} ${cash < b.limits.floor ? "below" : "above"} it now, and was below it at some point on ${under} of ${count(b.days.length, "day")}.`
+        : "No minimum liquidity threshold is set.",
+      b.limits.large
+        ? `Large outgoing transfer threshold: ${naira(b.limits.large)}`
+        : "No large outgoing transfer threshold is set.",
+      `Total inflows: ${naira(t.moneyIn)} from ${count(t.countIn, "credit")}. Total outflows: ${naira(t.moneyOut)} in ${count(t.countOut, "debit")}. Net cash flow: ${nairaChange(t.net)}`,
       ...(low
         ? [
-            `Lowest cash: ${naira(low.total)} after ${names.nameOf(low.id)} on ${momentShort(low.at)}${low.total < b.limits.floor ? `, ${naira(b.limits.floor - low.total)} under the minimum` : ""}`,
+            `Lowest estimated balance: ${naira(low.total)} after ${names.nameOf(low.id)} on ${momentShort(low.at)}${low.total < b.limits.floor ? `, ${naira(b.limits.floor - low.total)} below the minimum` : ""}`,
           ]
         : []),
       ...(left
         ? [
-            `A payment out of the usual size is ${naira(left.usual)}. ${count(left.payments, "more payment")} of that size would fit before cash reaches the minimum.`,
+            `An outgoing payment of the usual size is ${naira(left.usual)}. ${count(left.payments, "more payment")} of that size would fit before the balance reaches the minimum.`,
           ]
         : []),
-      `Balances printed by the bank: ${given ? `${agree} of ${given} match our estimate` : "none given"}`,
+      `Bank-reported balances: ${given ? `${agree} of ${given} match the estimate` : "none given"}`,
       "",
-      "DAY BY DAY: day | money in | money out | net | transactions | lowest cash | cash at the end",
+      "DAY BY DAY: day | inflows | outflows | net cash flow | transactions | lowest estimated balance | estimated balance at the end",
       ...b.days.map(
         (d) =>
           `${dayShort(d.day)} | ${naira(d.moneyIn)} | ${naira(d.moneyOut)} | ${nairaChange(d.net)} | ${d.count} | ${naira(d.low)} | ${naira(d.close)}`,
@@ -139,19 +141,19 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
       ...trend(b.days),
       ...(lately(b.days) ? [lately(b.days)!] : []),
       "",
-      "MONEY OUT BY CATEGORY, sorted by the words in the bank's emails: category | paid | share of money out | payments",
+      "OUTFLOWS BY CATEGORY, sorted by the words in the bank's emails: category | amount | share of outflows | payments",
       ...byCategory("debit"),
       "",
-      "MONEY OUT BY NAME: name | paid | share of money out | payments | transactions",
+      "OUTFLOWS BY COUNTERPARTY: name or purpose | amount | share of outflows | payments | transactions",
       ...share("debit"),
       "",
-      "MONEY IN BY CATEGORY: category | received | share of money in | payments",
+      "INFLOWS BY CATEGORY: category | amount | share of inflows | payments",
       ...byCategory("credit"),
       "",
-      "MONEY IN BY NAME: name | received | share of money in | payments | transactions",
+      "INFLOWS BY COUNTERPARTY: name or purpose | amount | share of inflows | payments | transactions",
       ...share("credit"),
       "",
-      "ALERTS RAISED BY THE APP'S FIXED RULES",
+      "RISK ALERTS RAISED BY THE APP'S FIXED RULES",
       ...groupAlerts(raised).map((g) =>
         alertText(g.title, g.severity, g.alerts, ruleById(g.rule)?.about(b.limits) ?? "", names),
       ),
@@ -166,10 +168,10 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
     text = [
       ...general,
       "",
-      "REFUSED BY THE BANK: reference | when | amount | description | reason",
+      "FAILED PAYMENTS, NO MONEY MOVED: reference | when | amount | description | reason",
       ...(refused.length ? refused.map(([, line]) => line) : ["none"]),
       "",
-      `${brief ? "SOME TRANSACTIONS WORTH KNOWING" : listed.length < b.entries.length ? `THE NEWEST ${listed.length} TRANSACTIONS` : "EVERY TRANSACTION"}, OLDEST FIRST: reference | when | in or out | description | cash after it, our estimate`,
+      `${brief ? "SOME TRANSACTIONS WORTH KNOWING" : listed.length < b.entries.length ? `THE NEWEST ${listed.length} TRANSACTIONS` : "EVERY TRANSACTION"}, OLDEST FIRST: reference | when | credit or debit | description | estimated balance after it`,
       ...lines.map(([, line]) => line),
     ].join("\n"),
     // Transactions named in the text above the list may be cited too.
@@ -208,8 +210,8 @@ export function portfolioFacts(books: CompanyBooks[], names: Names): { text: str
     t = totals(active.flatMap((b) => b.entries)),
     head = [
       `PORTFOLIO: ${count(active.length, "company", "companies")} with transactions`,
-      `Cash now across them, our estimate: ${naira(active.reduce((a, b) => a + cashNow(b), 0))}`,
-      `Totals: ${naira(t.moneyIn)} in, ${naira(t.moneyOut)} out, net ${nairaChange(t.net)}, ${count(t.count, "transaction")}`,
+      `Estimated balance now, all companies together: ${naira(active.reduce((a, b) => a + cashNow(b), 0))}`,
+      `Total inflows: ${naira(t.moneyIn)}. Total outflows: ${naira(t.moneyOut)}. Net cash flow: ${nairaChange(t.net)}. ${count(t.count, "transaction")}`,
       `Newest transaction: ${dayShort(
         active
           .map((b) => dayOf(b.entries.at(-1)!.at))

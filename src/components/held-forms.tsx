@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { fillInHeld, replaceWithThis, setHeldAside, undoHeld } from "@/server/actions";
 import type { Direction } from "@/lib/money";
-import { AccountForm } from "./account-form";
+import { AccountForm, type KnownBank } from "./account-form";
 import { ActionForm, Pair, TextField } from "./form";
 import { Icon, type IconName } from "./icons";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
@@ -38,7 +38,7 @@ function FillIn({ id, known, accounts }: { id: string; known: Known; accounts: {
       {known.accountId ? (
         <input type="hidden" name="accountId" value={known.accountId} />
       ) : (
-        <TextField as="select" label="Which account?" name="accountId" defaultValue="">
+        <TextField as="select" label="Bank account" name="accountId" defaultValue="">
           <option value="" disabled>
             Choose an account
           </option>
@@ -53,12 +53,12 @@ function FillIn({ id, known, accounts }: { id: string; known: Known; accounts: {
         <Pair>
           {!known.amount && <TextField label="Amount" name="amount" amount />}
           {!known.kind && (
-            <TextField as="select" label="Which way did it go?" name="kind" defaultValue="">
+            <TextField as="select" label="Type" name="kind" defaultValue="">
               <option value="" disabled>
                 Choose one
               </option>
-              <option value="credit">Money in</option>
-              <option value="debit">Money out</option>
+              <option value="credit">Credit, money in</option>
+              <option value="debit">Debit, money out</option>
             </TextField>
           )}
         </Pair>
@@ -71,7 +71,12 @@ function FillIn({ id, known, accounts }: { id: string; known: Known; accounts: {
       )}
       {!known.reference && <TextField label="The bank’s reference" name="reference" autoComplete="off" />}
       {!known.about && (
-        <TextField label="Who or what for" name="about" maxLength={300} hint="You can leave this empty" />
+        <TextField
+          label="Description"
+          name="about"
+          maxLength={300}
+          hint="Who or what it was for. You can leave this empty"
+        />
       )}
       <Why />
     </ActionForm>
@@ -87,6 +92,7 @@ export function Decide({
   known,
   accounts,
   companies,
+  banks,
   unknown,
 }: {
   id: string;
@@ -95,6 +101,7 @@ export function Decide({
   known: Known;
   accounts: { id: string; label: string }[];
   companies: { id: string; name: string }[];
+  banks: KnownBank[];
   /** For an account nobody has added yet. */ unknown: { bank: string | null; last4: string | null; openedOn: string };
 }) {
   const aside: Choice = {
@@ -129,7 +136,7 @@ export function Decide({
                 id: "add",
                 label: "Add the account",
                 icon: "plus",
-                form: <AccountForm companies={companies} {...unknown} />,
+                form: <AccountForm companies={companies} banks={banks} {...unknown} />,
               },
               aside,
             ]
@@ -154,7 +161,7 @@ export function Decide({
           spacing={0}
           value={on}
           onValueChange={(x) => x && setOn(x)}
-          aria-label="What to do with this email"
+          aria-label="What to do with this notification"
           className="w-full"
         >
           {choices.map((c) => (

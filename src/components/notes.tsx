@@ -19,7 +19,7 @@ export function NoteForm({ on }: { on: { companyId?: string; alertId?: string } 
   return (
     <ActionForm
       action={saveNote.bind(null, on)}
-      submit={kind === "note" ? "Save note" : "Plan it"}
+      submit={kind === "note" ? "Save observation" : "Record action"}
       look="secondary"
       reset
       className="grid gap-3.5"
@@ -35,11 +35,11 @@ export function NoteForm({ on }: { on: { companyId?: string; alertId?: string } 
       >
         <ToggleGroupItem value="note" className="flex-1">
           <Icon name="note" size={16} />
-          Note
+          Observation
         </ToggleGroupItem>
         <ToggleGroupItem value="action" className="flex-1">
           <Icon name="plan" size={16} />
-          Action to take
+          Action
         </ToggleGroupItem>
       </ToggleGroup>
       <input type="hidden" name="kind" value={kind} />
@@ -60,7 +60,9 @@ export function NoteList({ notes, today, onAlert }: { notes: NoteRow[]; today: s
     due = notes.filter((n) => n.kind === "action" && !n.doneAt).length;
   if (!notes.length)
     return (
-      <p className="text-muted-foreground">Nothing written yet. Notes stay with the record for everyone to read.</p>
+      <p className="text-muted-foreground">
+        Nothing recorded yet. Observations stay with the record for everyone who can see it.
+      </p>
     );
   return (
     <>

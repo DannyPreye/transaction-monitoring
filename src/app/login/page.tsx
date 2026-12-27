@@ -28,7 +28,7 @@ function Sea() {
         <path d="M0 372H600" stroke="#fff" strokeWidth="2" strokeDasharray="9 7" vectorEffect="non-scaling-stroke" />
       </svg>
       <span className="absolute top-[62%] left-6 flex -translate-y-[130%] items-center gap-2 text-sm font-semibold text-white sm:left-10">
-        <Mark size={20} /> The minimum
+        <Mark size={20} /> Minimum liquidity threshold
       </span>
     </div>
   );
@@ -52,12 +52,12 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       </section>
       <section className="on-deep flex flex-col bg-deep text-white">
         <div className="px-6 pt-12 pb-6 sm:px-10 lg:pt-20">
-          <h2 className="max-w-[17ch] text-[clamp(1.9rem,1.2rem+2.6vw,3.25rem)] leading-[1.05] font-[680] tracking-[-0.03em]">
-            See the low water before it arrives.
+          <h2 className="max-w-[20ch] text-[clamp(1.75rem,1.2rem+2.1vw,2.875rem)] leading-[1.05] font-[680] tracking-[-0.03em]">
+            Watch every portfolio company from its bank notifications.
           </h2>
           <p className="mt-4 max-w-[48ch] text-[1.0625rem] text-deep-text">
-            Waterline reads bank alert emails, works out each company’s cash, and shows how close it is to its minimum
-            balance.
+            Waterline reads the transaction emails that banks send, works out each company’s balance and cash flow, and
+            raises an alert when something looks risky.
           </p>
         </div>
         <Sea />

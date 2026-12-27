@@ -85,7 +85,7 @@ function sameWorkspace(v: Viewer, f: FormData) {
   const from = f.get("workspace");
   if (from && from !== v.institutionId)
     throw new Refused(
-      `Another workspace, ${v.institution}, is open now, so nothing was changed. Reload this page first.`,
+      `Another portfolio, ${v.institution}, is open now, so nothing was changed. Reload this page first.`,
     );
 }
 export async function importEmails(_: FormState, f: FormData) {
@@ -153,9 +153,9 @@ export async function removeWorkspace(id: string) {
 }
 export async function startPracticeAgain(id: string) {
   return act(async (db, v) => {
-    if (id !== v.institutionId) throw new Refused("Another workspace is open now. Reload this page first.");
+    if (id !== v.institutionId) throw new Refused("Another portfolio is open now. Reload this page first.");
     await restartPractice(db, v);
-    return { done: "The practice workspace is empty again." };
+    return { done: "The practice portfolio is empty again." };
   });
 }
 
@@ -192,7 +192,7 @@ export async function saveAccount(back: string | null, _: FormState, f: FormData
     const { companyId, company, read } = await addAccount(db, v, plain(f));
     return back === "company"
       ? { to: `/companies/${companyId}` }
-      : { done: `Account added to ${company}.${read ? ` ${count(read, "waiting email")} read again.` : ""}` };
+      : { done: `Account added to ${company}.${read ? ` ${count(read, "notification")} read again.` : ""}` };
   });
 }
 export async function saveLimits(companyId: string, _: FormState, f: FormData) {
@@ -200,7 +200,7 @@ export async function saveLimits(companyId: string, _: FormState, f: FormData) {
     const { changed, alerts } = await setLimits(db, v, companyId, limitsFrom(plain(f)));
     return {
       done: changed
-        ? `Limits saved. ${count(alerts, "alert applies", "alerts apply")} now.`
+        ? `Thresholds saved. ${count(alerts, "alert applies", "alerts apply")} now.`
         : "Nothing was different, so nothing changed.",
     };
   });
@@ -210,16 +210,14 @@ export async function saveLimits(companyId: string, _: FormState, f: FormData) {
 export async function changeAlerts(ids: string[], _: FormState, f: FormData) {
   return act(async (db, v) => {
     const n = await moveAlerts(db, v, ids, { status: text(f, "status"), note: text(f, "note") });
-    const said = { open: "opened again", looking: "marked as being looked at", resolved: "resolved" }[
-      text(f, "status")
-    ];
+    const said = { open: "opened again", looking: "marked as under review", resolved: "resolved" }[text(f, "status")];
     return { done: `${n === 1 ? "Alert" : count(n, "alert")} ${said}.` };
   });
 }
 export async function saveNote(on: { companyId?: string; alertId?: string }, _: FormState, f: FormData) {
   return act(async (db, v) => {
     await addNote(db, v, on, plain(f));
-    return { done: text(f, "kind") === "action" ? "Action planned." : "Note saved." };
+    return { done: text(f, "kind") === "action" ? "Action recorded." : "Observation saved." };
   });
 }
 export async function tickAction(id: string) {

@@ -2,7 +2,7 @@ import { bankName } from "@/lib/banks";
 import { categoryOf } from "@/lib/category";
 import { csvLine } from "@/lib/csv";
 import { filtersOf, fits } from "@/lib/filters";
-import { who } from "@/lib/rules";
+import { counterpartyOf, typeName } from "@/lib/rules";
 import { clock, dayOf } from "@/lib/time";
 import { currentViewer } from "@/server/auth";
 import { siteUrl } from "@/server/site";
@@ -24,37 +24,37 @@ export async function GET(req: Request) {
       .sort((x, y) => x.e.at.getTime() - y.e.at.getTime())
       .map(({ b, e, a }) =>
         csvLine([
-          dayOf(e.at),
-          clock(e.at),
           b.name,
           bankName(a.bank),
           a.last4,
-          e.reference,
-          e.kind === "credit" ? "In" : "Out",
+          dayOf(e.at),
+          clock(e.at),
+          typeName(e.kind),
           naira(e.amount),
-          who(e),
-          categoryOf(e).name,
           e.about,
-          naira(e.estimate),
+          counterpartyOf(e)?.name ?? null,
+          categoryOf(e).name,
+          e.reference,
           naira(e.reported),
+          naira(e.estimate),
           `${home}/transactions/${e.id}#email`,
         ]),
       ),
     head = csvLine([
-      "Date",
-      "Time (WAT)",
-      "Company",
+      "Portfolio company",
       "Bank",
       "Account ends in",
-      "Reference",
-      "Direction",
+      "Date",
+      "Time (WAT)",
+      "Type",
       "Amount (NGN)",
-      "Who or what for",
-      "Category",
       "Description",
-      "Balance after, our estimate (NGN)",
-      "Balance in the email (NGN)",
-      "The email it came from",
+      "Counterparty",
+      "Category",
+      "Transaction reference",
+      "Bank-reported balance (NGN)",
+      "Estimated balance (NGN)",
+      "Original notification",
     ]);
   // The mark at the start tells Excel that the file is UTF-8.
   return new Response("\ufeff" + head + lines.join(""), {

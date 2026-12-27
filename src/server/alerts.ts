@@ -110,7 +110,7 @@ export async function alertFor(db: Db, v: Viewer, id: unknown) {
   return a;
 }
 
-const SAY = { open: "opened again", looking: "being looked at", resolved: "resolved" };
+const SAY = { open: "open again", looking: "under review", resolved: "resolved" };
 export const moveInput = z.object({
   status: z.enum(["open", "looking", "resolved"]),
   /** Closing something needs a reason, so whoever reads it later knows what was found. */

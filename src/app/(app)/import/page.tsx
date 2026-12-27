@@ -1,63 +1,89 @@
 import Link from "@/components/link";
 import { DropZone } from "@/components/drop-zone";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
 import { Page } from "@/components/page";
-import { LinkButton, PageHead, Panel } from "@/components/parts";
+import { PageHead, Panel } from "@/components/parts";
 import { ResultStrip } from "@/components/result-strip";
-import { Button } from "@/components/ui/button";
+import { getDb } from "@/db";
 import { count } from "@/lib/money";
-import { LINE_RESULTS, RESULTS } from "@/lib/results";
+import { tally } from "@/lib/results";
 import { moment } from "@/lib/time";
 import { requireLead } from "@/server/auth";
 import { importsFor } from "@/server/records";
+import { missingFrom } from "@/server/setup";
 import { waiting } from "@/server/view";
 
-export const metadata = { title: "Import" };
+export const metadata = { title: "Import notifications" };
 
-const RULES = [
+const STEPS: { icon: IconName; title: string; text: string }[] = [
   {
-    icon: "check",
-    title: "Import it twice, nothing changes",
-    text: "One bank reference on one account is one payment, however many emails mention it.",
+    icon: "mail",
+    title: "Read",
+    text: "Fixed rules take the account, amount, type, date, description, reference and balance from each email. AI is not used for this.",
   },
   {
-    icon: "clock",
-    title: "Late emails find their place",
-    text: "Balances and alerts after that moment are worked out again.",
+    icon: "building",
+    title: "Matched",
+    text: "The sender’s address and the last four digits decide which bank account and company it belongs to.",
+  },
+  {
+    icon: "check",
+    title: "Checked and recorded once",
+    text: "One bank reference on one account is one transaction, however many emails mention it. Late ones go where they belong in time.",
   },
   {
     icon: "eye",
-    title: "Doubtful ones wait for you",
-    text: "Anything unclear is held and counted nowhere until you decide.",
+    title: "Kept for review when unclear",
+    text: "Anything missing, unknown or contradicting is counted in no figure until a person decides.",
   },
-] as const;
+];
 
 export default async function Import() {
   const v = await requireLead("/import"),
-    [past, now] = [await importsFor(v), await waiting(v)];
+    [past, now, missing] = await Promise.all([importsFor(v), waiting(v), missingFrom(await getDb(), v)]),
+    // Accounts that a sender who can never be a bank writes about are for the review page.
+    refused = new Set(missing.senders.filter((s) => s.refused).map((s) => s.domain)),
+    fresh = missing.accounts.filter((a) => a.bank || (a.domain && !refused.has(a.domain))).length;
   return (
     <Page>
       <PageHead
-        title="Import emails"
-        sub="Balances, alerts and history update as soon as they are read"
-        actions={
-          now.held > 0 && (
-            <LinkButton href="/held" variant="outline" icon="mail">
-              {count(now.held, "email")} waiting for a decision
-            </LinkButton>
-          )
-        }
+        title="Import notifications"
+        sub="Upload the emails that banks send about transactions. Every page updates as soon as they are read."
       />
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_350px]">
-        <div className="grid grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
           <DropZone />
-          <Panel title="Earlier imports" flush>
+          {(now.held > 0 || fresh > 0) && (
+            <ul className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
+              {now.held > 0 && (
+                <li className="relative flex items-start gap-3 rounded-xl border border-amber/30 bg-amber-wash px-4 py-3.5 hover:border-amber">
+                  <Icon name="inbox" className="mt-0.5 text-amber" />
+                  <Link href="/held" className="cover min-w-0">
+                    <span className="block font-semibold">{count(now.held, "notification")} to review</span>
+                    <span className="text-meta">Not counted in any figure until you decide</span>
+                  </Link>
+                </li>
+              )}
+              {fresh > 0 && (
+                <li className="relative flex items-start gap-3 rounded-xl border bg-card px-4 py-3.5 hover:border-water">
+                  <Icon name="bank" className="mt-0.5 text-water" />
+                  <Link href="/setup" className="cover min-w-0">
+                    <span className="block font-semibold">{count(fresh, "account")} not set up here</span>
+                    <span className="text-meta text-muted-foreground">
+                      Mentioned in the files. Add {fresh === 1 ? "it, or leave it" : "them, or leave them"}
+                    </span>
+                  </Link>
+                </li>
+              )}
+            </ul>
+          )}
+          <Panel title="Import history" flush>
             {past.length ? (
               <ul className="rows">
                 {past.map((i) => (
                   <li
                     key={i.id}
-                    className="relative grid gap-x-6 gap-y-2 px-5 py-3.5 hover:bg-muted md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-center"
+                    className="relative grid gap-x-6 gap-y-2 px-5 py-3.5 hover:bg-muted md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-center max-sm:px-4"
                   >
                     <div className="min-w-0">
                       <Link href={`/import/${i.id}`} className="cover font-semibold [overflow-wrap:anywhere]">
@@ -70,24 +96,20 @@ export default async function Import() {
                     </div>
                     <div className="min-w-0">
                       <ResultStrip counts={i.counts} total={i.total} />
-                      <p className="mt-1.5 text-meta text-muted-foreground">
-                        {LINE_RESULTS.filter((r) => i.counts[r])
-                          .map((r) => `${i.counts[r]} ${RESULTS[r].many.toLowerCase()}`)
-                          .join(", ")}
-                      </p>
+                      <p className="mt-1.5 text-meta text-muted-foreground">{tally(i.counts)}</p>
                     </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="px-5 py-5 text-muted-foreground">Nothing has been imported yet.</p>
+              <p className="px-5 py-5 text-muted-foreground max-sm:px-4">Nothing has been imported yet.</p>
             )}
           </Panel>
         </div>
-        <aside className="grid grid-cols-1 gap-4">
-          <Panel title="Safe to repeat">
-            <ul className="grid grid-cols-1 gap-4">
-              {RULES.map((r) => (
+        <aside className="grid min-w-0 grid-cols-1 gap-4">
+          <Panel title="What happens to each email">
+            <ol className="grid grid-cols-1 gap-4">
+              {STEPS.map((r) => (
                 <li key={r.title} className="flex items-start gap-3">
                   <Icon name={r.icon} className="mt-0.5 text-water" />
                   <div>
@@ -96,21 +118,32 @@ export default async function Import() {
                   </div>
                 </li>
               ))}
-            </ul>
+            </ol>
           </Panel>
-          <Panel title="Test the difficult cases">
-            <p className="text-muted-foreground">
-              A small file of made-up emails: new, out of order, repeated, contradicting, unknown account, refused, in
-              dollars, and one from an impostor.
-              {!v.practice &&
-                " Importing it here adds to these figures. Use the practice login to keep them as they are."}
-            </p>
-            <Button variant="outline" asChild className="mt-4">
-              <a href="/import/sample" download>
-                <Icon name="download" />
-                Download the test emails
-              </a>
-            </Button>
+          <Panel title="Files to test with" note="All of the emails in them are made up">
+            <ul className="rows -mx-5 border-t">
+              <li className="px-5 py-3.5">
+                <a href="/import/sample" download className="link inline-flex items-center gap-2 font-semibold">
+                  <Icon name="download" size={18} />
+                  Difficult emails
+                </a>
+                <p className="mt-1 text-meta text-muted-foreground">
+                  12 more emails for Alpha Commodities and Horizon Trading: new, late, repeated, contradicting, from an
+                  unknown account, in dollars, failed, and one from an impostor. They change the figures of the
+                  portfolio that is open.
+                </p>
+              </li>
+              <li className="px-5 pt-3.5">
+                <a href="/import/other" download className="link inline-flex items-center gap-2 font-semibold">
+                  <Icon name="download" size={18} />
+                  Another set of companies
+                </a>
+                <p className="mt-1 text-meta text-muted-foreground">
+                  Three other companies at three other banks, with a list of their accounts. Choose “Load another
+                  portfolio” in the menu, then import this ZIP there.
+                </p>
+              </li>
+            </ul>
           </Panel>
         </aside>
       </div>

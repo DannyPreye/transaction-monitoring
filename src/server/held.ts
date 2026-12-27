@@ -172,7 +172,7 @@ export async function addAccount(db: Db, v: Viewer, raw: unknown) {
       tx,
       v,
       "account",
-      `Added ${company.name}'s ${bankName(bank)} account ending ${x.last4}, opening at ${naira(x.opening)}${read ? `. ${count(read, "waiting email")} read again` : ""}`,
+      `Added ${company.name}'s ${bankName(bank)} account ending ${x.last4}, opening at ${naira(x.opening)}${read ? `. ${count(read, "notification")} read again` : ""}`,
       company.id,
     );
     return { companyId: company.id, company: company.name, read };
@@ -291,7 +291,7 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
         party: partyIn(about),
         balance: said.balance,
       };
-    const reading = { result: "alert" as const, forwardedBy: null, sender: e.sender, parts },
+    const reading = { result: "alert" as const, failed: false, forwardedBy: null, sender: e.sender, parts },
       o = (await recordsFor(tx, v.institutionId, house.domain, [reading])).decide(reading);
     if (o.result === "copy")
       throw new z.ZodError([

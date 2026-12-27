@@ -47,7 +47,7 @@ export function SourceEmail({
   }
   parts.push(text.slice(at));
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <div className="grid grid-cols-1 min-w-0 gap-4">
         <Card className="gap-3 px-5">
           <h2>{title}</h2>
@@ -69,6 +69,7 @@ export function SourceEmail({
       </div>
       <Card id="email" className="scroll-mt-24 gap-0 py-0">
         <div className="border-b bg-muted px-5 py-4 text-meta [overflow-wrap:anywhere]">
+          <p className="mb-1 text-muted-foreground">Original notification</p>
           <h2 className="mb-1.5 text-base font-semibold">{head.subject || "No subject"}</h2>
           <div>
             <span className="text-muted-foreground">From</span> {head.from}

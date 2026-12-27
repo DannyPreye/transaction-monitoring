@@ -37,10 +37,12 @@ export const CATEGORIES: Category[] = [
     id: "running",
     name: "Running costs",
     kind: "debit",
-    words: any("utilit(?:y|ies)|electricity|maintenance|repairs?|rent|salar(?:y|ies)|wages?|payroll|insurance|office"),
+    words: any(
+      "utilit(?:y|ies)|electricity|maintenance|repairs?|rent|salar(?:y|ies)|wages?|payroll|insurance|office|internet|airtime|subscriptions?|security|cleaning",
+    ),
   },
   { id: "fees", name: "Fees and charges", kind: "debit", words: any("fees?|charges?|commissions?") },
-  { id: "unclear-out", name: "Not clear", kind: "debit" },
+  { id: "unclear-out", name: "Not categorised", kind: "debit" },
   { id: "loan-received", name: "Loans received", kind: "credit", words: any("loans?|disbursements?|drawdowns?") },
   { id: "refund", name: "Refunds", kind: "credit", words: any("refunds?|reversals?|reversed|returned") },
   { id: "export", name: "Exports", kind: "credit", words: any("exports?") },
@@ -49,12 +51,12 @@ export const CATEGORIES: Category[] = [
     name: "Sales",
     kind: "credit",
     words: any(
-      "sales?|customers?|buyers?|receipts?|retail(?:ers?)?|wholesale(?:rs?)?|distributors?|merchants?|trad(?:e|ers?|ing)|proceeds|settlements?|invoices?",
+      "sales?|customers?|buyers?|receipts?|retail(?:ers?)?|wholesale(?:rs?)?|distributors?|merchants?|trad(?:e|ers?|ing)|proceeds|settlements?|invoices?|income|revenues?|takings|earnings|pos",
     ),
   },
-  { id: "unclear-in", name: "Not clear", kind: "credit" },
+  { id: "unclear-in", name: "Not categorised", kind: "credit" },
 ];
-/** Every name once. Money that is not clear can go either way. */
+/** Every name once. Money that fits no category can go either way. */
 export const CATEGORY_NAMES = [...new Set(CATEGORIES.map((c) => c.name))];
 export const categoryById = (id: string | null | undefined) => CATEGORIES.find((c) => c.id === id);
 export const categoryOf = (e: { kind: Direction; about: string | null; party: string | null }) =>

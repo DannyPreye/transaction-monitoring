@@ -2,65 +2,72 @@
 import { useLinkStatus } from "next/link";
 import Link from "./link";
 import { usePathname } from "next/navigation";
+import { Brand } from "./brand";
 import { Icon, type IconName } from "./icons";
+import { usePalette } from "./palette";
 import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { useSidebar } from "./ui/sidebar";
 
 export type Place = {
   href: string;
   label: string;
+  /** For the bar on a phone, where there is little room. */ short?: string;
   icon: IconName;
   count?: number;
+  /** What the count is of, for a screen reader. */ of?: string;
   hot?: boolean;
   /** Other addresses that belong to this place. */ also?: string[];
-  /** Left out of the bar on a phone, which has room for five. */ wideOnly?: boolean;
+  /** One of the five in the bar on a phone. */ bar?: boolean;
 };
-function useCurrent(places: Place[]) {
+export function useCurrent(places: Place[]) {
   const path = usePathname(),
     under = (h: string) => (h === "/" ? path === "/" : path === h || path.startsWith(`${h}/`));
   return places.find((p) => under(p.href) || p.also?.some(under))?.href;
 }
 /** Shows straight away that a page is on its way. */
-function Loading({ className = "" }: { className?: string }) {
+export function Loading({ className = "" }: { className?: string }) {
   const { pending } = useLinkStatus();
-  return pending ? <span aria-hidden className={`h-1 animate-pulse bg-foam ${className}`} /> : null;
+  return pending ? <span aria-hidden className={`animate-pulse bg-foam ${className}`} /> : null;
 }
-const Count = ({ p, className = "" }: { p: Place; className?: string }) =>
+export const Count = ({ p, className = "" }: { p: Place; className?: string }) =>
   p.count ? (
     <Badge variant={p.hot ? "hot" : "count"} className={className}>
       {p.count}
-      <span className="sr-only"> waiting</span>
+      <span className="sr-only"> {p.of}</span>
     </Badge>
   ) : null;
 
-export function TopNav({ places }: { places: Place[] }) {
-  const now = useCurrent(places);
+/** Above the page on a phone or tablet: the menu, and the search box. */
+export function TopBar() {
+  const { toggleSidebar } = useSidebar(),
+    find = usePalette(),
+    look = "text-white hover:bg-white/10 hover:text-white";
   return (
-    <nav className="hidden self-stretch lg:flex" aria-label="Main">
-      {places.map((p) => (
-        <Link
-          key={p.href}
-          href={p.href}
-          aria-current={now === p.href ? "page" : undefined}
-          className="relative inline-flex items-center gap-2 px-3.5 font-medium whitespace-nowrap text-deep-text hover:text-white aria-[current]:text-white aria-[current]:after:absolute aria-[current]:after:inset-x-2.5 aria-[current]:after:bottom-0 aria-[current]:after:h-1 aria-[current]:after:bg-foam"
-        >
-          {p.label}
-          <Count p={p} />
-          <Loading className="absolute inset-x-2.5 bottom-0" />
-        </Link>
-      ))}
-    </nav>
+    <header className="on-deep no-print sticky top-0 z-30 flex h-14 items-center gap-1 bg-deep px-2 text-white lg:hidden">
+      <Button variant="ghost" size="icon" aria-label="Open the menu" className={look} onClick={toggleSidebar}>
+        <Icon name="menu" size={22} />
+      </Button>
+      <Link href="/" aria-label="Waterline, dashboard" className="px-1">
+        <Brand />
+      </Link>
+      <Button variant="ghost" size="icon" aria-label="Find or ask" className={`ml-auto ${look}`} onClick={find}>
+        <Icon name="search" size={21} />
+      </Button>
+    </header>
   );
 }
-/** The same places at the bottom of a phone, within reach of a thumb. */
+
+/** The main places at the bottom of a phone, within reach of a thumb. The menu has the rest. */
 export function TabBar({ places }: { places: Place[] }) {
   const now = useCurrent(places);
   return (
     <nav
-      aria-label="Main"
+      aria-label="Main places"
       className="no-print fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-line-strong bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {places
-        .filter((p) => !p.wideOnly)
+        .filter((p) => p.bar)
         .map((p) => (
           <Link
             key={p.href}
@@ -72,8 +79,8 @@ export function TabBar({ places }: { places: Place[] }) {
               <Icon name={p.icon} size={22} />
               <Count p={p} className="absolute -top-2 left-3.5 min-w-4.5 px-1 py-px text-[0.6875rem]" />
             </span>
-            {p.label}
-            <Loading className="absolute inset-x-3 top-0" />
+            {p.short ?? p.label}
+            <Loading className="absolute inset-x-3 top-0 h-1" />
           </Link>
         ))}
     </nav>
