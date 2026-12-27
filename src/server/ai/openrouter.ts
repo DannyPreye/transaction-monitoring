@@ -58,6 +58,18 @@ export async function spent(db: Db) {
     dollars = (micro: string | null) => Number(micro ?? 0) / 1e6;
   return { total: dollars(row.total), day: dollars(row.day), careful: dollars(row.careful) };
 }
+export type Spending = {
+  on: boolean;
+  used: Awaited<ReturnType<typeof spent>>;
+  may: ReturnType<typeof budget>;
+  models: Record<Kind, string>;
+};
+export const spending = async (db: Db): Promise<Spending> => ({
+  on: aiOn(),
+  used: await spent(db),
+  may: budget(),
+  models: { careful: MODELS.careful(), quick: MODELS.quick() },
+});
 /** Checks there is money left, and says which model to use. */
 async function choose(db: Db, kind: Kind) {
   const [used, may] = [await spent(db), budget()];

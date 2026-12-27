@@ -46,14 +46,14 @@ export default async function Company({ params }: { params: Promise<{ id: string
   return (
     <>
       <Deep>
-        <div className="flex items-start justify-between gap-4">
+        <div className="mb-2 flex items-center justify-between gap-4 text-meta">
           {all.length > 1 ? <BackLink href="/" label="Overview" deep /> : <span />}
           {b.entries.length > 0 && (
             <Link
               href={`/report?company=${id}`}
-              className="mb-4 inline-flex items-center gap-2 font-medium text-deep-text hover:text-white"
+              className="inline-flex min-h-9 items-center gap-1.5 font-medium text-deep-text hover:text-white"
             >
-              <Icon name="file" size={17} />
+              <Icon name="file" size={16} />
               Report
             </Link>
           )}
@@ -113,8 +113,12 @@ export default async function Company({ params }: { params: Promise<{ id: string
           </Panel>
         ) : (
           <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
-            <div className="grid grid-cols-1 min-w-0 gap-4">
-              {insight && <InsightCard x={insight} companyId={id} />}
+            <div className="grid min-w-0 grid-cols-1 gap-4 max-xl:contents">
+              {insight && (
+                <div className="min-w-0 max-xl:-order-2">
+                  <InsightCard x={insight} companyId={id} />
+                </div>
+              )}
               <Panel
                 title="Money in and out, day by day"
                 note="Choose a day, or drag across several, to see the transactions"
@@ -180,8 +184,10 @@ export default async function Company({ params }: { params: Promise<{ id: string
                 <Entries rows={register([b]).slice(0, 8)} />
               </Panel>
             </div>
-            <aside className="grid grid-cols-1 gap-4">
-              <Attention alerts={mine} held={0} company={id} />
+            <aside className="grid grid-cols-1 gap-4 max-xl:contents">
+              <div className="min-w-0 max-xl:-order-1">
+                <Attention alerts={mine} held={0} company={id} />
+              </div>
               <Panel title="Worth knowing">
                 <Facts
                   items={[

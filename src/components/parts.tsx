@@ -69,7 +69,7 @@ export function PageHead({
 export const BackLink = ({ href, label, deep }: { href: string; label: string; deep?: boolean }) => (
   <Link
     href={href}
-    className={`no-print mb-2 -ml-1 inline-flex min-h-9 items-center gap-1.5 px-1 text-meta font-medium ${deep ? "text-deep-text hover:text-white" : "text-muted-foreground hover:text-foreground"}`}
+    className={`no-print -ml-1 inline-flex min-h-9 items-center gap-1.5 px-1 text-meta font-medium ${deep ? "text-deep-text hover:text-white" : "mb-2 text-muted-foreground hover:text-foreground"}`}
   >
     <Icon name="back" size={16} />
     {label}

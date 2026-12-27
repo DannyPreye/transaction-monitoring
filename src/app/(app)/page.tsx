@@ -12,8 +12,10 @@ import { totals } from "@/lib/ledger";
 import { count, naira, nairaChange } from "@/lib/money";
 import { momentShort } from "@/lib/time";
 import { cashNow, latest, shortName, standing } from "@/lib/words";
+import { StartHere } from "@/components/start-here";
 import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
+import { stages } from "@/server/practice";
 import { allDays, myAlerts, myBooks, register, totalChart, waiting } from "@/server/view";
 
 export const metadata = { title: "Overview" };
@@ -21,7 +23,8 @@ export const metadata = { title: "Overview" };
 export default async function Overview() {
   const v = await requireViewer("/"),
     [books, alerts, now] = await Promise.all([myBooks(v), myAlerts(v), waiting(v)]),
-    entries = register(books);
+    entries = register(books),
+    start = v.practice && v.role === "lead" ? <StartHere stages={await stages(v, alerts, now.held)} /> : null;
 
   if (!entries.length)
     return (
@@ -30,22 +33,24 @@ export default async function Overview() {
           title="Nothing imported yet"
           sub={`${v.institution}, ${count(books.length, "company", "companies")} set up`}
         />
-        <Panel>
-          <Nothing
-            icon="inbox"
-            title="Start with your bank alert emails"
-            action={
-              v.role === "lead" && (
-                <LinkButton href="/import" icon="upload">
-                  Import emails
-                </LinkButton>
-              )
-            }
-          >
-            Choose the mailbox file or the table of raw emails. Balances, alerts and history appear here as soon as they
-            are read.
-          </Nothing>
-        </Panel>
+        {start ?? (
+          <Panel>
+            <Nothing
+              icon="inbox"
+              title="Start with your bank alert emails"
+              action={
+                v.role === "lead" && (
+                  <LinkButton href="/import" icon="upload">
+                    Import emails
+                  </LinkButton>
+                )
+              }
+            >
+              Choose the mailbox file or the table of raw emails. Balances, alerts and history appear here as soon as
+              they are read.
+            </Nothing>
+          </Panel>
+        )}
         <div className="mt-4 grid gap-4">
           {books.map((b) => (
             <CompanyTide key={b.id} b={b} />
@@ -85,8 +90,9 @@ export default async function Overview() {
         </div>
       </Deep>
       <Page>
+        {start && <div className="mb-4">{start}</div>}
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
-          <aside className="grid grid-cols-1 gap-4 xl:sticky xl:top-19 xl:col-start-2 xl:row-start-1">
+          <aside className="grid grid-cols-1 gap-4 xl:top-19 xl:[@media(min-height:860px)]:sticky xl:col-start-2 xl:row-start-1">
             <Attention
               alerts={alerts}
               held={now.held}

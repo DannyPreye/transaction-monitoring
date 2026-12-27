@@ -102,7 +102,7 @@ function Company({
       </Panel>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 print:grid-cols-2">
         <Panel title="Day by day" flush>
-          <Table>
+          <Table className="max-sm:text-meta max-sm:[&_:is(td,th)]:px-1.5 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Day</TableHead>
@@ -128,7 +128,7 @@ function Company({
           </Table>
         </Panel>
         <Panel title="What money went on" flush>
-          <Table>
+          <Table className="max-sm:text-meta max-sm:[&_:is(td,th)]:px-1.5 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Payee or purpose</TableHead>

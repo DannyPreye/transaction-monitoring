@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { Brand } from "@/components/brand";
 import { TabBar, TopNav, type Place } from "@/components/nav";
 import { Palette } from "@/components/palette";
+import { ProgressLine } from "@/components/progress-line";
 import { Toaster } from "@/components/ui/sonner";
 import { suggestions } from "@/lib/suggest";
 import { currentViewer } from "@/server/auth";
@@ -31,6 +33,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       >
         Skip to content
       </a>
+      <Suspense>
+        <ProgressLine />
+      </Suspense>
       <header className="on-deep no-print sticky top-0 z-30 bg-deep text-white">
         <div className="mx-auto flex h-15 max-w-[1360px] items-center gap-4 px-4 sm:gap-5 sm:px-6">
           <Link href="/" aria-label="Waterline, overview" className="shrink-0">

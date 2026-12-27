@@ -1,14 +1,17 @@
 import { AccountForm } from "@/components/account-form";
+import { AiSpending } from "@/components/ai-spending";
 import { LimitsForm } from "@/components/limits-form";
 import { Page } from "@/components/page";
 import { Facts, PageHead, Panel } from "@/components/parts";
 import { SidePanel } from "@/components/side-panel";
 import { StartAgain } from "@/components/start-again";
+import { getDb } from "@/db";
 import { bankName } from "@/lib/banks";
 import type { Query } from "@/lib/filters";
 import { count, naira } from "@/lib/money";
 import { RULES } from "@/lib/rules";
 import { dayText, moment } from "@/lib/time";
+import { spending } from "@/server/ai/openrouter";
 import { requireViewer } from "@/server/auth";
 import { activityFor, peopleFor } from "@/server/records";
 import { myBooks } from "@/server/view";
@@ -23,7 +26,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     // Coming from one company, its limits are first.
     list = [...books].sort((a, b) => Number(b.id === company) - Number(a.id === company)),
     people = lead ? await peopleFor(v) : [],
-    log = lead ? await activityFor(v) : [];
+    log = lead ? await activityFor(v) : [],
+    ai = lead ? await spending(await getDb()) : null;
   return (
     <Page>
       <PageHead
@@ -97,6 +101,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <StartAgain />
               </Panel>
             )}
+            {ai && <AiSpending x={ai} />}
             <Panel title="What people did" flush>
               {log.length ? (
                 <ul className="rows max-h-[560px] overflow-y-auto" tabIndex={0} aria-label="What people did">

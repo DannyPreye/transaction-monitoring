@@ -21,13 +21,13 @@ export function ShareList({
     top = shown[0].percent;
   return (
     <>
-      <ul className="grid gap-1">
+      <ul className="grid grid-cols-1 gap-1">
         {shown.map((s) => (
           <li key={s.name} className="group relative -mx-2 rounded-md px-2 py-1.5 hover:bg-muted">
             <div className="flex items-baseline justify-between gap-3">
               <Link
                 href={addressFor({ company, type, q: s.name === "no name given" ? "" : s.name })}
-                className="cover min-w-0 truncate font-medium"
+                className="cover min-w-0 font-medium [overflow-wrap:anywhere]"
               >
                 {s.name}
               </Link>

@@ -295,6 +295,14 @@
     animation: land 0.35s var(--ease-out) both;
     animation-delay: calc(var(--i) * 3ms);
   }
+  @keyframes rise {
+    from {
+      scale: 0 1;
+    }
+    to {
+      scale: 0.94 1;
+    }
+  }
   @keyframes land {
     from {
       opacity: 0;
