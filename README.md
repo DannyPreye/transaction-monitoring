@@ -66,6 +66,9 @@ Capital's. Put `transaction_alerts.mbox` and `transaction_alerts_raw.csv` there 
 `pnpm exec tsx scripts/try-ai.ts` asks the real AI questions whose answers are known, and says which it got right. It
 costs a few cents.
 
+`node scripts/check-live.mjs` signs in to the live site, imports the emails there, compares every total and leaves the
+site as it was.
+
 ## Where things are
 
 | Folder                      | What it holds                                                                    |
