@@ -22,11 +22,11 @@ const PARTS: Part[] = [
 function Items({ x, part, plan }: { x: ShownInsight; part: Part["id"]; plan: boolean }) {
   const list: (Claim & Partial<Finding> & { level?: Insight["risks"][number]["level"] })[] = x.content[part];
   return (
-    <ul className={`grid gap-x-10 gap-y-6 ${list.length > 1 ? "md:grid-cols-2" : ""}`}>
+    <ul className={`grid gap-x-10 gap-y-6 ${list.length > 1 ? "md:grid-cols-2 print:grid-cols-2" : ""}`}>
       {list.map((c, i) => {
         const to = c.refs.map((r) => x.companyOf[r]).find(Boolean);
         return (
-          <li key={i} className="flex min-w-0 flex-col items-start">
+          <li key={i} className="flex min-w-0 break-inside-avoid flex-col items-start">
             {c.title && (
               <h3 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base">
                 {c.title}

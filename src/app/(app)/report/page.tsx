@@ -49,7 +49,7 @@ function Company({
         title={several ? b.name : "Where it stands"}
         note={`${standing(b)} ${given ? `${agree} of ${given} balances printed by the bank match our estimate.` : "The bank has printed no balance yet."}`}
       >
-        <div className="mb-7 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-5">
+        <div className="mb-7 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
           <Stat label="Cash, our estimate" value={naira(cashNow(b))} />
           <Stat label="Money in" value={naira(t.moneyIn)} note={count(t.countIn, "payment")} />
           <Stat label="Money out" value={naira(t.moneyOut)} note={count(t.countOut, "payment")} />
@@ -100,7 +100,7 @@ function Company({
           <p className="px-5 py-4">No alerts.</p>
         )}
       </Panel>
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 print:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 print:grid-cols-1">
         <Panel title="Day by day" flush>
           <Table className="max-sm:[&_:is(td,th)]:px-2 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
             <TableHeader>

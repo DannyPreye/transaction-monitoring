@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Attention } from "@/components/attention";
 import { CompanyTide } from "@/components/company-tide";
 import { DayBars } from "@/components/day-bars";
@@ -26,6 +27,8 @@ export default async function Overview() {
     entries = register(books),
     start = v.practice && v.role === "lead" ? <StartHere stages={await stages(v, alerts, now.held)} /> : null;
 
+  // For someone who watches one company, that company is the overview.
+  if (books.length === 1 && entries.length && v.role !== "lead") redirect(`/companies/${books[0].id}`);
   if (!entries.length)
     return (
       <Page>

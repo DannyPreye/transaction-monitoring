@@ -338,7 +338,14 @@
     padding: 0 !important;
     max-width: none !important;
   }
-  [data-slot="card"] {
+  /* Rows and charts stay whole. A long card may go on over the page. */
+  tr,
+  .sea,
+  h2 {
     break-inside: avoid;
+    break-after: auto;
+  }
+  h2 {
+    break-after: avoid;
   }
 }
