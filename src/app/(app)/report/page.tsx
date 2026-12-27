@@ -2,7 +2,7 @@ import Link from "next/link";
 import { InsightCard } from "@/components/insight-card";
 import { STATUS } from "@/components/alert-status";
 import { Page } from "@/components/page";
-import { BackLink, Level, LinkTabs, Nothing, PageHead, Panel, Stat } from "@/components/parts";
+import { BackLink, Fit, Level, LinkTabs, Nothing, PageHead, Panel, Stat } from "@/components/parts";
 import { PrintButton } from "@/components/print-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Key, Waterline } from "@/components/waterline";
@@ -102,7 +102,7 @@ function Company({
       </Panel>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 print:grid-cols-2">
         <Panel title="Day by day" flush>
-          <Table className="max-sm:text-meta max-sm:[&_:is(td,th)]:px-1.5 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
+          <Table className="max-sm:[&_:is(td,th)]:px-2 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Day</TableHead>
@@ -115,8 +115,12 @@ function Company({
               {b.days.slice(-31).map((d) => (
                 <TableRow key={d.day}>
                   <TableCell className="num pl-5">{dayShort(d.day)}</TableCell>
-                  <TableCell className="num text-right">{naira(d.moneyIn)}</TableCell>
-                  <TableCell className="num text-right">{naira(d.moneyOut)}</TableCell>
+                  <TableCell className="num text-right">
+                    <Fit kobo={d.moneyIn} />
+                  </TableCell>
+                  <TableCell className="num text-right">
+                    <Fit kobo={d.moneyOut} />
+                  </TableCell>
                   <TableCell
                     className={`num pr-5 text-right ${d.close < b.limits.floor ? "font-semibold text-risk" : ""}`}
                   >
@@ -128,7 +132,7 @@ function Company({
           </Table>
         </Panel>
         <Panel title="What money went on" flush>
-          <Table className="max-sm:text-meta max-sm:[&_:is(td,th)]:px-1.5 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
+          <Table className="max-sm:[&_:is(td,th)]:px-2 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Payee or purpose</TableHead>

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Match } from "@/server/find";
 import { Icon, type IconName } from "./icons";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "./ui/command";
@@ -20,7 +20,9 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
     [open, setOpen] = useState(false),
     [typed, setTyped] = useState(""),
     [found, setFound] = useState<{ for: string; matches: Match[] }>({ for: "", matches: [] }),
-    text = typed.trim();
+    text = typed.trim(),
+    looking = text.length > 1 && found.for !== text && !isQuestion(text),
+    hurry = useRef<string | null>(null);
 
   useEffect(() => {
     if (text.length < 2) return;
@@ -28,7 +30,14 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
       wait = setTimeout(async () => {
         try {
           const r = await fetch(`/api/find?q=${encodeURIComponent(text)}`, { signal: stop.signal });
-          setFound({ for: text, matches: r.ok ? await r.json() : [] });
+          const matches: Match[] = r.ok ? await r.json() : [];
+          setFound({ for: text, matches });
+          // Enter was pressed before the answer came, so go straight there.
+          if (hurry.current === text && matches[0]) {
+            setOpen(false);
+            setTyped("");
+            router.push(matches[0].href);
+          }
         } catch {
           // A newer search took over, or the connection dropped. Pages and questions still work.
         }
@@ -37,7 +46,7 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
       clearTimeout(wait);
       stop.abort();
     };
-  }, [text]);
+  }, [text, router]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const busy = (e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]");
@@ -92,14 +101,23 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
         title="Find or ask"
         description="Type a reference, a name, an amount or a question"
       >
-        <Command shouldFilter={false} loop>
+        <Command
+          shouldFilter={false}
+          loop
+          onKeyDown={(e) => {
+            // Without this, a reference typed quickly would go to AI as a question.
+            if (e.key !== "Enter" || !looking) return;
+            e.preventDefault();
+            hurry.current = text;
+          }}
+        >
           <CommandInput value={typed} onValueChange={setTyped} placeholder="A reference, name, amount or question" />
           <CommandList className="p-1.5">
             {isQuestion(text) && Ask}
             {records.length > 0 && (
               <CommandGroup heading="Records">
                 {records.map((m) => (
-                  <CommandItem key={m.href} value={m.href} onSelect={() => go(m.href)}>
+                  <CommandItem key={m.href} value={m.href} disabled={looking} onSelect={() => go(m.href)}>
                     <Icon name={m.icon} className={TONES[m.icon] ?? "text-muted-foreground"} />
                     <span className="min-w-0 flex-1">
                       <span className="num block truncate font-medium">{m.title}</span>
@@ -109,7 +127,8 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
                 ))}
               </CommandGroup>
             )}
-            {!isQuestion(text) && Ask}
+            {looking && !records.length && <p className="px-3 py-2.5 text-muted-foreground">Looking…</p>}
+            {!isQuestion(text) && !looking && Ask}
             {!text && questions.length > 0 && (
               <CommandGroup heading="Try asking">
                 {questions.map((q) => (

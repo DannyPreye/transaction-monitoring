@@ -49,7 +49,8 @@ export function DayBars({
       setDrag(null);
     };
   return (
-    <div className="pl-[60px]">
+    // A phone has no room for a margin, so there the scale is written above the bars and each day is wide enough to tap.
+    <div className="max-sm:pt-5 sm:pl-[60px]">
       <div
         className="relative touch-pan-y select-none"
         ref={box}
@@ -78,10 +79,10 @@ export function DayBars({
           moved.current = false;
         }}
       >
-        <span className="depth right-full pr-2 text-muted-foreground" style={{ top: 6 }}>
+        <span className="depth text-muted-foreground max-sm:-top-3 max-sm:left-0 sm:top-1.5 sm:right-full sm:pr-2">
           {nairaShort(most)}
         </span>
-        <span className="depth right-full pr-2 text-muted-foreground" style={{ top: half * 2 - 4 }}>
+        <span className="depth right-full pr-2 text-muted-foreground max-sm:hidden" style={{ top: half * 2 - 4 }}>
           {nairaShort(most)}
         </span>
         <div className="flex" style={{ height: half * 2 + 2 }}>

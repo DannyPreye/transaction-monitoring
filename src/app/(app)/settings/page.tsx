@@ -67,7 +67,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 .join(". ")}
             >
               {lead ? (
-                <LimitsForm key={JSON.stringify(b.limits)} companyId={b.id} limits={b.limits} />
+                <LimitsForm companyId={b.id} limits={b.limits} />
               ) : (
                 <Facts items={RULES.map((r) => [r.name, r.about(b.limits)])} />
               )}

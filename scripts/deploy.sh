@@ -13,8 +13,12 @@ if ls -a | grep -E '^\.env' | grep -qv '^\.env\.example$'; then
   exit 1
 fi
 
-# Cloudflare's bundler cannot follow pnpm's links, so packages go in one flat folder.
-pnpm install --frozen-lockfile --config.node-linker=hoisted
+# Cloudflare's bundler cannot follow pnpm's links, so packages go in one flat folder. Only when they have changed.
+lock=$(sha256sum pnpm-lock.yaml | cut -c1-64)
+if [ "$(cat node_modules/.installed 2>/dev/null)" != "$lock" ]; then
+  pnpm install --prefer-offline --config.node-linker=hoisted
+  echo "$lock" > node_modules/.installed
+fi
 rm -rf .next .open-next
 ./node_modules/.bin/opennextjs-cloudflare build
 node scripts/check-build.mjs .open-next "$private"

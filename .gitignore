@@ -21,3 +21,4 @@ npm-debug.log*
 
 # Ark Capital's own files. The tests read them from here when they are present.
 /dataset/
+.data-e2e/

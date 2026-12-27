@@ -8,7 +8,7 @@ import { Icon } from "@/components/icons";
 import { InsightCard } from "@/components/insight-card";
 import { NoteForm, NoteList } from "@/components/notes";
 import { Deep, Page } from "@/components/page";
-import { BackLink, Facts, LinkButton, Nothing, Panel, Stat } from "@/components/parts";
+import { BackLink, Facts, Fit, LinkButton, Nothing, Panel, Stat } from "@/components/parts";
 import { RefChip } from "@/components/ref-chip";
 import { ShareList } from "@/components/share-list";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -132,31 +132,37 @@ export default async function Company({ params }: { params: Promise<{ id: string
                 <DayBars blocks={blocks(b.days)} half={72} filters={{ company: id }} />
                 <details className="mt-5">
                   <summary className="link w-fit">Show the figures for each day</summary>
-                  <div className="mt-3 -mx-5">
-                    <Table>
+                  <div className="-mx-5 mt-3">
+                    <Table className="max-sm:[&_:is(td,th)]:px-2 max-sm:[&_:is(td,th):first-child]:pl-4 max-sm:[&_:is(td,th):last-child]:pr-4">
                       <TableHeader>
                         <TableRow>
                           <TableHead>Day</TableHead>
                           <TableHead className="text-right">In</TableHead>
                           <TableHead className="text-right">Out</TableHead>
-                          <TableHead className="text-right">Net</TableHead>
-                          <TableHead className="text-right">Lowest cash</TableHead>
-                          <TableHead className="text-right">Cash at the end</TableHead>
+                          <TableHead className="text-right max-sm:hidden">Net</TableHead>
+                          <TableHead className="text-right">Lowest</TableHead>
+                          <TableHead className="text-right">At the end</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {b.days.map((d) => (
                           <TableRow key={d.day}>
                             <TableCell className="num">{dayShort(d.day)}</TableCell>
-                            <TableCell className="num text-right">{naira(d.moneyIn)}</TableCell>
-                            <TableCell className="num text-right">{naira(d.moneyOut)}</TableCell>
-                            <TableCell className="num text-right">{nairaChange(d.net)}</TableCell>
+                            <TableCell className="num text-right">
+                              <Fit kobo={d.moneyIn} />
+                            </TableCell>
+                            <TableCell className="num text-right">
+                              <Fit kobo={d.moneyOut} />
+                            </TableCell>
+                            <TableCell className="num text-right max-sm:hidden">{nairaChange(d.net)}</TableCell>
                             <TableCell
                               className={`num text-right ${d.low < b.limits.floor ? "font-semibold text-risk" : ""}`}
                             >
-                              {naira(d.low)}
+                              <Fit kobo={d.low} />
                             </TableCell>
-                            <TableCell className="num text-right">{naira(d.close)}</TableCell>
+                            <TableCell className="num text-right">
+                              <Fit kobo={d.close} />
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

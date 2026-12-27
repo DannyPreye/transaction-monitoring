@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { naira, type Direction, type Kobo } from "@/lib/money";
+import { naira, nairaShort, type Direction, type Kobo } from "@/lib/money";
 import type { Severity } from "@/lib/rules";
 import { Icon, type IconName } from "./icons";
 import { Badge } from "./ui/badge";
@@ -137,6 +137,14 @@ export function Panel({
     </Card>
   );
 }
+
+/** An exact amount, or a short one where a phone has no room for it. */
+export const Fit = ({ kobo }: { kobo: number }) => (
+  <>
+    <span className="sm:hidden">{nairaShort(kobo)}</span>
+    <span className="max-sm:hidden">{naira(kobo)}</span>
+  </>
+);
 
 /** Says plainly that there is nothing here, and what will change that. */
 export function Nothing({
