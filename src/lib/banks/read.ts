@@ -1,6 +1,6 @@
 import { addressOf, insideForward, isFrom, readable, type Email } from "../mail";
 import { parseAmount, parseBalance, type Direction, type Kobo } from "../money";
-import { parseBankTime } from "../time";
+import { moment, parseBankTime } from "../time";
 import { ANY_BANK, BANKS } from "./index";
 import type { Bank } from "./types";
 
@@ -115,12 +115,26 @@ export const purposeOf = (about: string | null) =>
 
 const said = (v: string | null) => (v ? `“${v.length > 60 ? `${v.slice(0, 57)}…` : v}”` : "nothing");
 
+const DAY = 24 * 60 * 60_000;
+/**
+ * An alert is sent after its payment. A value date can be some days ahead, so a month is allowed, but a later date is
+ * wrong, however good it looks. An export can itself be dated ahead of today, so today only rules out the absurd.
+ */
+export function dateProblem(when: Date, sentAt: Date | null) {
+  if (sentAt && when.getTime() > sentAt.getTime() + 31 * DAY)
+    return `It is dated ${moment(when)}, long after the email was sent on ${moment(sentAt)}.`;
+  return when.getTime() > Date.now() + 366 * DAY ? `It is dated ${moment(when)}, more than a year from now.` : null;
+}
+
 /** Reads one email. Every rule here is ordinary code: AI is never asked what an email says. */
-export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body">): Reading {
+export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body" | "sentAt">): Reading {
   const outer = readable(email),
     inside = insideForward(outer),
     from = inside?.from ?? email.from,
-    subject = inside ? inside.subject || email.subject.replace(/^(?:\s*(?:fwd?|re):\s*)+/i, "") : email.subject,
+    subject = (inside ? inside.subject || email.subject.replace(/^(?:\s*(?:fwd?|re):\s*)+/i, "") : email.subject).slice(
+      0,
+      500,
+    ),
     text = inside?.text ?? outer,
     forwardedBy = inside ? addressOf(email.from) : null;
   const known = BANKS.find((b) => b.domains.some((d) => isFrom(from, d))),
@@ -198,12 +212,18 @@ export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body
     if (a.ok) parts.amount = a.kobo;
     else if (a.why === "currency") hold("currency", `Its amount is ${said(money.value)}. Only naira can be recorded.`);
     else if (a.why === "not-positive") hold("amount", `Its amount is ${said(money.value)}, which is not above zero.`);
+    else if (a.why === "too-large") hold("amount", `Its amount is ${said(money.value)}, over ₦1 trillion.`);
     else hold("amount", `Its amount cannot be read. It says ${said(money.value)}.`);
   }
 
-  const when = time.value && !time.clash ? parseBankTime(time.value) : null;
-  if (when) parts.occurredAt = when;
-  else hold("details", time.clash ? "It gives two different dates." : `Its date and time read ${said(time.value)}.`);
+  const when = time.value && !time.clash ? parseBankTime(time.value) : null,
+    late = when && dateProblem(when, email.sentAt);
+  if (when && !late) parts.occurredAt = when;
+  else
+    hold(
+      "details",
+      late || (time.clash ? "It gives two different dates." : `Its date and time read ${said(time.value)}.`),
+    );
 
   const ref = reference.value?.replace(/\s+/g, "").toUpperCase() ?? "";
   if (!reference.clash && !NOTHING.test(ref) && /^[A-Z0-9][A-Z0-9/._-]{1,63}$/.test(ref)) parts.reference = ref;

@@ -8,10 +8,9 @@ import { SourceEmail } from "@/components/source-email";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bankName } from "@/lib/banks";
-import { readAlert } from "@/lib/banks/read";
 import { naira, signed } from "@/lib/money";
 import { HOLDS, RESULTS } from "@/lib/results";
-import { unpack } from "@/lib/stored";
+import { readStored, unpack } from "@/lib/stored";
 import { forInput, moment, momentShort } from "@/lib/time";
 import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
@@ -71,7 +70,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
         ? book?.refused.find((x) => x.accountId === account.id && x.reference === said.reference)
         : undefined,
     held = e.result === "held",
-    says = readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body }).result,
+    says = readStored(e).result,
     old = had ?? refused,
     hint =
       held && book && account && said.occurredAt && e.reason !== "conflict" && e.reason !== "early"

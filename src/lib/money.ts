@@ -7,7 +7,10 @@ const FOREIGN =
 const AMOUNT =
   /^([-−+]?) ?(?:NGN|₦|=N=|N)? ?([-−+]?) ?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?: ?(?:NGN|naira))?(?: ?(CR|DR))?$/i;
 
-export type Amount = { ok: true; kobo: Kobo } | { ok: false; why: "currency" | "unreadable" | "not-positive" };
+export type Amount =
+  { ok: true; kobo: Kobo } | { ok: false; why: "currency" | "unreadable" | "not-positive" | "too-large" };
+/** ₦1 trillion. No single payment is above it, and sums of amounts below it stay exact. */
+const MOST = 1e14;
 
 function parse(said: string): Amount {
   const t = said.replace(/[\s\u00a0\u2007\u202f]+/g, " ").trim();
@@ -15,7 +18,7 @@ function parse(said: string): Amount {
   const m = AMOUNT.exec(t);
   if (!m) return { ok: false, why: "unreadable" };
   const kobo = Number(m[3].replaceAll(",", "")) * 100 + Number((m[4] ?? "").padEnd(2, "0"));
-  if (!Number.isSafeInteger(kobo)) return { ok: false, why: "unreadable" };
+  if (kobo > MOST) return { ok: false, why: "too-large" };
   const below = /[-−]/.test(m[1] + m[2]) || m[5]?.toUpperCase() === "DR";
   return { ok: true, kobo: below ? -kobo : kobo };
 }

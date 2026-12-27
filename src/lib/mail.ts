@@ -1,4 +1,5 @@
 import { MAX_BYTES } from "./size";
+import { parseBankTime } from "./time";
 import Papa from "papaparse";
 import PostalMime from "postal-mime";
 
@@ -52,8 +53,11 @@ export function splitMbox(binary: string): string[] {
 const address = (a: { name?: string; address?: string } | undefined) =>
   a?.address ? (a.name ? `${a.name} <${a.address}>` : a.address) : "";
 
-async function openMessage(raw: Uint8Array): Promise<Email> {
-  const m = await PostalMime.parse(raw),
+/** A real email has a handful of parts. Thousands of separators are an attempt to keep the app busy. */
+const MOST_PARTS = 500;
+async function openMessage(raw: string): Promise<Email> {
+  if ((raw.match(/^--/gm)?.length ?? 0) > MOST_PARTS) throw new Error("Too many parts");
+  const m = await PostalMime.parse(Buffer.from(raw, "latin1")),
     plain = m.text?.trim() ? m.text : "",
     // Some banks send a plain part that only says "open this in a browser". The figures are then in the HTML.
     html = m.html && (!plain || !/^[^:\n]{2,40}:.*\d/m.test(plain)) ? m.html : "";
@@ -93,7 +97,8 @@ function openCsv(text: string): MailFile {
   data.slice(1).forEach((row, i) => {
     const cell = (part: string) => (at[part] >= 0 ? (row[at[part]] ?? "").trim() : ""),
       body = cell("body").replaceAll("\0", ""),
-      sent = cell("sentAt") ? new Date(cell("sentAt")) : null;
+      // Numbers alone are day first, as everywhere else here.
+      sent = cell("sentAt") ? (parseBankTime(cell("sentAt")) ?? new Date(cell("sentAt"))) : null;
     if (!cell("from") || !body)
       return void file.broken.push({
         position: i + 1,
@@ -145,7 +150,7 @@ export async function openFile(bytes: Uint8Array): Promise<MailFile> {
   if (messages.length > MAX_EMAILS) throw new BadFile("That file has over 5,000 emails. Split it first.");
   for (const [i, raw] of messages.entries()) {
     try {
-      const email = await openMessage(Buffer.from(raw, "latin1"));
+      const email = await openMessage(raw);
       if (!email.from) file.broken.push({ position: i + 1, why: "This email does not say who sent it." });
       else if (!email.body.trim()) file.broken.push({ position: i + 1, why: "This email has no text." });
       else file.emails.push({ ...email, position: i + 1 });
@@ -167,22 +172,56 @@ const NAMED: Record<string, string> = {
   mdash: "—",
   hellip: "…",
 };
-/** Turns HTML into the lines a person would see. Table cells stay on one line, so labels keep their values. */
+const HIDDEN = ["style", "script", "head", "title"],
+  NEW_LINE = new Set(
+    "br p div tr table tbody thead ul ol li h1 h2 h3 h4 h5 h6 blockquote section article hr body html".split(" "),
+  );
+/**
+ * Turns HTML into the lines a person would see. Table cells stay on one line, so labels keep their values. It goes
+ * through the text once and never looks for the same missing end twice, so no email can make it slow.
+ */
 export function htmlToText(html: string) {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(style|script|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/t[dh]\s*>\s*(?=<t[dh]\b)/gi, "\t")
-    .replace(
-      /<\/?(?:p|div|tr|table|tbody|thead|ul|ol|li|h[1-6]|blockquote|section|article|hr|body|html)\b[^>]*>/gi,
-      "\n",
-    )
-    .replace(/<[^>]+>/g, "")
+  const out: string[] = [],
+    missing = new Set<string>(),
+    /** Where this next appears, or nowhere. */
+    find = (what: RegExp, from: number) => {
+      if (missing.has(what.source)) return null;
+      what.lastIndex = from;
+      const m = what.exec(html);
+      if (!m) missing.add(what.source);
+      return m && { start: m.index, end: m.index + m[0].length };
+    };
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    out.push(html.slice(at, open < 0 ? undefined : open).replace(/[\r\n\t]+/g, " "));
+    if (open < 0) break;
+    const comment = html.startsWith("<!--", open) ? find(/-->/g, open + 4) : null,
+      close = comment ?? find(/>/g, open + 2);
+    if (!close) {
+      out.push(html.slice(open).replace(/[\r\n\t]+/g, " "));
+      break;
+    }
+    at = close.end;
+    if (comment) continue;
+    const [, slash, name = ""] = /^<(\/?)([a-z][a-z0-9]*)?/i.exec(html.slice(open, open + 20))!,
+      tag = name.toLowerCase();
+    if (!slash && HIDDEN.includes(tag)) at = find(new RegExp(`</${tag}\\s*>`, "gi"), at)?.end ?? at;
+    else if (NEW_LINE.has(tag)) out.push("\n");
+    else if (slash && (tag === "td" || tag === "th")) {
+      const cell = /\s*<t[dh]\b/iy;
+      cell.lastIndex = at;
+      if (cell.test(html)) {
+        out.push("\t");
+        at = html.indexOf("<", at);
+      }
+    }
+  }
+  return out
+    .join("")
     .replace(/&#x([0-9a-f]{1,6});/gi, (m, n) => point(parseInt(n, 16), m))
     .replace(/&#(\d{1,7});/g, (m, n) => point(Number(n), m))
-    .replace(/&([a-z]+);/gi, (m, n) => NAMED[n.toLowerCase()] ?? m)
+    .replace(/&([a-z]{2,8});/gi, (m, n) => NAMED[n.toLowerCase()] ?? m)
     .replace(/[ \u00a0]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")

@@ -3,13 +3,12 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { BANKS, bankName } from "@/lib/banks";
-import { partyIn, type Parts, type Whole } from "@/lib/banks/read";
+import { dateProblem, partyIn, type Parts, type Whole } from "@/lib/banks/read";
 import type { Entry } from "@/lib/ledger";
 import { limitsSchema } from "@/lib/limits";
 import { count, naira, parseAmount, type Kobo } from "@/lib/money";
-import { unpack } from "@/lib/stored";
+import { readStored, unpack } from "@/lib/stored";
 import { dayText, parseBankTime, startOf } from "@/lib/time";
-import { readAlert } from "@/lib/banks/read";
 import { assertLead, companyFor, isId, NotFound, Refused, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
 import { asFailed, asTransaction, differences, recordsFor } from "./importing";
@@ -42,7 +41,11 @@ export const nairaInput = (what: string) =>
       ctx.addIssue({
         code: "custom",
         message:
-          a.why === "not-positive" ? "Enter an amount above zero." : "Enter an amount in naira, such as 450,000.",
+          a.why === "not-positive"
+            ? "Enter an amount above zero."
+            : a.why === "too-large"
+              ? "Enter an amount below ₦1 trillion."
+              : "Enter an amount in naira, such as 450,000.",
       });
       return z.NEVER;
     });
@@ -164,7 +167,7 @@ async function readAgain(tx: Db, v: Viewer, domain: string, bank: string, last4:
     );
   if (!waiting.length) return 0;
   const again = waiting
-      .map((e) => ({ e, reading: readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body }) }))
+      .map((e) => ({ e, reading: readStored(e) }))
       .sort(
         (a, b) =>
           Number(!!a.reading.forwardedBy) - Number(!!b.reading.forwardedBy) ||
@@ -248,6 +251,9 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
           input: x.occurredAt,
         },
       ]);
+    // A person may know better than the email's own date, but not that a payment is years away.
+    const late = dateProblem(x.occurredAt, null);
+    if (late) throw new z.ZodError([{ code: "custom", path: ["occurredAt"], message: late, input: x.occurredAt }]);
     const about = x.about || said.about,
       parts: Whole = {
         bank: a.bank,
@@ -312,7 +318,7 @@ export async function replaceWithHeld(db: Db, v: Viewer, id: unknown, raw: unkno
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId),
       e = await heldEmail(tx, v, id),
-      reading = readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body });
+      reading = readStored(e);
     if (e.reason !== "conflict" || (reading.result !== "alert" && reading.result !== "failed"))
       throw new Refused("This email cannot replace a record.");
     const p = reading.parts as Whole,
@@ -372,7 +378,7 @@ export async function replaceWithHeld(db: Db, v: Viewer, id: unknown, raw: unkno
       if (!old || old === e.id) continue;
       // Read against the new record, so that it says how the two differ if somebody takes it up again.
       const [o] = await tx.select().from(s.emails).where(eq(s.emails.id, old)),
-        its = readAlert({ from: o.sender, subject: o.subject, html: o.html, body: o.body }),
+        its = readStored(o),
         now = (await recordsFor(tx, v.institutionId, house.domain, [its])).decide(its);
       await tx
         .update(s.emails)

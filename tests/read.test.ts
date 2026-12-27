@@ -19,8 +19,8 @@ const alertA = (over: Record<string, string | null> = {}) =>
     .filter(([, v]) => v !== null)
     .map(([k, v]) => `${k}: ${v}`)
     .join("\n");
-const read = (body: string, from = A, subject = "Bank A Alert", html = false) =>
-  readAlert({ from, subject, html, body });
+const read = (body: string, from = A, subject = "Bank A Alert", html = false, sentAt: Date | null = null) =>
+  readAlert({ from, subject, html, body, sentAt });
 
 describe("money", () => {
   it.each([
@@ -47,6 +47,11 @@ describe("money", () => {
     expect(parseAmount("$5,000.00")).toEqual({ ok: false, why: "currency" });
     expect(parseAmount("NGN 0.00")).toEqual({ ok: false, why: "not-positive" });
     expect(parseAmount("NGN -500.00")).toEqual({ ok: false, why: "not-positive" });
+  });
+  it("refuses amounts too large to be one payment, or to add up exactly", () => {
+    expect(parseAmount("NGN 1,000,000,000,000.00")).toEqual({ ok: true, kobo: 1e14 });
+    expect(parseAmount("NGN 1,000,000,000,000.01")).toEqual({ ok: false, why: "too-large" });
+    expect(parseAmount("9".repeat(400))).toEqual({ ok: false, why: "too-large" });
   });
   it("reads an overdrawn balance", () => {
     expect(parseBalance("NGN -500.00")).toEqual({ ok: true, kobo: -50_000 });
@@ -147,6 +152,20 @@ describe("reading an alert", () => {
   it("holds an email whose subject and message disagree", () => {
     expect(read(alertA(), A, "Bank A Credit Alert - Acct *1234")).toMatchObject({ result: "held", reason: "details" });
     expect(read(alertA(), A, "Bank A Debit Alert - Acct *4321")).toMatchObject({ result: "held", reason: "details" });
+  });
+  it("holds a payment dated long after its own email, or years ahead", () => {
+    const sent = new Date("2026-12-29T12:32:00+01:00"),
+      on = (date: string, at: Date | null) =>
+        read(alertA({ "Transaction Date": `${date} 12:30 WAT` }), A, "Bank A Alert", false, at);
+    expect(on("29-Dec-2026", sent)).toMatchObject({ result: "alert" });
+    expect(on("22-Dec-2026", sent)).toMatchObject({ result: "alert" });
+    // Banks give value dates a few days ahead.
+    expect(on("02-Jan-2027", sent)).toMatchObject({ result: "alert" });
+    expect(on("29-Dec-2062", sent)).toMatchObject({ result: "held", reason: "details", parts: { occurredAt: null } });
+    expect(on("30-Jan-2027", sent)).toMatchObject({
+      why: "It is dated 30 Jan 2027, 12:30, long after the email was sent on 29 Dec 2026, 12:32.",
+    });
+    expect(on("29-Dec-2062", null)).toMatchObject({ result: "held", reason: "details" });
   });
   it("holds an email that gives two amounts", () =>
     expect(read(`${alertA()}\nAmount: NGN 9,000,000.00`)).toMatchObject({ result: "held", reason: "amount" }));
