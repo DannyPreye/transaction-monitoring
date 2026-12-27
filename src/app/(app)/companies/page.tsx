@@ -4,7 +4,6 @@ import { Page } from "@/components/page";
 import { LinkButton, Nothing, PageHead, Panel } from "@/components/parts";
 import { SidePanel } from "@/components/side-panel";
 import { count } from "@/lib/money";
-import { dayOf } from "@/lib/time";
 import { requireViewer } from "@/server/auth";
 import { myAlerts, myBanks, myBooks } from "@/server/view";
 
@@ -25,18 +24,25 @@ export default async function Companies() {
         }
         actions={
           lead && (
-            <SidePanel
-              label="Add a company or account"
-              icon="plus"
-              title="Add a company or account"
-              intro="Notifications that were waiting for this account are read as soon as it is added."
-            >
-              <AccountForm
-                companies={books.map((b) => ({ id: b.id, name: b.name }))}
-                banks={banks.map((b) => b.name)}
-                openedOn={books[0]?.openedOn ?? dayOf(new Date())}
-              />
-            </SidePanel>
+            <>
+              <LinkButton href="/companies/new" icon="plus">
+                Add a company
+              </LinkButton>
+              {books.length > 0 && (
+                <SidePanel
+                  label="Add a bank account"
+                  icon="bank"
+                  variant="outline"
+                  title="Add a bank account"
+                  intro="Notifications that were waiting for this account are read as soon as it is added."
+                >
+                  <AccountForm
+                    companies={books.map((b) => ({ id: b.id, name: b.name }))}
+                    banks={banks.map((b) => b.name)}
+                  />
+                </SidePanel>
+              )}
+            </>
           )
         }
       />
@@ -49,13 +55,14 @@ export default async function Companies() {
             title="No companies yet"
             action={
               lead && (
-                <LinkButton href="/import" icon="upload">
-                  Import notifications
+                <LinkButton href="/import" icon="upload" variant="outline">
+                  Load the bank’s files first
                 </LinkButton>
               )
             }
           >
-            Import the bank’s notifications, and the app lists the accounts it finds in them for you to confirm.
+            Add one with its bank account and thresholds. Or load the bank’s files first, and the app lists the accounts
+            it finds in them for you to confirm.
           </Nothing>
         </Panel>
       )}

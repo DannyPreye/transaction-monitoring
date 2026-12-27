@@ -4,11 +4,14 @@ import { Attention } from "@/components/attention";
 import { CashFlow } from "@/components/cash-flow";
 import { Entries } from "@/components/entries";
 import { Gauge } from "@/components/gauge";
+import { StartForm } from "@/components/company-edit";
+import { Icon } from "@/components/icons";
 import { InsightBrief } from "@/components/insight-card";
 import { Kpis } from "@/components/kpis";
+import { Loader } from "@/components/loader";
 import { NoteForm, NoteList } from "@/components/notes";
 import { Deep, Page } from "@/components/page";
-import { DeepLink, Facts, LinkButton, Nothing, Panel } from "@/components/parts";
+import { DeepLink, Facts, Nothing, Panel } from "@/components/parts";
 import { RefChip } from "@/components/ref-chip";
 import { SpentOn } from "@/components/spent-on";
 import { bankName } from "@/lib/banks";
@@ -17,8 +20,8 @@ import { dayOf, dayText, momentShort } from "@/lib/time";
 import { cashNow, room, standing } from "@/lib/words";
 import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
-import { notesFor, orMissing } from "@/server/records";
-import { chartOf, chip, myAlerts, myBooks, oneBook, register } from "@/server/view";
+import { heldAbout, notesFor, orMissing } from "@/server/records";
+import { chartOf, chip, myAlerts, myBanks, myBooks, oneBook, register } from "@/server/view";
 
 export const metadata = { title: "Company profile" };
 
@@ -26,7 +29,14 @@ export default async function Company({ params }: { params: Promise<{ id: string
   const { id } = await params,
     v = await requireViewer(`/companies/${id}`),
     b = await orMissing(oneBook(v, id)),
-    [alerts, notes, all] = await Promise.all([myAlerts(v), notesFor(v, { companyId: id }), myBooks(v)]),
+    lead = v.role === "lead",
+    [alerts, notes, all, held, banks] = await Promise.all([
+      myAlerts(v),
+      notesFor(v, { companyId: id }),
+      myBooks(v),
+      heldAbout(v, b),
+      myBanks(v),
+    ]),
     mine = alerts.filter((a) => a.companyId === id),
     insight = await shownInsight(v, all, alerts, id),
     left = room(b),
@@ -51,35 +61,84 @@ export default async function Company({ params }: { params: Promise<{ id: string
               </p>
             </div>
           </div>
-          {last && (
-            <div className="flex flex-wrap gap-2.5">
-              <DeepLink href={`/insights?about=${id}`} icon="compass">
-                AI insight
-              </DeepLink>
-              <DeepLink href={`/report?company=${id}`} icon="file">
-                Company report
-              </DeepLink>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2.5">
+            {last && (
+              <>
+                <DeepLink href={`/insights?about=${id}`} icon="compass">
+                  AI insight
+                </DeepLink>
+                <DeepLink href={`/report?company=${id}`} icon="file">
+                  Company report
+                </DeepLink>
+              </>
+            )}
+            {lead && (
+              <>
+                {last && (
+                  <DeepLink href={`/import?company=${id}`} icon="upload">
+                    Load more
+                  </DeepLink>
+                )}
+                <DeepLink href={`/companies/${id}/edit`} icon="edit">
+                  Edit
+                </DeepLink>
+              </>
+            )}
+          </div>
         </div>
         {last && <Kpis books={[b]} alerts={mine} company={id} />}
       </Deep>
       <Page className="pt-4 lg:pt-4">
-        {!last ? (
-          <Panel>
-            <Nothing
-              icon="tide"
-              title="No transactions yet"
-              action={
-                v.role === "lead" && (
-                  <LinkButton href="/import" icon="upload">
-                    Import notifications
-                  </LinkButton>
-                )
+        {held.early.map(({ account: a, n, first, worked }) => (
+          <Panel
+            key={a.id}
+            className="mb-4 border-amber/40 bg-amber-wash"
+            title={`${count(n, "payment")} not counted yet`}
+            note={`${n === 1 ? "It is" : "They are"} from before ${dayText(a.openedOn)}, the day the opening balance of ${bankName(a.bank)} ••${a.last4} is for. To count ${n === 1 ? "it" : "them"}, start the account earlier.`}
+          >
+            <StartForm
+              // Drawn afresh when another file changes what it suggests.
+              key={`${n}${worked?.opening}`}
+              id={a.id}
+              opening={worked && worked.opening >= 0 ? (worked.opening / 100).toLocaleString("en-US") : ""}
+              openedOn={worked?.day ?? dayOf(first)}
+              hint={
+                worked
+                  ? `Worked out from the first balance the bank gives. ${worked.fits} of ${worked.given} agree with it. Check it against a statement`
+                  : "The balance before the first of these payments"
               }
-            >
-              This company starts at {naira(b.opening)} on {dayText(b.openedOn)}. Its history appears after an import.
-            </Nothing>
+            />
+          </Panel>
+        ))}
+        {held.total > held.early.reduce((a, x) => a + x.n, 0) && (
+          <Link
+            href="/held"
+            className="mb-4 flex items-center gap-3 rounded-xl border border-amber/30 bg-amber-wash px-4 py-3 hover:border-amber"
+          >
+            <Icon name="inbox" className="shrink-0 text-amber" />
+            <span className="font-semibold">
+              {count(held.total - held.early.reduce((a, x) => a + x.n, 0), "notification")} about this company to review
+            </span>
+          </Link>
+        )}
+        {!last ? (
+          <Panel
+            title={lead ? "Load its transactions" : "No transactions yet"}
+            note={`It starts with ${naira(b.opening)} on ${dayText(b.openedOn)}. Everything on this page fills in from what is loaded.`}
+          >
+            {lead ? (
+              <Loader
+                stay
+                banks={banks.map((x) => x.name)}
+                accounts={b.accounts.map((a) => ({
+                  id: a.id,
+                  label: `${bankName(a.bank)} ••${a.last4}`,
+                  bank: a.bank,
+                }))}
+              />
+            ) : (
+              <Nothing icon="tide" title="Nothing has been loaded for this company" />
+            )}
           </Panel>
         ) : (
           <div className="grid grid-cols-1 gap-4">
@@ -93,8 +152,8 @@ export default async function Company({ params }: { params: Promise<{ id: string
             <Panel
               title="Liquidity"
               action={
-                v.role === "lead" && (
-                  <Link href={`/settings?company=${id}`} className="link">
+                lead && (
+                  <Link href={`/companies/${id}/edit`} className="link">
                     Change the thresholds
                   </Link>
                 )

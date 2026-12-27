@@ -49,3 +49,6 @@ export const HOLDS: Record<HoldReason, string> = {
   early: "From before the opening balance",
   conflict: "Contradicts what is recorded",
 };
+
+/** What one entry of an imported file is called. */
+export const ENTRY = { mbox: "email", csv: "email", eml: "email", table: "row", pasted: "notification" };

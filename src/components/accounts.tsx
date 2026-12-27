@@ -86,7 +86,7 @@ export function Accounts({
     <Panel
       id="accounts"
       title={title}
-      note="Estimated balances are worked out from the transactions. Bank-reported ones are what the bank wrote in its emails."
+      note="Estimated balances are worked out from the transactions. Bank-reported ones are what the bank wrote."
       flush
     >
       <div className="@max-5xl:hidden">

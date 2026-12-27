@@ -3,7 +3,7 @@ import { Page } from "@/components/page";
 import { BackLink, LinkButton, Money, PageHead, Panel } from "@/components/parts";
 import type { Query } from "@/lib/filters";
 import { count } from "@/lib/money";
-import { BECAME, RESULTS, type Became } from "@/lib/results";
+import { BECAME, ENTRY, RESULTS, type Became } from "@/lib/results";
 import { moment } from "@/lib/time";
 import { requireLead } from "@/server/auth";
 import { importWith, orMissing } from "@/server/records";
@@ -26,6 +26,7 @@ export default async function ImportResult({
   const [{ id }, q] = await Promise.all([params, searchParams]),
     v = await requireLead(`/import/${id}`),
     file = await orMissing(importWith(v, id)),
+    what = ENTRY[file.format],
     counts = Object.fromEntries(BECAME.map((r) => [r, file.lines.filter((l) => l.result === r).length])) as Record<
       Became,
       number
@@ -44,10 +45,10 @@ export default async function ImportResult({
       <PageHead
         title={
           counts.posted
-            ? `${count(counts.posted, "new transaction")} from ${count(file.lines.length, "email")}`
+            ? `${count(counts.posted, "new transaction")} from ${count(file.lines.length, what)}`
             : copies === file.lines.length
-              ? "Nothing new: every email was already here"
-              : `No new transactions from ${count(file.lines.length, "email")}`
+              ? `Nothing new: every ${what} was already here`
+              : `No new transactions from ${count(file.lines.length, what)}`
         }
         sub={`${file.fileName}, ${moment(file.importedAt)}${file.by ? `, ${file.by}` : ""}`}
         actions={
@@ -63,11 +64,14 @@ export default async function ImportResult({
           </>
         }
       />
-      <Panel title="What became of each email" note="One square for each email, in the order they are in the file">
+      <Panel
+        title={`What became of each ${what}`}
+        note={`One square for each ${what}, in the order they are in the file`}
+      >
         <div className="tray flex flex-wrap gap-[3px]">
           {file.lines.slice(0, 2000).map((l, i) => {
             const href = to(l),
-              label = `Email ${l.position}: ${RESULTS[l.result].one}${l.reference ? `, ${l.reference}` : ""}`,
+              label = `${what[0].toUpperCase()}${what.slice(1)} ${l.position}: ${RESULTS[l.result].one}${l.reference ? `, ${l.reference}` : ""}`,
               dim = show && l.result !== show ? "opacity-20" : "";
             return href ? (
               <Link
@@ -105,7 +109,7 @@ export default async function ImportResult({
           ))}
         </ul>
       </Panel>
-      <Panel className="mt-4" flush title={show ? RESULTS[show].many : "Every email"}>
+      <Panel className="mt-4" flush title={show ? RESULTS[show].many : `Every ${what}`}>
         <ul className="rows">
           {rows.map((l) => {
             const href = to(l);
@@ -121,7 +125,9 @@ export default async function ImportResult({
                       {l.subject || "No subject"}
                     </Link>
                   ) : (
-                    <span className="font-semibold">This entry could not be opened</span>
+                    <span className="font-semibold">
+                      {l.result === "unreadable" ? "This entry is not a transaction" : "No longer here"}
+                    </span>
                   )}
                   <p className="text-meta text-muted-foreground [overflow-wrap:anywhere]">
                     {l.waited && l.result !== "held" && "It waited for review at first. "}

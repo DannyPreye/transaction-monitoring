@@ -122,7 +122,7 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
                         <DropdownMenuSeparator />
                         <DropdownMenuItem className="min-h-10 gap-2.5 px-2.5" onSelect={() => setMaking(open.id)}>
                           <Icon name="plus" />
-                          Load another portfolio
+                          New portfolio
                         </DropdownMenuItem>
                       </>
                     )}
@@ -173,7 +173,7 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
                   ))}
                 </SidebarMenu>
               </SidebarGroup>
-              {companies.length > 0 && (
+              {(companies.length > 0 || lead) && (
                 <SidebarGroup className="border-t border-white/10">
                   <SidebarGroupLabel>Company profiles</SidebarGroupLabel>
                   <SidebarGroupContent>
@@ -207,6 +207,16 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
                           </SidebarMenuItem>
                         );
                       })}
+                      {lead && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton asChild isActive={path === "/companies/new"} tooltip="Add a company">
+                            <Link href="/companies/new" onClick={close}>
+                              <Icon name="plus" />
+                              <span className={folds}>Add a company</span>
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
                       {all > companies.length && (
                         <SidebarMenuItem className={folds}>
                           <SidebarMenuButton asChild>
@@ -268,12 +278,12 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
       <Dialog open={making === open.id} onOpenChange={(on) => setMaking(on ? open.id : null)}>
         <DialogContent className="max-w-md gap-5 p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl">Load another portfolio</DialogTitle>
+            <DialogTitle className="text-xl">New portfolio</DialogTitle>
             <DialogDescription>
               It starts empty, with its own companies, banks and thresholds. {open.name} is not touched.
             </DialogDescription>
           </DialogHeader>
-          <ActionForm action={newWorkspace} submit="Create it and import" icon="plus" onDone={close}>
+          <ActionForm action={newWorkspace} submit="Create it" icon="plus" onDone={close}>
             <TextField label="Name of the portfolio" name="name" maxLength={60} autoComplete="off" />
           </ActionForm>
         </DialogContent>

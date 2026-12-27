@@ -347,7 +347,7 @@ export async function importMail(
           had,
           email.row === undefined
             ? "Exactly the same email was already here."
-            : "Exactly the same row was already here.",
+            : "Exactly the same entry was already here.",
         );
       else {
         const id = randomUUID();
@@ -402,3 +402,18 @@ export async function importMail(
     return { importId, counts, total: lines.length };
   });
 }
+
+/** What became of the emails in one import, in the order of the file. */
+export const linesIn = (db: Db, v: Viewer, importId: string) =>
+  db
+    .select({
+      result: s.importLines.result,
+      emailId: s.importLines.emailId,
+      reason: s.emails.reason,
+      transactionId: s.emails.transactionId,
+    })
+    .from(s.importLines)
+    .innerJoin(s.imports, eq(s.imports.id, s.importLines.importId))
+    .leftJoin(s.emails, eq(s.emails.id, s.importLines.emailId))
+    .where(and(eq(s.importLines.importId, importId), eq(s.imports.institutionId, v.institutionId)))
+    .orderBy(s.importLines.position);

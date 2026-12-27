@@ -4,7 +4,8 @@ import { LimitsForm } from "@/components/limits-form";
 import { Page } from "@/components/page";
 import { Facts, PageHead, Panel } from "@/components/parts";
 import { SidePanel } from "@/components/side-panel";
-import { DeletePortfolio } from "@/components/delete-portfolio";
+import { Confirm } from "@/components/confirm";
+import { removeWorkspace } from "@/server/actions";
 import { getDb } from "@/db";
 import { bankName } from "@/lib/banks";
 import type { Query } from "@/lib/filters";
@@ -113,7 +114,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 title="Delete this portfolio"
                 note={`Removes “${v.institution}” with every email, transaction, alert and note in it. It cannot be undone.`}
               >
-                <DeletePortfolio id={v.institutionId} name={v.institution} />
+                <Confirm
+                  label="Delete this portfolio"
+                  title={`Delete “${v.institution}”?`}
+                  text="Its companies, emails, transactions, alerts and notes are removed for good. Your other portfolios stay as they are."
+                  yes="Yes, delete it"
+                  action={removeWorkspace.bind(null, v.institutionId)}
+                />
               </Panel>
             )}
             {ai && <AiSpending x={ai} />}

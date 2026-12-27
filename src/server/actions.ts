@@ -11,12 +11,15 @@ import { limitsFrom } from "@/lib/limits";
 import { insidePath } from "@/lib/paths";
 import { count } from "@/lib/money";
 import { openAll } from "@/lib/upload";
+import { openPasted } from "@/lib/paste";
 import { assertLead, Refused, type Viewer } from "./access";
+import { accountHere, addAccount, changeAccount, removeAccount, removeCompany, renameCompany } from "./accounts";
 import { addNote, moveAlerts, setLimits, toggleAction } from "./alerts";
 import { auth, requireViewer, WORKSPACE } from "./auth";
 import type { FormState } from "./form-state";
-import { addAccount, completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
-import { importMail } from "./importing";
+import { completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
+import { bankNameInput, nameHere } from "./banks";
+import { importMail, linesIn } from "./importing";
 import { keepList, missingFrom, nested, setUp } from "./setup";
 import { limitUse, startAttempt } from "./signin";
 import { siteUrl } from "./site";
@@ -96,18 +99,51 @@ export async function importEmails(_: FormState, f: FormData) {
     await limitUse(db, "import", v.userId, 60);
     const { mail, listed } = await openAll(
       await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) }))),
+      await accountHere(db, v, text(f, "account")),
     );
     await keepList(db, v, listed);
     const done = [];
     for (const m of mail) done.push(await importMail(db, v, m));
     const recorded = done.reduce((a, d) => a + d.counts.posted + d.counts.failed, 0),
+      held = done.reduce((a, d) => a + d.counts.held, 0),
       // A ZIP may have the same emails in it twice, in two formats. The result to show is the one with news in it.
       news = done.filter((d) => d.counts.repeat < d.total);
     if (!recorded && (await missingFrom(db, v)).accounts.length) return { to: "/setup" };
     if (!done.length)
       return { done: `That list has ${count(listed.length, "account")}, and they are all here already.` };
-    if (news.length < 2) return { to: `/import/${(news[0] ?? done[0]).importId}` };
-    return { done: `${count(done.length, "file")} imported, ${count(recorded, "new transaction")}.` };
+    // On a company's own page, that page fills in and stays open.
+    if (news.length < 2 && !(recorded && text(f, "stay"))) return { to: `/import/${(news[0] ?? done[0]).importId}` };
+    return { done: `${count(recorded, "new transaction")} recorded.${held ? ` ${held} to review.` : ""}` };
+  });
+}
+/** Reads one notification that somebody pasted, and opens what became of it. */
+export async function pasteNotification(_: FormState, f: FormData) {
+  return act(async (db, v) => {
+    assertLead(v);
+    sameWorkspace(v, f);
+    await limitUse(db, "import", v.userId, 60);
+    const here = await accountHere(db, v, text(f, "account")),
+      chosen = text(f, "bank"),
+      bank = chosen === "new" ? bankNameInput.safeParse(f.get("bankName")) : null;
+    if (bank?.error) throw new ZodError([{ ...bank.error.issues[0], path: ["bankName"] }]);
+    const said = text(f, "message"),
+      file = await openPasted(said, {
+        bank: bank ? await nameHere(db, v.institutionId, bank.data!) : chosen,
+        last4: here && here.bank === chosen ? here.last4 : undefined,
+      }),
+      { importId } = await importMail(db, v, { name: "Pasted notification", size: said.length, file }),
+      [line] = await linesIn(db, v, importId);
+    if (line.result === "posted") return { to: `/transactions/${line.transactionId}` };
+    if (line.result === "held")
+      return { to: line.reason === "account" || line.reason === "sender" ? "/setup" : `/emails/${line.emailId}` };
+    return {
+      done: {
+        copy: "That payment is here already, so nothing was counted twice.",
+        repeat: "Exactly the same notification is here already, so nothing changed.",
+        failed: "The bank says that payment failed, so it changes no balance.",
+        notice: "There is no transaction in that message, so nothing was recorded.",
+      }[line.result as string],
+    };
   });
 }
 /** Adds the companies and accounts that a file mentions, all at once. */
@@ -140,7 +176,7 @@ export async function newWorkspace(_: FormState, f: FormData) {
   return act(async (db, v) => {
     await limitUse(db, "workspace", v.userId, 30);
     await remember(await makeWorkspace(db, v, plain(f)));
-    return { to: "/import" };
+    return { to: "/" };
   });
 }
 export async function removeWorkspace(id: string) {
@@ -172,7 +208,7 @@ export async function replaceWithThis(id: string, _: FormState, f: FormData) {
 export async function undoHeld(id: string) {
   return act(async (db, v) => {
     await undoSettled(db, v, id);
-    return { done: "Undone. The email is waiting again." };
+    return { done: "Undone. The notification is waiting again." };
   });
 }
 
@@ -184,6 +220,31 @@ export async function saveAccount(back: string | null, _: FormState, f: FormData
     return back === "company"
       ? { to: `/companies/${companyId}` }
       : { done: `Account added to ${company}.${read ? ` ${count(read, "notification")} read again.` : ""}` };
+  });
+}
+export async function saveCompanyName(id: string, _: FormState, f: FormData) {
+  return act(async (db, v) => ({ done: `Saved as ${await renameCompany(db, v, id, plain(f))}.` }));
+}
+export async function saveAccountStart(id: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { changed, read } = await changeAccount(db, v, id, plain(f));
+    return {
+      done: changed
+        ? `Opening balance saved. Every balance and alert is worked out again.${read ? ` ${count(read, "notification")} read again.` : ""}`
+        : "Nothing was different, so nothing changed.",
+    };
+  });
+}
+export async function removeOneAccount(id: string) {
+  return act(async (db, v) => {
+    const a = await removeAccount(db, v, id);
+    return { done: `The account ending ${a.last4} is removed.` };
+  });
+}
+export async function removeOneCompany(id: string) {
+  return act(async (db, v) => {
+    await removeCompany(db, v, id);
+    return { to: "/companies" };
   });
 }
 export async function saveLimits(companyId: string, _: FormState, f: FormData) {

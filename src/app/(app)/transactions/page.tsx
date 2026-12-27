@@ -43,7 +43,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
               )
             }
           >
-            Every payment read from a bank notification is listed here, with a link back to the original email.
+            Every payment read from a bank notification is listed here, with a link back to the original.
           </Nothing>
         </Panel>
       </Page>
@@ -57,7 +57,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
     <Page>
       <PageHead
         title="Transactions"
-        sub="Every payment read from the bank’s notifications, counted once. Open one to see its original email."
+        sub="Every payment read from the bank’s notifications, counted once. Open one to see the original."
         actions={
           found.length > 0 && (
             <Button variant="outline" asChild>

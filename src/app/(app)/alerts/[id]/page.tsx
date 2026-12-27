@@ -16,7 +16,7 @@ import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
 import { alertWith, notesFor, orMissing } from "@/server/records";
-import { chartOf, myBanks, rowsOf } from "@/server/view";
+import { chartOf, rowsOf } from "@/server/view";
 
 export const metadata = { title: "Risk alert" };
 const MOST = 40;
@@ -24,7 +24,7 @@ const MOST = 40;
 export default async function AlertPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params,
     v = await requireViewer(`/alerts/${id}`),
-    [x, notes, banks] = await Promise.all([orMissing(alertWith(v, id)), notesFor(v, { alertId: id }), myBanks(v)]),
+    [x, notes] = await Promise.all([orMissing(alertWith(v, id)), notesFor(v, { alertId: id })]),
     { alert: a, book: b, entries, refused } = x,
     rule = ruleById(a.rule),
     chart = chartOf(b),

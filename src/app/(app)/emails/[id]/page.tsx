@@ -46,7 +46,7 @@ function Fits({ of }: { of: ReturnType<typeof bornOut> }) {
       <AlertTitle>What the balances suggest</AlertTitle>
       <AlertDescription>
         {of
-          ? `The bank’s next balance, with ${of.next.reference} on ${momentShort(of.next.at)}, fits ${of.fits === "record" ? "what is recorded, not this email" : "this email, not what is recorded"}.`
+          ? `The bank’s next balance, with ${of.next.reference} on ${momentShort(of.next.at)}, fits ${of.fits === "record" ? "what is recorded, not this one" : "this one, not what is recorded"}.`
           : "The bank has given no balance since then that settles it."}
       </AlertDescription>
     </Alert>
@@ -152,7 +152,13 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
         ]}
         text={text}
         marks={marks}
-        head={{ from: e.sender, to: e.recipient, subject: e.subject, sent: e.sentAt && moment(e.sentAt) }}
+        head={{
+          from: e.sender,
+          to: e.recipient,
+          subject: e.subject,
+          sent: e.sentAt && moment(e.sentAt),
+          row: e.row !== null,
+        }}
         below={
           held && e.reason ? (
             <Panel title="What should happen with it?">
@@ -165,7 +171,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                       <TableRow>
                         <TableHead>{said.reference}</TableHead>
                         <TableHead className="text-right">Recorded</TableHead>
-                        <TableHead className="text-right">This email</TableHead>
+                        <TableHead className="text-right">This one</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -193,7 +199,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                   kind: said.kind,
                   amount: !!said.amount && e.reason !== "amount",
                   occurredAt: said.occurredAt && forInput(said.occurredAt),
-                  reference: !!said.reference,
+                  reference: !!said.reference && !said.made,
                   about: !!said.about,
                 }}
                 accounts={books.flatMap((b) =>
@@ -201,7 +207,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                 )}
                 companies={books.map((b) => ({ id: b.id, name: b.name }))}
                 banks={banks.map((b) => b.name)}
-                unknown={{ bank: said.bank, last4: said.last4, openedOn: books[0]?.openedOn ?? dayOf(new Date()) }}
+                unknown={{ bank: said.bank, last4: said.last4, openedOn: dayOf(said.occurredAt ?? new Date()) }}
               />
             </Panel>
           ) : (
@@ -229,7 +235,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                   </p>
                   {e.reason === "conflict" && e.result !== "dismissed" ? (
                     <p className="text-meta text-muted-foreground">
-                      It took the place of another email. To go back, undo the decision on that one, under{" "}
+                      It took the place of another one. To go back, undo the decision on that one, under{" "}
                       <Link className="link" href="/held">
                         notifications to review
                       </Link>

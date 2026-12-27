@@ -16,7 +16,7 @@ import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
 import { orMissing, transactionFor } from "@/server/records";
-import { chartOf, myBanks } from "@/server/view";
+import { chartOf } from "@/server/view";
 
 export const metadata = { title: "Transaction" };
 
@@ -46,7 +46,7 @@ const Emails = ({ title, list, linked }: { title: string; list: Other[]; linked:
 export default async function Transaction({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params,
     v = await requireViewer(`/transactions/${id}`),
-    [t, banks] = await Promise.all([orMissing(transactionFor(v, id)), myBanks(v)]),
+    t = await orMissing(transactionFor(v, id)),
     { entry: e, book: b, source } = t,
     account = b.accounts.find((a) => a.id === e.accountId)!,
     several = b.accounts.length > 1,
@@ -124,6 +124,7 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
           to: source.recipient,
           subject: source.subject,
           sent: source.sentAt && moment(source.sentAt),
+          row: source.row !== null,
         }}
       >
         <div className="grid gap-2.5">
@@ -133,21 +134,21 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
             <p>
               <span className="font-semibold">
                 {t.enteredBy ?? "Someone"}{" "}
-                {t.chosen ? "chose this email over one that disagrees with it" : "filled in what was missing"}:
+                {t.chosen ? "chose this notification over one that disagrees with it" : "filled in what was missing"}:
               </span>{" "}
               {t.enteredWhy}
             </p>
           )}
           {t.others.length > 0 && (
             <Emails
-              title={`${t.others.length === 1 ? "Another email says the same" : `${t.others.length} other emails say the same`}, counted once`}
+              title={`${t.others.length === 1 ? "Another notification says the same" : `${t.others.length} other notifications say the same`}, counted once`}
               list={t.others}
               linked={v.role === "lead"}
             />
           )}
           {t.aside.length > 0 && (
             <Emails
-              title={`${t.aside.length === 1 ? "Another email says" : `${t.aside.length} other emails say`} something else, and ${t.aside.length === 1 ? "was" : "were"} set aside`}
+              title={`${t.aside.length === 1 ? "Another notification says" : `${t.aside.length} other notifications say`} something else, and ${t.aside.length === 1 ? "was" : "were"} set aside`}
               list={t.aside}
               linked={v.role === "lead"}
             />

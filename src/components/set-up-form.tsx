@@ -6,7 +6,15 @@ import { Icon } from "./icons";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Badge } from "./ui/badge";
 
-export type NewSender = { domain: string; address: string; name: string; emails: string; refused: string | null };
+export type NewSender = {
+  domain: string;
+  address: string;
+  name: string;
+  emails: string;
+  refused: string | null;
+  /** None of its emails has a reference. */ noRefs: boolean;
+  /** The account its emails are about, when that is here already. */ waits: string | null;
+};
 export type NewAccount = {
   bank: string | null;
   /** As it is written on the page: the bank's name, or its address when it has no name yet. */ at: string;
@@ -28,28 +36,39 @@ export type NewAccount = {
 /** Every account that the emails mention and nobody has set up. One form for all of them, filled in where it can be. */
 export function SetUpForm({ senders, accounts }: { senders: NewSender[]; accounts: NewAccount[] }) {
   const [on, setOn] = useState(accounts.map((a) => a.on)),
+    [trusted, setTrusted] = useState<string[]>([]),
     n = on.filter(Boolean).length,
     // A bank is only asked about when an account at it is being added.
     used = (s: NewSender) => accounts.some((a, i) => on[i] && a.domain === s.domain);
   return (
     <ActionForm
       action={setUpAccounts}
-      submit={`Add ${n === 1 ? "this account" : `these ${n} accounts`} and read the notifications`}
-      first={n ? undefined : "Tick an account to add it. One you leave alone stays out of every figure."}
+      submit={
+        n
+          ? `Add ${n === 1 ? "this account" : `these ${n} accounts`} and read the notifications`
+          : "Confirm and read the notifications"
+      }
+      first={
+        n || trusted.length
+          ? undefined
+          : accounts.length
+            ? "Tick an account to add it. One you leave alone stays out of every figure."
+            : "Tick an address to confirm it. Until then its emails stay out of every figure."
+      }
       icon="check"
       size="lg"
       className="grid grid-cols-1 gap-4"
     >
-      {senders.some((s) => used(s) || s.refused) && (
+      {senders.some((s) => used(s) || s.refused || s.waits) && (
         <section className="rounded-xl border bg-card px-5 py-5 max-sm:px-4">
-          <h2>Banks that are new here</h2>
+          <h2>Addresses that are new here</h2>
           <p className="mt-1 text-muted-foreground">
             Only emails from an address you confirm are ever trusted as a bank’s.
           </p>
           <ul className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-2">
             {senders.map(
               (s, i) =>
-                (s.refused || used(s)) && (
+                (s.refused || used(s) || s.waits) && (
                   <li key={s.domain} className="min-w-0 rounded-lg border bg-muted px-4 py-3.5">
                     <div className="font-semibold [overflow-wrap:anywhere]">{s.address}</div>
                     <div className="mb-3 text-meta text-muted-foreground">{s.emails}</div>
@@ -61,13 +80,43 @@ export function SetUpForm({ senders, accounts }: { senders: NewSender[]; account
                     ) : (
                       <>
                         <input type="hidden" name={`senders.${i}.domain`} value={s.domain} />
-                        <TextField
-                          label="Name of the bank"
-                          name={`senders.${i}.name`}
-                          defaultValue={s.name}
-                          maxLength={80}
-                          autoComplete="off"
-                        />
+                        {s.waits ? (
+                          <label className="flex cursor-pointer items-start gap-3">
+                            <input type="hidden" name={`senders.${i}.name`} value={s.name} />
+                            <input
+                              type="checkbox"
+                              name={`senders.${i}.trust`}
+                              value="yes"
+                              checked={trusted.includes(s.domain)}
+                              onChange={(e) =>
+                                setTrusted(
+                                  e.target.checked ? [...trusted, s.domain] : trusted.filter((d) => d !== s.domain),
+                                )
+                              }
+                              className="mt-0.5 size-5 shrink-0 accent-water"
+                            />
+                            <span>
+                              <span className="font-semibold">Yes, this is {s.name}’s address</span>
+                              <span className="block text-meta text-muted-foreground">
+                                It writes about {s.waits}, which is set up here.
+                              </span>
+                            </span>
+                          </label>
+                        ) : (
+                          <TextField
+                            label="Name of the bank"
+                            name={`senders.${i}.name`}
+                            defaultValue={s.name}
+                            maxLength={80}
+                            autoComplete="off"
+                          />
+                        )}
+                        {s.noRefs && (
+                          <p className="mt-3 text-meta text-muted-foreground">
+                            Its emails give no reference for a payment, so the app makes one from the account, time,
+                            amount and balance.
+                          </p>
+                        )}
                       </>
                     )}
                   </li>

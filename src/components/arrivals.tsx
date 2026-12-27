@@ -1,5 +1,6 @@
 import Link from "./link";
 import { count } from "@/lib/money";
+import { ENTRY } from "@/lib/results";
 import { moment } from "@/lib/time";
 import type { Arrival, SourceEmail } from "@/server/records";
 
@@ -12,10 +13,10 @@ const Place = ({ a, linked }: { a: Arrival; linked: boolean }) => (
     ) : (
       <span className="font-medium">{a.fileName}</span>
     )}
-    , email {a.position}
+    {a.format !== "pasted" && `, ${ENTRY[a.format]} ${a.position}`}
   </>
 );
-/** Which files an email came in, and every other time it turned up. */
+/** Which files it came in, and every other time it turned up. */
 export function Arrivals({ of, linked }: { of: SourceEmail; linked: boolean }) {
   const [first, ...again] = of.arrivals;
   if (!first) return null;
@@ -27,7 +28,7 @@ export function Arrivals({ of, linked }: { of: SourceEmail; linked: boolean }) {
       {again.length > 0 && (
         <details>
           <summary className="link w-fit">
-            The same email came {count(again.length, "more time")} and was not counted again
+            The same {ENTRY[first.format]} came {count(again.length, "more time")} and was not counted again
           </summary>
           <ul className="mt-1.5 grid gap-1">
             {again.slice(0, 20).map((a) => (

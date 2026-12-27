@@ -69,7 +69,14 @@ function FillIn({ id, known, accounts }: { id: string; known: Known; accounts: {
       ) : (
         <TextField label="Date and time" name="occurredAt" type="datetime-local" hint="West Africa Time" />
       )}
-      {!known.reference && <TextField label="The bank’s reference" name="reference" autoComplete="off" />}
+      {!known.reference && (
+        <TextField
+          label="Reference"
+          name="reference"
+          autoComplete="off"
+          hint="The bank’s own one. If it gave none, make one up that no other payment has"
+        />
+      )}
       {!known.about && (
         <TextField
           label="Description"
@@ -121,10 +128,10 @@ export function Decide({
             },
             {
               id: "use",
-              label: "Use this email",
+              label: "Use this one",
               icon: "mail",
               form: (
-                <ActionForm action={replaceWithThis.bind(null, id)} submit="Use this email instead" icon="check">
+                <ActionForm action={replaceWithThis.bind(null, id)} submit="Use this one instead" icon="check">
                   <Why />
                 </ActionForm>
               ),

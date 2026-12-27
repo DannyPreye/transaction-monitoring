@@ -22,7 +22,7 @@ function openingSays({ listed, worked }: Missing) {
       : worked.opening === listed.opening
         ? `From the list. ${worked.fits} of ${worked.given} bank-reported balances agree with it`
         : `From the list. The first bank-reported balance suggests ${naira(worked.opening)} instead`;
-  if (!worked) return "The emails give no balance, so take it from a bank statement";
+  if (!worked) return "No balance is given, so take it from a bank statement";
   if (worked.opening < 0)
     return `The first bank-reported balance suggests it was overdrawn by ${naira(-worked.opening)}. Check a statement`;
   return `Worked out from the first bank-reported balance, with ${worked.after}. ${worked.fits} of ${worked.given} agree. Check it against a statement`;
@@ -32,9 +32,7 @@ export default async function SetUp() {
   const v = await requireLead("/setup"),
     [{ senders, accounts }, books] = await Promise.all([missingFrom(await getDb(), v), myBooks(v)]),
     refused = new Set(senders.filter((s) => s.refused).map((s) => s.domain)),
-    // A listed account whose bank has sent nothing cannot be matched to any email yet.
-    ready = accounts.filter((a) => (a.bank || a.domain) && !(a.domain && refused.has(a.domain))),
-    silent = accounts.filter((a) => !a.bank && !a.domain),
+    ready = accounts.filter((a) => !(a.domain && refused.has(a.domain))),
     withList = ready.some((a) => a.listed),
     rows = ready.map((a): NewAccount => {
       const name = a.bank ? bankName(a.bank) : (senders.find((s) => s.domain === a.domain)?.name ?? "");
@@ -45,7 +43,7 @@ export default async function SetUp() {
         last4: a.last4,
         found: a.emails
           ? [
-              { label: "Notifications", value: String(a.emails) },
+              { label: "Found", value: count(a.emails, "notification") },
               { label: "Transactions", value: String(a.transactions) },
               { label: "Total inflows", value: naira(a.moneyIn) },
               { label: "Total outflows", value: naira(a.moneyOut) },
@@ -53,7 +51,7 @@ export default async function SetUp() {
                 ? [{ label: "Dates", value: `${dayShort(dayOf(a.first))} to ${dayShort(dayOf(a.last))}` }]
                 : []),
             ]
-          : [{ label: "Notifications", value: "None yet" }],
+          : [{ label: "Found", value: "Nothing about it yet" }],
         company: a.listed?.company ?? "",
         opening: typed(a.listed?.opening ?? a.worked?.opening),
         openingFrom: openingSays(a),
@@ -83,11 +81,15 @@ export default async function SetUp() {
           )
         }
       />
-      {rows.length || refused.size ? (
+      {rows.length || refused.size || senders.some((s) => s.waits) ? (
         <SetUpForm
           // Drawn afresh when another import changes what is missing.
           key={rows.map((r) => `${r.at}${r.last4}`).join()}
-          senders={senders.map((s) => ({ ...s, emails: count(s.emails, "email") }))}
+          senders={senders.map((s) => ({
+            ...s,
+            emails: count(s.emails, "email"),
+            waits: s.waits && `${s.waits.company}’s ${bankName(s.waits.bank)} account ••${s.waits.last4}`,
+          }))}
           accounts={rows}
         />
       ) : (
@@ -104,13 +106,6 @@ export default async function SetUp() {
             When a file mentions an account that is not here, it shows up on this page.
           </Nothing>
         </Panel>
-      )}
-      {silent.length > 0 && (
-        <p className="mt-4 max-w-[80ch] text-muted-foreground">
-          The list also names {silent.map((a) => `${a.listed!.company} (${a.listed!.bank} ••${a.last4})`).join(", ")}.
-          No email from {silent.length === 1 ? "that bank" : "those banks"} has come in yet, so{" "}
-          {silent.length === 1 ? "it can be added" : "they can be added"} after an import that has some.
-        </p>
       )}
     </Page>
   );

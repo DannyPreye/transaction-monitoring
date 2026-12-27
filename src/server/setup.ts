@@ -13,7 +13,8 @@ import { readStored } from "@/lib/stored";
 import { assertLead, NotFound, Refused, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
 import { addBank, bankNameInput, banksFor, domainInput, notABank } from "./banks";
-import { companyNamed, limitInput, openingInput, ownerOf, readAgain } from "./held";
+import { companyNamed, ownerOf } from "./accounts";
+import { limitInput, openingInput, readAgain } from "./held";
 import { lock, record, together } from "./store";
 
 /** Someone who sends transaction alerts and is not a bank this workspace knows. */

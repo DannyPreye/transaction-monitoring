@@ -217,6 +217,7 @@ type TextFieldProps = {
   amount?: boolean;
   /** Keeps the hint beside what is repeated, when the hint says something that matters. */ steady?: boolean;
   as?: "input" | "textarea" | "select";
+  /** How many lines a text area starts with. */ rows?: number;
   /** Extra classes for the whole field, such as its width. */ className?: string;
   children?: React.ReactNode;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "children" | "className" | "size">;

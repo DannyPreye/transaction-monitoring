@@ -5,13 +5,12 @@ import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
 import { dateProblem, partyIn, type HoldReason, type Parts, type Whole } from "@/lib/banks/read";
 import type { Entry } from "@/lib/ledger";
-import { limitsSchema } from "@/lib/limits";
-import { count, naira, parseAmount, type Kobo } from "@/lib/money";
+import { naira, parseAmount, type Kobo } from "@/lib/money";
 import { pack, readStored, unpack } from "@/lib/stored";
 import { dayText, parseBankTime, startOf } from "@/lib/time";
-import { assertLead, companyFor, isId, NotFound, Refused, type Viewer } from "./access";
+import { assertLead, isId, NotFound, Refused, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
-import { addBank, bankNameInput, banksFor, domainInput, nameHere } from "./banks";
+import { banksFor } from "./banks";
 import { asFailed, asTransaction, differences, place, recordsFor } from "./importing";
 import { chunks, lock, record, together } from "./store";
 
@@ -83,106 +82,6 @@ export const limitInput = z
     ctx.addIssue({ code: "custom", message: "Enter an amount in naira, such as 2,000,000, or leave it empty." });
     return z.NEVER;
   });
-
-export const accountInput = z
-  .object({
-    /** An existing company, or "new". */ companyId: z.string("Choose a company."),
-    companyName: z.string().trim().max(120, "Use 120 characters or fewer.").optional(),
-    /** A bank that is here, or "new". */ bank: z.string("Choose a bank.").min(1, "Choose a bank."),
-    bankName: z.string().optional(),
-    bankFrom: z.string().optional(),
-    last4: z
-      .string("Enter four digits.")
-      .trim()
-      .regex(/^\d{4}$/, "Enter the last four digits."),
-    opening: openingInput,
-    openedOn: z.iso.date("Choose a date."),
-    floor: limitInput,
-    large: limitInput,
-  })
-  .superRefine((x, ctx) => {
-    if (x.bank === "new")
-      for (const [name, check] of [
-        ["bankName", bankNameInput],
-        // A bank whose transactions come in tables sends no emails.
-        ...(x.bankFrom?.trim() ? [["bankFrom", domainInput] as const] : []),
-      ] as const) {
-        const wrong = check.safeParse(x[name]).error?.issues[0].message;
-        if (wrong) ctx.addIssue({ code: "custom", path: [name], message: wrong });
-      }
-    if (x.companyId !== "new") {
-      if (!isId(x.companyId)) ctx.addIssue({ code: "custom", path: ["companyId"], message: "Choose a company." });
-    } else if (!x.companyName)
-      ctx.addIssue({ code: "custom", path: ["companyName"], message: "Enter the company's name." });
-  });
-
-/** The company with this name, in any capitals. */
-export async function companyNamed(tx: Db, institutionId: string, name: string) {
-  const [had] = await tx
-    .select({ id: s.companies.id, name: s.companies.name })
-    .from(s.companies)
-    .where(and(eq(s.companies.institutionId, institutionId), eq(sql`lower(${s.companies.name})`, name.toLowerCase())));
-  return had ?? null;
-}
-/** Whose account this is, if it is here. */
-export async function ownerOf(tx: Db, institutionId: string, bank: string, last4: string) {
-  const [taken] = await tx
-    .select({ id: s.companies.id, name: s.companies.name })
-    .from(s.accounts)
-    .innerJoin(s.companies, eq(s.companies.id, s.accounts.companyId))
-    .where(and(eq(s.accounts.institutionId, institutionId), eq(s.accounts.bank, bank), eq(s.accounts.last4, last4)));
-  return taken ?? null;
-}
-
-/** Adds a bank account, with a new company or bank if needed, then reads the emails that were waiting for it again. */
-export async function addAccount(db: Db, v: Viewer, raw: unknown) {
-  assertLead(v);
-  const x = accountInput.parse(raw);
-  return together(db, async (tx) => {
-    const house = await lock(tx, v.institutionId);
-    let bank = x.bank;
-    if (bank === "new") {
-      const name = bankNameInput.parse(x.bankName);
-      bank = x.bankFrom?.trim()
-        ? await addBank(tx, house, name, domainInput.parse(x.bankFrom))
-        : await nameHere(tx, house.id, name);
-    } else if (!(await banksFor(tx, house.id)).some((b) => b.name === bank))
-      throw new z.ZodError([{ code: "custom", path: ["bank"], message: "Choose a bank.", input: bank }]);
-    let company: { id: string; name: string };
-    if (x.companyId === "new") {
-      if (await companyNamed(tx, v.institutionId, x.companyName!))
-        throw new Refused(`${x.companyName} is already here. Choose it from the list instead.`);
-      [company] = await tx
-        .insert(s.companies)
-        .values({
-          institutionId: v.institutionId,
-          name: x.companyName!,
-          limits: limitsSchema.parse({ floor: x.floor, large: x.large }),
-        })
-        .returning({ id: s.companies.id, name: s.companies.name });
-    } else company = await companyFor(tx, v, x.companyId);
-    const taken = await ownerOf(tx, v.institutionId, bank, x.last4);
-    if (taken) throw new Refused(`The ${bankName(bank)} account ending ${x.last4} already belongs to ${taken.name}.`);
-    await tx.insert(s.accounts).values({
-      institutionId: v.institutionId,
-      companyId: company.id,
-      bank,
-      last4: x.last4,
-      opening: x.opening,
-      openedOn: x.openedOn,
-    });
-    const { read, companies } = await readAgain(tx, house);
-    await refreshAlerts(tx, [...new Set([company.id, ...companies])]);
-    await record(
-      tx,
-      v,
-      "account",
-      `Added ${company.name}'s ${bankName(bank)} account ending ${x.last4}, opening at ${naira(x.opening)}${read ? `. ${count(read, "notification")} read again` : ""}`,
-      company.id,
-    );
-    return { companyId: company.id, company: company.name, read };
-  });
-}
 
 /**
  * Reads the emails that wait because their bank or account was not known, again. They go through the same steps as

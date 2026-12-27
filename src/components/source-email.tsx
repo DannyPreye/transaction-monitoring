@@ -3,11 +3,15 @@ import { useState } from "react";
 import type { Field, Mark } from "@/lib/trace";
 import { Card } from "./ui/card";
 
-export type Read = { label: string; value: React.ReactNode; /** Where in the email it came from. */ field?: Field };
+export type Read = {
+  label: string;
+  value: React.ReactNode;
+  /** Where in the notification it came from. */ field?: Field;
+};
 
 /**
- * What was recorded, beside the email it came from. Pointing at a line shows where in the email it was read, and
- * pointing at a marked word shows what it became. The email is only ever shown as text.
+ * What was recorded, beside the notification it came from. Pointing at a line shows where it was read, and pointing at a
+ * marked word shows what it became. The notification is only ever shown as text.
  */
 export function SourceEmail({
   title,
@@ -22,9 +26,15 @@ export function SourceEmail({
   read: Read[];
   text: string;
   marks: Mark[];
-  head: { from: string; subject: string; sent: string | null; to: string | null };
+  head: {
+    from: string;
+    subject: string;
+    sent: string | null;
+    to: string | null;
+    /** A row from a table or a pasted text message, which nobody sent as an email. */ row?: boolean;
+  };
   /** Shown under what was read. */ below?: React.ReactNode;
-  /** Shown under the email. */ children?: React.ReactNode;
+  /** Shown under the notification. */ children?: React.ReactNode;
 }) {
   const [on, setOn] = useState<Field | null>(null),
     marked = new Set(marks.map((m) => m.field)),
@@ -72,16 +82,18 @@ export function SourceEmail({
           <p className="mb-1 text-muted-foreground">Original notification</p>
           <h2 className="mb-1.5 text-base font-semibold">{head.subject || "No subject"}</h2>
           <div>
-            <span className="text-muted-foreground">From</span> {head.from}
+            <span className="text-muted-foreground">{head.row ? "Bank" : "From"}</span> {head.from}
           </div>
           {head.to && (
             <div>
               <span className="text-muted-foreground">To</span> {head.to}
             </div>
           )}
-          <div className="num">
-            <span className="text-muted-foreground">Sent</span> {head.sent ?? "no date given"}
-          </div>
+          {!head.row && (
+            <div className="num">
+              <span className="text-muted-foreground">Sent</span> {head.sent ?? "no date given"}
+            </div>
+          )}
         </div>
         <div className="paper px-5 py-5 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">{parts}</div>
         {children && <div className="border-t px-5 py-4 text-meta">{children}</div>}

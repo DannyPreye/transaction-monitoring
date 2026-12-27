@@ -3,9 +3,12 @@ import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
+import { openingFrom } from "@/lib/opening";
 import type { Became } from "@/lib/results";
+import { unpack } from "@/lib/stored";
 import { assertLead, isId, NotFound, visible, type Viewer } from "./access";
 import { alertFor } from "./alerts";
+import type { Account, CompanyBooks } from "./books";
 import { oneBook } from "./view";
 
 /** Shows the "not found" page for a record that is missing or belongs to somebody else. */
@@ -37,6 +40,7 @@ const arrivals = async (emailId: string) =>
     .select({
       importId: s.imports.id,
       fileName: s.imports.fileName,
+      format: s.imports.format,
       importedAt: s.imports.importedAt,
       position: s.importLines.position,
       result: s.importLines.result,
@@ -199,7 +203,7 @@ const inHouse = (v: Viewer) => {
  * What became of an email by now. An import only says how it began: one that had to wait may have been recorded since.
  * A copy of an email that was here already stays a copy, whatever became of the first one.
  */
-const became = sql<Became>`case when ${s.importLines.result} in ('repeat', 'unreadable')
+const became = sql<Became>`case when ${s.importLines.result} in ('repeat', 'unreadable') or ${s.emails.id} is null
   then ${s.importLines.result}::text else ${s.emails.result}::text end`;
 /** Past imports, the newest first, with what became of the emails in each. */
 export async function importsFor(v: Viewer) {
@@ -209,6 +213,7 @@ export async function importsFor(v: Viewer) {
       .select({
         id: s.imports.id,
         fileName: s.imports.fileName,
+        format: s.imports.format,
         importedAt: s.imports.importedAt,
         by: s.user.name,
         result: became,
@@ -224,6 +229,7 @@ export async function importsFor(v: Viewer) {
   return [...Map.groupBy(rows, (r) => r.id).values()].slice(0, 50).map((some) => ({
     id: some[0].id,
     fileName: some[0].fileName,
+    format: some[0].format,
     importedAt: some[0].importedAt,
     by: some[0].by,
     counts: Object.fromEntries(some.map((r) => [r.result, r.n])) as Partial<Record<Became, number>>,
@@ -301,6 +307,30 @@ export async function heldFor(v: Viewer) {
       .orderBy(desc(s.emails.settledAt))
       .limit(20);
   return { waiting, decided };
+}
+
+/**
+ * What waits for a person about one company. Payments from before the opening balance get a suggestion with them: where
+ * the account would have to start for them to count, going by the balances the bank printed.
+ */
+export async function heldAbout(v: Viewer, b: CompanyBooks) {
+  if (v.role !== "lead") return { total: 0, early: [] };
+  const rows = await (
+      await getDb()
+    )
+      .select({ reason: s.emails.reason, parts: s.emails.parts })
+      .from(s.emails)
+      .where(and(inHouse(v), eq(s.emails.result, "held"))),
+    mine = rows.map((r) => ({ reason: r.reason, parts: unpack(r.parts) })),
+    about = (a: Account) => mine.filter((r) => r.parts.bank === a.bank && r.parts.last4 === a.last4);
+  return {
+    total: b.accounts.reduce((n, a) => n + about(a).length, 0),
+    early: b.accounts.flatMap((account) => {
+      const parts = about(account).flatMap((r) => (r.reason === "early" ? [r.parts] : [])),
+        first = parts.flatMap((p) => (p.occurredAt ? [p.occurredAt] : [])).sort((x, y) => x.getTime() - y.getTime())[0];
+      return parts.length ? [{ account, n: parts.length, first, worked: openingFrom(parts) }] : [];
+    }),
+  };
 }
 
 /** Any one email, whatever became of it. */

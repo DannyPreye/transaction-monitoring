@@ -12,7 +12,7 @@ import type { Viewer } from "@/server/access";
 import { earlier } from "@/server/ai/ask";
 import { notABank } from "@/server/banks";
 import { booksFor } from "@/server/books";
-import { addAccount } from "@/server/held";
+import { addAccount } from "@/server/accounts";
 import { importMail } from "@/server/importing";
 import { keepList, likelyName, missingFrom, nested, setUp } from "@/server/setup";
 import { deleteWorkspace, makeWorkspace, MOST_WORKSPACES, viewerIn, workspacesFor } from "@/server/workspaces";
