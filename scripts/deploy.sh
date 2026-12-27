@@ -19,10 +19,22 @@ if [ "$(cat node_modules/.installed 2>/dev/null)" != "$lock" ]; then
   pnpm install --prefer-offline --config.node-linker=hoisted
   echo "$lock" > node_modules/.installed
 fi
-rm -rf .next .open-next
-./node_modules/.bin/opennextjs-cloudflare build
+# "upload" as the second word sends the build that is already here.
+if [ "${2:-}" != "upload" ]; then
+  rm -rf .next .open-next
+  ./node_modules/.bin/opennextjs-cloudflare build
+fi
 node scripts/check-build.mjs .open-next "$private"
 
 # The address is never used. OpenNext only wants to see that there is one.
 export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://nobody:nothing@localhost:5432/none"
-./node_modules/.bin/wrangler deploy
+# Cloudflare sometimes answers "too many requests". Waiting a minute is enough.
+for attempt in 1 2 3; do
+  if ./node_modules/.bin/wrangler deploy; then
+    echo "Live."
+    exit 0
+  fi
+  [ "$attempt" = 3 ] || { echo "Upload $attempt did not go through. Trying again in a minute."; sleep 60; }
+done
+echo "Not live: the upload failed three times." >&2
+exit 1
