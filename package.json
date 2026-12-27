@@ -2,6 +2,9 @@
   "name": "transaction-monitoring",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "next dev -p 3300",
     "build": "next build",
