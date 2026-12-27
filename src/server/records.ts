@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
 import { isId, NotFound, visible, type Viewer } from "./access";
+import { alertFor } from "./alerts";
 import { oneBook } from "./view";
 
 /** Shows the "not found" page for a record that is missing or belongs to somebody else. */
@@ -143,3 +144,40 @@ export const notesFor = async (v: Viewer, on: { companyId: string } | { alertId:
     .orderBy(desc(s.notes.createdAt))
     .limit(100);
 export type NoteRow = Awaited<ReturnType<typeof notesFor>>[number];
+
+/** One alert with its company, its transactions, and how many others there are like it. */
+export async function alertWith(v: Viewer, id: string) {
+  const db = await getDb(),
+    alert = await alertFor(db, v, id),
+    [book, links, like] = await Promise.all([
+      oneBook(v, alert.companyId),
+      db
+        .select({ id: s.alertTransactions.transactionId })
+        .from(s.alertTransactions)
+        .where(eq(s.alertTransactions.alertId, id)),
+      db
+        .select({ id: s.alerts.id })
+        .from(s.alerts)
+        .where(
+          and(
+            eq(s.alerts.companyId, alert.companyId),
+            eq(s.alerts.rule, alert.rule),
+            isNull(s.alerts.withdrawnAt),
+            visible(v, s.alerts.companyId),
+          ),
+        )
+        .orderBy(desc(s.alerts.startedAt)),
+    ]),
+    about = new Set(links.map((l) => l.id)),
+    at = like.findIndex((a) => a.id === id);
+  return {
+    alert,
+    book,
+    entries: book.entries.filter((e) => about.has(e.id)),
+    refused:
+      alert.rule === "failed-payment" ? await refusedFor(v, alert.companyId, alert.key.split(":").slice(2).join(":")) : null,
+    like: like.length,
+    newer: like[at - 1]?.id,
+    older: at < 0 ? undefined : like[at + 1]?.id,
+  };
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "transaction-monitoring",
+  "account_id": "2c12ca4699900ec4fb6b626c3e174393",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "transaction-monitoring" }],
+  // Keeps connections to the Neon database warm. Its own cache is off, so nobody ever sees old figures.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "4dff6657f6b04d70977d9dfbeece8158" }],
+  // Runs beside the database instead of beside the visitor: a page asks the database several things, a visitor only one.
+  "placement": { "region": "aws:eu-central-1" },
+  "limits": { "cpu_ms": 60000 },
+  "observability": { "enabled": true },
+  // BETTER_AUTH_SECRET and OPENROUTER_API_KEY are secrets, set with `wrangler secret put`.
+  "vars": { "BETTER_AUTH_URL": "https://transaction-monitoring.olawoyindaniel15.workers.dev" }
+}

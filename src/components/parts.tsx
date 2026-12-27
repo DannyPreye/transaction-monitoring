@@ -76,6 +76,32 @@ export const BackLink = ({ href, label, deep }: { href: string; label: string; d
   </Link>
 );
 
+/** Views of the same page, each with its own address. */
+export function LinkTabs({
+  label,
+  items,
+}: {
+  label: string;
+  items: { href: string; label: string; count?: number; on: boolean }[];
+}) {
+  return (
+    <nav aria-label={label} className="no-print flex flex-wrap gap-1 rounded-lg bg-secondary p-1">
+      {items.map((i) => (
+        <Link
+          key={i.href}
+          href={i.href}
+          scroll={false}
+          aria-current={i.on ? "page" : undefined}
+          className="inline-flex min-h-8.5 items-center gap-2 rounded-md px-3 font-medium text-muted-foreground hover:text-foreground aria-[current]:bg-card aria-[current]:text-foreground aria-[current]:shadow-sm pointer-coarse:min-h-10"
+        >
+          {i.label}
+          {i.count !== undefined && <span className="num text-meta text-muted-foreground">{i.count}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 /** A titled block on a page. */
 export function Panel({
   title,
