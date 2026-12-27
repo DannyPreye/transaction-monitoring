@@ -25,6 +25,9 @@ export function Arrivals({ of, linked }: { of: SourceEmail; linked: boolean }) {
       <p>
         Read from <Place a={first} linked={linked} />, imported {moment(first.importedAt)}
       </p>
+      {of.row !== null && first.format === "pasted" && (
+        <p>Whoever pasted it chose the bank. That is the first line, and the rest is the message.</p>
+      )}
       {again.length > 0 && (
         <details>
           <summary className="link w-fit">

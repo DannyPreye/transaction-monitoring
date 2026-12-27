@@ -174,7 +174,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       });
       expect(a.steps).toEqual([
         {
-          say: "Looked at 7 debits of Alpha with “XYZ Suppliers”",
+          say: "Looked at 7 debits of Alpha Commodities with “XYZ Suppliers”",
           href: `/transactions?company=${alpha()}&type=debit&q=XYZ+Suppliers`,
         },
       ]);
@@ -263,7 +263,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
         fuel = l.call("find_transactions", JSON.stringify({ company: "Alpha", category: "Fuel" }));
       expect(fuel.text).toMatch(/^7 transactions found\.\nOutflows: 7 payments, total ₦9,770,000,/);
       expect(fuel.text).toContain("Diesel purchase");
-      expect(fuel.step).toMatchObject({ say: "Looked at 7 transactions of Alpha in “Fuel”" });
+      expect(fuel.step).toMatchObject({ say: "Looked at 7 transactions of Alpha Commodities in “Fuel”" });
       expect(fuel.step?.href).toMatch(/^\/transactions\?company=[^&]+&category=fuel$/);
       expect(text("company_overview", { company: "Alpha" })).toContain("Storage | ₦19,490,000 | 24.5% | 7 payments");
     });

@@ -30,3 +30,5 @@ export function standIn(p: Parts): string | null {
         .trim()}`;
   return `NR-${code([p.last4, p.kind, p.amount, minute, last].join("|"))}`;
 }
+/** Whether a reference is one of these, and not one that a bank gave. */
+export const isStandIn = (reference: string) => /^NR-[0-9A-Z]{8}$/.test(reference);

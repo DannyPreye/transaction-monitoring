@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "setup": "tsx scripts/setup.ts",
+    "setup": "tsx --conditions=react-server scripts/setup.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

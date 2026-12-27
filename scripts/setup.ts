@@ -2,7 +2,7 @@
  * Creates or updates the tables. On an empty database it then sets up the organisation, the people who sign in, and
  * the files to start with. All of that comes from files. None of it is in the code.
  *
- *   pnpm run setup [file with settings] [organisation file] [folder or files to load]
+ *   pnpm run setup [file with settings] [organisation file] [files or folders to load]
  *
  * The defaults are .env.local, setup/organisation.json and dataset/. Everyone starts with the password in
  * SETUP_PASSWORD. Safe to run again: it never touches what people recorded. The wording of alerts is kept up to date,
@@ -52,22 +52,24 @@ function filesAt(path: string) {
 }
 
 async function main() {
-  const [settings = ".env.local", organisation = "setup/organisation.json", start = "dataset"] = process.argv.slice(2);
+  const [settings = ".env.local", organisation = "setup/organisation.json", ...chosen] = process.argv.slice(2),
+    start = chosen.length ? chosen : ["dataset"];
   if (existsSync(settings)) process.loadEnvFile(settings);
   const password = process.env.SETUP_PASSWORD ?? process.env.DEMO_PASSWORD;
   if (!password || password.length < 12)
     throw new Error(`Set SETUP_PASSWORD (12 characters or more) in ${settings} first.`);
-  if (process.argv[4] && !existsSync(start)) throw new Error(`There is nothing at ${start}.`);
+  const none = chosen.find((p) => !existsSync(p));
+  if (none) throw new Error(`There is nothing at ${none}.`);
   const { db, close } = await open();
   try {
-    const files = filesAt(start),
+    const files = start.flatMap(filesAt),
       made = await install(db, JSON.parse(readFileSync(organisation, "utf8")), await hashPassword(password), files);
     if (made) {
       console.log(`${made.name} is set up. Can sign in: ${made.people.join(", ")}.`);
       console.log(
         files.length
-          ? `From ${start}: ${made.companies} companies and ${made.transactions} transactions.`
-          : `There are no files in ${start}, so it starts empty.`,
+          ? `From ${files.map((f) => f.name).join(", ")}: ${made.companies} companies and ${made.transactions} transactions.`
+          : "There are no files to load, so it starts empty.",
       );
       return;
     }

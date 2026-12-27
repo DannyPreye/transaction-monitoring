@@ -3,7 +3,7 @@ import { categoryOf } from "@/lib/category";
 import type { Entry } from "@/lib/ledger";
 import { naira } from "@/lib/money";
 import { counterpartyOf, typeName, who } from "@/lib/rules";
-import { clock, dayOf, dayShort } from "@/lib/time";
+import { clock, dayOf, dayShort, momentShort, timeless } from "@/lib/time";
 import { Icon } from "./icons";
 import { Money } from "./parts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
@@ -74,7 +74,7 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                 <TableCell className="num whitespace-nowrap">
                   <Link href={`/transactions/${r.id}`} className="cover">
                     {dayShort(dayOf(r.at))}
-                    <span className={small}>{clock(r.at)}</span>
+                    {!timeless(r.at) && <span className={small}>{clock(r.at)}</span>}
                   </Link>
                 </TableCell>
                 {from && (
@@ -108,9 +108,9 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                   <Link
                     href={`/transactions/${r.id}#email`}
                     className="link relative z-1"
-                    aria-label={`Email behind ${r.reference}`}
+                    aria-label={`Original notification of ${r.reference}`}
                   >
-                    Email
+                    Original
                   </Link>
                 </TableCell>
               </TableRow>
@@ -129,7 +129,7 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
             </Link>
             <Money kind={r.kind} amount={r.amount} />
             <span className="num text-meta text-muted-foreground">
-              {typeName(r.kind)}, {dayShort(dayOf(r.at))} {clock(r.at)}, <span className="code">{r.reference}</span>
+              {typeName(r.kind)}, {momentShort(r.at)}, <span className="code">{r.reference}</span>
             </span>
             <span className={`num text-right text-meta ${r.total < r.floor ? "text-risk" : "text-muted-foreground"}`}>
               Estimated {naira(r.estimate)}

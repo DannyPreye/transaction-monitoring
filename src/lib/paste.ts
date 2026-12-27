@@ -54,7 +54,7 @@ export async function openPasted(
         messageId: null,
         from: from.bank,
         to: null,
-        subject: text.split("\n", 1)[0].slice(0, 100),
+        subject: "Pasted notification",
         sentAt: null,
         html: false,
         body,

@@ -175,7 +175,21 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
               </SidebarGroup>
               {(companies.length > 0 || lead) && (
                 <SidebarGroup className="border-t border-white/10">
-                  <SidebarGroupLabel>Company profiles</SidebarGroupLabel>
+                  <SidebarGroupLabel className="justify-between">
+                    Company profiles
+                    {lead && !folded && (
+                      <Link
+                        href="/companies/new"
+                        onClick={close}
+                        aria-label="Add a company"
+                        aria-current={path === "/companies/new" ? "page" : undefined}
+                        className="-mr-1 flex min-h-8 items-center gap-1 rounded-md px-2 text-meta font-semibold text-white hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current]:bg-sidebar-accent pointer-coarse:min-h-11"
+                      >
+                        <Icon name="plus" size={15} />
+                        Add
+                      </Link>
+                    )}
+                  </SidebarGroupLabel>
                   <SidebarGroupContent>
                     <SidebarMenu className="gap-0.5">
                       {companies.map((c) => {
@@ -207,12 +221,11 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
                           </SidebarMenuItem>
                         );
                       })}
-                      {lead && (
+                      {lead && folded && (
                         <SidebarMenuItem>
                           <SidebarMenuButton asChild isActive={path === "/companies/new"} tooltip="Add a company">
-                            <Link href="/companies/new" onClick={close}>
+                            <Link href="/companies/new" aria-label="Add a company">
                               <Icon name="plus" />
-                              <span className={folds}>Add a company</span>
                             </Link>
                           </SidebarMenuButton>
                         </SidebarMenuItem>

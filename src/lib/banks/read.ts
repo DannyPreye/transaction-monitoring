@@ -66,25 +66,37 @@ const FAILED =
 
 const LEGAL =
   /\b(?:ltd|limited|plc|inc|llc|llp|nig|nigeria|enterprises?|ventures|holdings|group|company|& sons|& co)\b\.?/i;
+/** Words that say what a payment was for. Without a legal form beside them, they name nobody. */
+const PURPOSE =
+  /\b(?:payments?|purchas(?:e|es|ing)|pos|atm|web|ussd|transfers?|trf|nip|neft|deposits?|withdrawals?|refunds?|reversals?|salar(?:y|ies)|wages|payroll|allowances?|bonus|rent|fuel|diesel|petrol|invoices?|inv|bills?|fees?|charges?|commission|levy|tax|vat|duty|loans?|interest|repayments?|insurance|premium|maintenance|repairs?|utilit(?:y|ies)|electricity|internet|airtime|subscription|stock|sales|proceeds|settlement|receipts?|balance|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+const PREFIX =
+  /^(?:(?:transfer|payment|trf|nip|pos|web|deposit|inflow|received|refund|paid|purchase)\s*)+(?:to|from|by|at|-|:)\s*/i;
 /**
  * The other party's name. "Transfer to XYZ Suppliers" names one. "Transfer to Warehouse rent" only gives a purpose:
- * names are written with capitals on every word, purposes are not.
+ * names are written with capitals on every word, purposes are not. Some banks put the parts between strokes, as in
+ * "NIP/GTB/MARY OKAFOR/INV 22".
  */
 export function partyIn(about: string | null) {
   if (!about) return null;
+  const parts = about.split(/\s*[/|]\s*/),
+    named = parts.length > 2 && parts.find((x) => /^[a-z.'&-]+(?: [a-z.'&-]+){1,5}$/i.test(x) && !PURPOSE.test(x));
+  if (named) return named.trim().slice(0, 120);
+  // "John Ade for rent" is John Ade. "Wages for December" is nobody.
   const who = about
-    .replace(/^(?:transfer|payment|trf|nip|pos|deposit|inflow|received)\s*(?:to|from|-|:)\s*/i, "")
+    .replace(PREFIX, "")
+    .replace(/\s+(?:for|being|ref|inv)\b.*$/i, "")
     .trim();
-  const words = who.split(/\s+/).filter((w) => /[a-z]/i.test(w) && !/^(?:and|of|the|for|to|&)$/i.test(w));
-  const titled = words.length > 1 && words.every((w) => /^[^a-z]*[A-Z]/.test(w)) && /[a-z]/.test(who);
+  const words = who.split(/\s+/).filter((w) => /[a-z]/i.test(w) && !/^(?:and|of|the|to|&)$/i.test(w));
+  const titled =
+    words.length > 1 && words.every((w) => /^[^a-z]*[A-Z]/.test(w)) && /[a-z]/.test(who) && !PURPOSE.test(who);
   return who && (titled || LEGAL.test(who)) ? who.slice(0, 120) : null;
 }
 const ROLE =
   /\b(?:suppliers?|vendors?|buyers?|customers?|contractors?|distributors?|merchants?|partners?|retailers?|wholesalers?|traders?|agents?|farmers?|sellers?|clients?|landlords?)$/i;
 /** Who the other side is when the bank gives a role and no name: "Fuel supplier". */
 export function roleIn(about: string | null) {
-  const purpose = purposeOf(about);
-  return purpose && ROLE.test(purpose) ? purpose : null;
+  const role = purposeOf(about)?.replace(/^.*\b(?:to|from)\s+/i, "");
+  return role && ROLE.test(role) ? role[0].toUpperCase() + role.slice(1) : null;
 }
 /** What to call the other side of a payment when it has no name: "Warehouse rent". */
 export const purposeOf = (about: string | null) =>

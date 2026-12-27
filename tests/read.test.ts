@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { partyIn, readAlert, turnOf } from "@/lib/banks/read";
+import { partyIn, readAlert, roleIn, turnOf } from "@/lib/banks/read";
+import { shortName } from "@/lib/words";
 import { htmlToText, insideForward, openFile } from "@/lib/mail";
 import { naira, nairaShort, parseAmount, parseBalance } from "@/lib/money";
 import { dayOf, daysBetween, moment, parseBankTime, readTime, span } from "@/lib/time";
@@ -236,5 +237,33 @@ describe("opening files", () => {
   it("counts rows it cannot open instead of dropping them", async () => {
     const f = await openFile(bytes(`From,Body\n${A},hello\n,no sender\n${A},\n`));
     expect([f.emails.length, f.broken.length]).toEqual([1, 2]);
+  });
+});
+
+describe("who the other side is, in other banks’ words", () => {
+  it.each([
+    ["Wages for December", null],
+    ["Salary Payment for December", null],
+    ["Payment for Diesel", null],
+    ["Rent Payment", null],
+    ["Payment from Oak Stores", "Oak Stores"],
+    ["Transfer to John Ade for rent", "John Ade"],
+    ["NIP/GTB/MARY OKAFOR/INV 22", "MARY OKAFOR"],
+    ["TRF/SALARY PAYMENT/DEC 2026", null],
+    ["TRANSFER FROM CEDAR MILLS LTD", "CEDAR MILLS LTD"],
+    ["Diesel for the mill", null],
+  ])("%s", (about, name) => expect(partyIn(about)).toBe(name));
+  it("gives a role when there is no name", () => {
+    expect(roleIn("Refund from supplier")).toBe("Supplier");
+    expect(roleIn("Transfer to Fuel supplier")).toBe("Fuel supplier");
+    expect(roleIn("Warehouse rent")).toBeNull();
+  });
+  it("shortens a company’s name only by its legal form", () => {
+    expect(["The Grain House Ltd", "Cedar Mills Nigeria Limited", "First Foods", "Plc"].map(shortName)).toEqual([
+      "The Grain House",
+      "Cedar Mills",
+      "First Foods",
+      "Plc",
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import { BackLink, Level, LinkButton, Money, Panel } from "@/components/parts";
 import { SourceEmail } from "@/components/source-email";
 import { Waterline } from "@/components/waterline";
 import { bankName } from "@/lib/banks";
+import { isStandIn } from "@/lib/banks/stand-in";
 import { categoryOf } from "@/lib/category";
 import { RULE_ICONS } from "@/lib/groups";
 import { naira } from "@/lib/money";
@@ -93,7 +94,20 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
           { label: "Description", value: e.about ?? "Not given", field: "about" },
           { label: "Counterparty", value: <Counterparty of={e} />, field: "about" },
           { label: "Category", value: categoryOf(e).name, field: "about" },
-          { label: "Reference", value: <span className="code">{e.reference}</span>, field: "reference" },
+          {
+            label: "Reference",
+            value: (
+              <>
+                <span className="code">{e.reference}</span>
+                {isStandIn(e.reference) && (
+                  <span className="block text-meta font-normal text-muted-foreground">
+                    made by the app, because the bank gave none
+                  </span>
+                )}
+              </>
+            ),
+            field: "reference",
+          },
           {
             label: "Bank-reported balance",
             value: e.reported === null ? "Not given" : naira(e.reported),
