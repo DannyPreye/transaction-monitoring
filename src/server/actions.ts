@@ -116,7 +116,7 @@ export async function setHeldAside(id: string, _: FormState, f: FormData) {
 export async function replaceWithThis(id: string, _: FormState, f: FormData) {
   return act(async (db, v) => {
     const { transactionId } = await replaceWithHeld(db, v, id, plain(f));
-    return { to: `/transactions/${transactionId}` };
+    return { to: transactionId ? `/transactions/${transactionId}` : `/emails/${id}` };
   });
 }
 export async function undoHeld(id: string) {

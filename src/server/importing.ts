@@ -45,7 +45,8 @@ export type Outcome =
   | { result: "posted" | "failed"; account: AccountRow; parts: Whole; why: string | null };
 
 const key = (accountId: string, reference: string) => `${accountId}|${reference}`;
-const sameMinute = (a: Date, b: Date) => Math.floor(a.getTime() / 60_000) === Math.floor(b.getTime() / 60_000);
+const minute = (d: Date) => Math.floor(d.getTime() / 60_000);
+const sameMinute = (a: Date, b: Date) => minute(a) === minute(b);
 
 /** Where two emails about the same reference disagree, in words. */
 export function differences(
@@ -88,22 +89,27 @@ export class Records {
         why: `No company here has an account ending ${parts.last4} at ${bankName(parts.bank)}.`,
       };
     const had = this.posted.get(key(account.id, parts.reference)),
-      refused = this.failed.get(key(account.id, parts.reference));
-    if (had && r.result === "failed")
-      return {
+      refused = this.failed.get(key(account.id, parts.reference)),
+      outside = r.forwardedBy && !isFrom(r.forwardedBy, this.domain) ? r.forwardedBy : null,
+      conflict = (why: string): Outcome => ({
         result: "held",
         reason: "conflict",
-        why: `The bank says ${parts.reference} failed, but it is already recorded as a payment of ${naira(had.amount)}.`,
-      };
+        why: `${why}${outside ? ` It was forwarded by ${outside}, who is outside your organisation.` : ""}`,
+      });
+    // A payment that failed and went through later is no contradiction: both happened. Any other mix of the two is.
+    if (had && r.result === "failed" && minute(parts.occurredAt) >= minute(had.occurredAt))
+      return conflict(
+        `The bank says ${parts.reference} failed, but it is already recorded as a payment of ${naira(had.amount)}.`,
+      );
+    if (!had && refused && r.result === "alert" && minute(parts.occurredAt) <= minute(refused.occurredAt))
+      return conflict(
+        `The bank said ${parts.reference} failed, but this email says ${naira(parts.amount)} ${parts.kind === "credit" ? "came in" : "went out"}.`,
+      );
     const before = r.result === "failed" ? refused : had;
     if (before) {
       const differ = differences(before, parts);
       return differ.length
-        ? {
-            result: "held",
-            reason: "conflict",
-            why: `${parts.reference} is already recorded, but this email says ${differ.join(", and ")}.`,
-          }
+        ? conflict(`${parts.reference} is already recorded, but this email says ${differ.join(", and ")}.`)
         : { result: "copy", of: before, why: `Another email about ${parts.reference}. It was counted once.` };
     }
     if (parts.occurredAt < startOf(account.openedOn))
@@ -112,11 +118,11 @@ export class Records {
         reason: "early",
         why: `It is dated ${moment(parts.occurredAt)}. The opening balance is for ${dayText(account.openedOn)}, so it already includes this.`,
       };
-    if (r.forwardedBy && !isFrom(r.forwardedBy, this.domain))
+    if (outside)
       return {
         result: "held",
         reason: "sender",
-        why: `It was forwarded by ${r.forwardedBy}, who is outside your organisation, so nobody has confirmed it is real.`,
+        why: `It was forwarded by ${outside}, who is outside your organisation, so nobody has confirmed it is real.`,
       };
     return {
       result: r.result === "failed" ? "failed" : "posted",

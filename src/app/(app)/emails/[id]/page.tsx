@@ -9,14 +9,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bankName } from "@/lib/banks";
 import { readAlert } from "@/lib/banks/read";
-import { naira } from "@/lib/money";
+import { naira, signed } from "@/lib/money";
 import { HOLDS, RESULTS } from "@/lib/results";
 import { unpack } from "@/lib/stored";
 import { forInput, moment, momentShort } from "@/lib/time";
 import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
 import { requireLead } from "@/server/auth";
-import { evidence, type Evidence } from "@/server/held";
+import { bornOut, evidence, type Evidence } from "@/server/held";
 import { emailWith, orMissing } from "@/server/records";
 import { myBooks } from "@/server/view";
 
@@ -39,6 +39,20 @@ function Hint({ of, name }: { of: Evidence; name: string }) {
     </Alert>
   );
 }
+/** For two emails that contradict each other: which one the bank's next balance fits. */
+function Fits({ of }: { of: ReturnType<typeof bornOut> }) {
+  return (
+    <Alert variant={of ? "good" : "default"} className="mb-5">
+      <Icon name="scale" />
+      <AlertTitle>What the balances suggest</AlertTitle>
+      <AlertDescription>
+        {of
+          ? `The bank’s next balance, with ${of.next.reference} on ${momentShort(of.next.at)}, fits ${of.fits === "record" ? "what is recorded, not this email" : "this email, not what is recorded"}.`
+          : "The bank has given no balance since then that settles it."}
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 export default async function EmailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params,
@@ -52,28 +66,44 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
       said.reference && account
         ? book?.entries.find((x) => x.accountId === account.id && x.reference === said.reference)
         : undefined,
+    refused =
+      said.reference && account && !had
+        ? book?.refused.find((x) => x.accountId === account.id && x.reference === said.reference)
+        : undefined,
     held = e.result === "held",
+    says = readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body }).result,
+    old = had ?? refused,
     hint =
       held && book && account && said.occurredAt && e.reason !== "conflict" && e.reason !== "early"
         ? evidence(book.entries, account.id, said.occurredAt, said.kind)
         : null;
-  const compare =
-    held && e.reason === "conflict" && had
-      ? [
-          { what: "Amount", now: naira(had.amount), here: said.amount ? naira(said.amount) : null },
-          {
-            what: "Which way",
-            now: had.kind === "credit" ? "Money in" : "Money out",
-            here: said.kind && (said.kind === "credit" ? "Money in" : "Money out"),
-          },
-          { what: "Date and time", now: moment(had.at), here: said.occurredAt && moment(said.occurredAt) },
-          {
-            what: "Balance after",
-            now: had.reported === null ? null : naira(had.reported),
-            here: said.balance === null ? null : naira(said.balance),
-          },
-        ]
-      : null;
+  const way = (kind: string) => (kind === "credit" ? "Money in" : "Money out"),
+    went = (through: boolean) => (through ? "It went through" : "The bank refused it"),
+    compare =
+      held && e.reason === "conflict" && old
+        ? [
+            ...(refused || says === "failed"
+              ? [{ what: "What happened", now: went(!refused), here: went(says !== "failed") }]
+              : []),
+            { what: "Amount", now: naira(old.amount), here: said.amount ? naira(said.amount) : null },
+            ...(had ? [{ what: "Which way", now: way(had.kind), here: said.kind && way(said.kind) }] : []),
+            { what: "Date and time", now: moment(old.at), here: said.occurredAt && moment(said.occurredAt) },
+            ...(had
+              ? [
+                  {
+                    what: "Balance after",
+                    now: had.reported === null ? null : naira(had.reported),
+                    here: said.balance === null ? null : naira(said.balance),
+                  },
+                ]
+              : []),
+          ]
+        : null,
+    // What each of the two does to the balance.
+    [now, here] = [
+      had ? signed(had.kind, had.amount) : 0,
+      says !== "failed" && said.kind && said.amount ? signed(said.kind, said.amount) : 0,
+    ];
   return (
     <Page>
       <BackLink
@@ -124,6 +154,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
           held && e.reason ? (
             <Panel title="What should happen with it?">
               {hint && <Hint of={hint} name={shortName(book!.name)} />}
+              {compare && now !== here && <Fits of={bornOut(book!.entries, account!.id, old!, now, here)} />}
               {compare && (
                 <div className="-mx-5 mb-5">
                   <Table>
@@ -153,10 +184,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
               <Decide
                 id={e.id}
                 reason={e.reason}
-                replace={
-                  !!had &&
-                  readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body }).result === "alert"
-                }
+                replace={!!old && (says === "alert" || says === "failed")}
                 known={{
                   accountId: account?.id ?? null,
                   kind: said.kind,
@@ -195,7 +223,17 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                   <p className="mb-4 text-meta text-muted-foreground">
                     {e.settledBy ?? "Someone"}, {moment(e.settledAt)}
                   </p>
-                  {e.reason && !(e.reason === "conflict" && e.result === "posted") && <Undo id={e.id} />}
+                  {e.reason === "conflict" && e.result !== "dismissed" ? (
+                    <p className="text-meta text-muted-foreground">
+                      It took the place of another email. To go back, undo the decision on that one, under{" "}
+                      <Link className="link" href="/held">
+                        waiting emails
+                      </Link>
+                      .
+                    </p>
+                  ) : (
+                    e.reason && <Undo id={e.id} />
+                  )}
                 </>
               )}
             </Panel>

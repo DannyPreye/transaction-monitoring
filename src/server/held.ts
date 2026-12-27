@@ -302,52 +302,93 @@ export async function dismissHeld(db: Db, v: Viewer, id: unknown, raw: unknown) 
   });
 }
 
-/** For two emails that disagree about one reference: replaces what is on record with what this email says. */
+/**
+ * For two emails that contradict each other about one reference: records what this one says in place of the other.
+ * That goes for the amount, the date, and whether the payment went through at all. The other email is set aside, not
+ * lost: undoing that puts it back in line, and it can be chosen again.
+ */
 export async function replaceWithHeld(db: Db, v: Viewer, id: unknown, raw: unknown) {
   const { why } = z.object({ why: reason }).parse(raw);
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId),
       e = await heldEmail(tx, v, id),
       reading = readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body });
-    if (e.reason !== "conflict" || reading.result !== "alert")
-      throw new Refused("This email cannot replace a transaction.");
+    if (e.reason !== "conflict" || (reading.result !== "alert" && reading.result !== "failed"))
+      throw new Refused("This email cannot replace a record.");
     const p = reading.parts as Whole,
       account = (await recordsFor(tx, v.institutionId, house.domain, [reading])).account(p.bank, p.last4);
-    const [t] = account
-      ? await tx
-          .select()
-          .from(s.transactions)
-          .where(and(eq(s.transactions.accountId, account.id), eq(s.transactions.reference, p.reference)))
-      : [];
-    if (!t) throw new Refused("The transaction it disagrees with is no longer there.");
-    await tx
-      .update(s.transactions)
-      .set({
-        kind: p.kind,
-        amount: p.amount,
-        occurredAt: p.occurredAt,
-        about: p.about,
-        party: p.party,
-        reported: p.balance,
-        emailId: e.id,
-        enteredBy: v.userId,
-        enteredWhy: why,
-      })
-      .where(eq(s.transactions.id, t.id));
+    if (!account) throw new Refused("The account it is about is no longer there.");
+    const [t] = await tx
+        .select()
+        .from(s.transactions)
+        .where(and(eq(s.transactions.accountId, account.id), eq(s.transactions.reference, p.reference))),
+      [f] = await tx
+        .select()
+        .from(s.failedPayments)
+        .where(and(eq(s.failedPayments.accountId, account.id), eq(s.failedPayments.reference, p.reference)));
+    if (!t && !f) throw new Refused("The record it disagrees with is no longer there.");
+
+    let transactionId: string | null = null,
+      said: string;
+    const replaced = [t?.emailId];
+    if (reading.result === "failed") {
+      const row = asFailed(account, p, e.id, reading.why);
+      if (t) {
+        await tx.update(s.emails).set({ transactionId: null }).where(eq(s.emails.transactionId, t.id));
+        await tx.delete(s.transactions).where(eq(s.transactions.id, t.id));
+      }
+      if (f) {
+        replaced.push(f.emailId);
+        await tx
+          .update(s.failedPayments)
+          .set({ ...row, id: f.id })
+          .where(eq(s.failedPayments.id, f.id));
+      } else await tx.insert(s.failedPayments).values(row);
+      said = t
+        ? `the bank refused it, so ${naira(t.amount)} ${t.kind === "credit" ? "in" : "out"} no longer counts`
+        : "the details of a refused payment";
+    } else {
+      const row = { ...asTransaction(account, p, e.id), enteredBy: v.userId, enteredWhy: why };
+      if (t) {
+        await tx
+          .update(s.transactions)
+          .set({ ...row, id: t.id })
+          .where(eq(s.transactions.id, t.id));
+        said = differences(t, p).join(", ");
+      } else {
+        replaced.push(f.emailId);
+        await tx.delete(s.failedPayments).where(eq(s.failedPayments.id, f.id));
+        await tx.insert(s.transactions).values(row);
+        said = `it went through, so ${naira(p.amount)} ${p.kind === "credit" ? "in" : "out"} now counts`;
+      }
+      transactionId = t?.id ?? row.id;
+    }
+    const settled = { settledBy: v.userId, settledAt: new Date() };
     await tx
       .update(s.emails)
-      .set({ result: "posted", transactionId: t.id, settledBy: v.userId, settledAt: new Date(), settledWhy: why })
+      .set({ result: reading.result === "failed" ? "failed" : "posted", transactionId, ...settled, settledWhy: why })
       .where(eq(s.emails.id, e.id));
-    await tx.update(s.emails).set({ result: "copy" }).where(eq(s.emails.id, t.emailId));
-    await refreshAlerts(tx, [t.companyId]);
-    await record(
-      tx,
-      v,
-      "held",
-      `Corrected ${p.reference}: ${differences({ ...t }, p).join(", ")}. ${why}`,
-      t.companyId,
-    );
-    return { transactionId: t.id, companyId: t.companyId };
+    for (const old of replaced) {
+      if (!old || old === e.id) continue;
+      // Read against the new record, so that it says how the two differ if somebody takes it up again.
+      const [o] = await tx.select().from(s.emails).where(eq(s.emails.id, old)),
+        its = readAlert({ from: o.sender, subject: o.subject, html: o.html, body: o.body }),
+        now = (await recordsFor(tx, v.institutionId, house.domain, [its])).decide(its);
+      await tx
+        .update(s.emails)
+        .set({
+          result: "dismissed",
+          reason: now.result === "held" ? now.reason : "conflict",
+          why: now.result === "posted" || now.result === "failed" ? o.why : now.why,
+          transactionId,
+          ...settled,
+          settledWhy: `Another email about ${p.reference} was used instead. ${why}`,
+        })
+        .where(eq(s.emails.id, o.id));
+    }
+    await refreshAlerts(tx, [account.companyId]);
+    await record(tx, v, "held", `Corrected ${p.reference}: ${said}. ${why}`, account.companyId);
+    return { transactionId, companyId: account.companyId };
   });
 }
 
@@ -363,8 +404,8 @@ export async function undoSettled(db: Db, v: Viewer, id: unknown) {
       .where(and(eq(s.emails.id, id), eq(s.emails.institutionId, v.institutionId)));
     if (!e) throw new NotFound("That email");
     if (!e.settledAt || !e.reason) throw new Refused("Only a decision made by a person can be undone.");
-    if (e.reason === "conflict" && e.result === "posted")
-      throw new Refused("This email replaced another one, so it cannot be undone here.");
+    if (e.reason === "conflict" && e.result !== "dismissed")
+      throw new Refused("This email took the place of another one. Undo the decision on that one instead.");
     let companyId: string | undefined;
     if (e.result === "posted" && e.transactionId) {
       const others = await tx
@@ -404,4 +445,26 @@ export function evidence(entries: Entry[], accountId: string, at: Date, kind: Pa
   if (!change) return { say: "no-movement", next };
   const went = change > 0 ? "credit" : "debit";
   return kind && kind !== went ? { say: "unknown" } : { say: "moved", next, amount: Math.abs(change), kind: went };
+}
+
+/**
+ * For two emails that contradict each other: which one the bank's next balance bears out. `now` is what the record
+ * does to the balance, and `here` is what this email says it did. A refused payment does nothing.
+ */
+export function bornOut(
+  entries: Entry[],
+  accountId: string,
+  had: { id: string; at: Date },
+  now: Kobo,
+  here: Kobo,
+): { fits: "record" | "email"; next: Entry } | null {
+  if (now === here) return null;
+  const own = entries.filter((e) => e.accountId === accountId),
+    at = own.findIndex((e) => e.id === had.id),
+    until = at >= 0 ? at : own.findLastIndex((e) => e.at <= had.at) + 1,
+    next = own.slice(at >= 0 ? at + 1 : until).find((e) => e.reported !== null),
+    before = own.slice(0, until).findLast((e) => e.reported !== null);
+  if (!next) return null;
+  const change = next.reported! - next.estimate - (before ? before.reported! - before.estimate : 0);
+  return change === 0 ? { fits: "record", next } : change === here - now ? { fits: "email", next } : null;
 }

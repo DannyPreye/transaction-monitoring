@@ -28,6 +28,7 @@ const emailColumns = {
   body: s.emails.body,
   forwardedBy: s.emails.forwardedBy,
   result: s.emails.result,
+  reason: s.emails.reason,
 };
 /** Every place an email turned up: the file, and its position in it. */
 const arrivals = async (emailId: string) =>
@@ -96,7 +97,9 @@ export async function transactionFor(v: Viewer, id: string) {
     before: book.entries[at - 1] ?? null,
     after: book.entries[at + 1] ?? null,
     source: { ...source, arrivals: await arrivals(source.id) } satisfies SourceEmail,
-    others: about.filter((e) => e.id !== t.emailId),
+    /** It was chosen by a person over another email that contradicts it. */ chosen: source.reason === "conflict",
+    others: about.filter((e) => e.id !== t.emailId && e.result !== "dismissed"),
+    aside: about.filter((e) => e.id !== t.emailId && e.result === "dismissed"),
     alerts,
   };
 }
@@ -298,7 +301,6 @@ export async function emailWith(v: Viewer, id: string) {
     [e] = await db
       .select({
         ...emailColumns,
-        reason: s.emails.reason,
         why: s.emails.why,
         parts: s.emails.parts,
         transactionId: s.emails.transactionId,

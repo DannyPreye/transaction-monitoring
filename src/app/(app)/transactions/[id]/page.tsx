@@ -18,6 +18,29 @@ import { chartOf } from "@/server/view";
 
 export const metadata = { title: "Transaction" };
 
+type Other = { id: string; subject: string; sender: string; sentAt: Date | null };
+const Emails = ({ title, list, linked }: { title: string; list: Other[]; linked: boolean }) => (
+  <details>
+    <summary className="link w-fit">{title}</summary>
+    <ul className="mt-1.5 grid gap-1">
+      {list.map((o) => (
+        <li key={o.id} className="[overflow-wrap:anywhere]">
+          “{o.subject}” from {o.sender}
+          {o.sentAt && `, ${moment(o.sentAt)}`}
+          {linked && (
+            <>
+              {" "}
+              <Link className="link" href={`/emails/${o.id}`}>
+                Read it
+              </Link>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  </details>
+);
+
 export default async function Transaction({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params,
     v = await requireViewer(`/transactions/${id}`),
@@ -105,33 +128,26 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
           {source.forwardedBy && <p>Forwarded by {source.forwardedBy}. The bank’s own copy has not arrived.</p>}
           {t.enteredWhy && (
             <p>
-              <span className="font-semibold">{t.enteredBy ?? "Someone"} filled in what was missing:</span>{" "}
+              <span className="font-semibold">
+                {t.enteredBy ?? "Someone"}{" "}
+                {t.chosen ? "chose this email over one that disagrees with it" : "filled in what was missing"}:
+              </span>{" "}
               {t.enteredWhy}
             </p>
           )}
           {t.others.length > 0 && (
-            <details>
-              <summary className="link w-fit">
-                {t.others.length === 1 ? "Another email says the same" : `${t.others.length} other emails say the same`}
-                , counted once
-              </summary>
-              <ul className="mt-1.5 grid gap-1">
-                {t.others.map((o) => (
-                  <li key={o.id} className="[overflow-wrap:anywhere]">
-                    “{o.subject}” from {o.sender}
-                    {o.sentAt && `, ${moment(o.sentAt)}`}
-                    {v.role === "lead" && (
-                      <>
-                        {" "}
-                        <Link className="link" href={`/emails/${o.id}`}>
-                          Read it
-                        </Link>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <Emails
+              title={`${t.others.length === 1 ? "Another email says the same" : `${t.others.length} other emails say the same`}, counted once`}
+              list={t.others}
+              linked={v.role === "lead"}
+            />
+          )}
+          {t.aside.length > 0 && (
+            <Emails
+              title={`${t.aside.length === 1 ? "Another email says" : `${t.aside.length} other emails say`} something else, and ${t.aside.length === 1 ? "was" : "were"} set aside`}
+              list={t.aside}
+              linked={v.role === "lead"}
+            />
           )}
         </div>
       </SourceEmail>

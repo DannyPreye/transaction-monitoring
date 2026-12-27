@@ -7,7 +7,7 @@ import { totals } from "@/lib/ledger";
 import type { Viewer } from "@/server/access";
 import { addNote, alertFor, moveAlerts, setLimits, toggleAction } from "@/server/alerts";
 import { booksFor } from "@/server/books";
-import { addAccount, completeHeld, dismissHeld, evidence, replaceWithHeld, undoSettled } from "@/server/held";
+import { addAccount, bornOut, completeHeld, dismissHeld, evidence, replaceWithHeld, undoSettled } from "@/server/held";
 import { importFile } from "@/server/importing";
 import { restartPractice } from "@/server/seed";
 import { alertA, alertB, BANK_B, mailbox, snapshot, world } from "./world";
@@ -287,6 +287,87 @@ describe("held emails", () => {
     await replaceWithHeld(db, lead, e.id, { why: "The bank sent a correction" });
     expect(await closing()).toBe(6_800_000);
     expect(await held()).toEqual([]);
+  });
+
+  it("says which of two contradicting emails the bank's next balance fits", async () => {
+    const at = "02-Jan-2027 09:00",
+      next = (balance: string) => ({
+        body: alertA({ ref: "TXN102", amount: "NGN 100,000.00", at: "02-Jan-2027 10:00", balance }),
+      }),
+      fits = async () => {
+        const b = await book(),
+          t = b.entries.find((x) => x.reference === "TXN101")!;
+        return bornOut(b.entries, t.accountId, t, -100_000_000, -120_000_000)?.fits;
+      };
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at }) });
+    expect(await fits()).toBeUndefined();
+    await send(next("NGN 6,900,000.00"));
+    expect(await fits()).toBe("record");
+    ({ db, lead } = await world());
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at }) }, next("NGN 6,700,000.00"));
+    expect(await fits()).toBe("email");
+    ({ db, lead } = await world());
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at }) }, next("NGN 5,000,000.00"));
+    expect(await fits()).toBeUndefined();
+  });
+
+  it("lets a person accept that a recorded payment failed after all, and go back on it", async () => {
+    const at = "02-Jan-2027 09:00",
+      paid = { body: alertA({ ref: "TXN101", amount: "NGN 6,500,000.00", at }), sent: "2027-01-02T08:01:00Z" },
+      failed = {
+        body: alertA({ ref: "TXN101", amount: "NGN 6,500,000.00", at, status: "FAILED - reversed" }),
+        sent: "2027-01-02T08:30:00Z",
+      };
+    await send(paid, failed);
+    expect(await closing()).toBe(1_500_000);
+    const [e] = await held();
+    expect(e).toMatchObject({ reason: "conflict", why: expect.stringContaining("already recorded as a payment") });
+    expect(await replaceWithHeld(db, lead, e.id, { why: "The bank confirmed it" })).toMatchObject({
+      transactionId: null,
+    });
+    // The money counts no longer, the refusal is an alert, and nothing waits.
+    expect(await closing()).toBe(8_000_000);
+    expect((await live()).map((a) => a.rule)).toEqual(["failed-payment"]);
+    expect(await held()).toEqual([]);
+    const now = await snapshot(db, lead);
+    await send(paid, failed);
+    expect(await snapshot(db, lead)).toEqual(now);
+    // The other one is set aside, not lost. Taking it up again and choosing it brings everything back.
+    await expect(undoSettled(db, lead, e.id)).rejects.toThrow("Undo the decision on that one");
+    const [old] = await db.select().from(s.emails).where(eq(s.emails.result, "dismissed"));
+    await undoSettled(db, lead, old.id);
+    expect(await held()).toMatchObject([
+      { id: old.id, reason: "conflict", why: expect.stringContaining("₦6,500,000 went out") },
+    ]);
+    await replaceWithHeld(db, lead, old.id, { why: "The bank was wrong" });
+    expect(await closing()).toBe(1_500_000);
+    expect(await live("failed-payment")).toEqual([]);
+    expect((await live()).map((a) => a.rule).sort()).toEqual(["large-payment", "low-balance"]);
+  });
+
+  it("keeps a failed payment and its later retry apart, whichever email comes first", async () => {
+    const failed = {
+        body: alertA({ ref: "TXN101", amount: "NGN 700,000.00", at: "02-Jan-2027 09:00", status: "FAILED" }),
+      },
+      paid = { body: alertA({ ref: "TXN101", amount: "NGN 700,000.00", at: "02-Jan-2027 11:00" }) },
+      results: unknown[] = [];
+    for (const order of [
+      [failed, paid],
+      [paid, failed],
+    ]) {
+      ({ db, lead } = await world());
+      for (const mail of order) await send(mail);
+      expect(await held()).toEqual([]);
+      expect(await closing()).toBe(7_300_000);
+      results.push((await live()).map((a) => a.rule));
+    }
+    expect(results).toEqual([["failed-payment"], ["failed-payment"]]);
+    // At the same moment, though, the two cannot both be true.
+    ({ db, lead } = await world());
+    await send(failed);
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 700,000.00", at: "02-Jan-2027 09:00" }) });
+    expect(await held()).toMatchObject([{ reason: "conflict" }]);
+    expect(await closing()).toBe(8_000_000);
   });
 });
 

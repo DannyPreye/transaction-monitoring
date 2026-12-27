@@ -190,6 +190,84 @@ test("later emails move the figures: new, late, repeated, contradicting and unkn
   await cash("Alpha", "₦955,000");
 });
 
+const useIt = async (why: string) => {
+  await page.getByRole("radio", { name: "Use this email" }).click();
+  await page.getByLabel("How do you know?").fill(why);
+  await page.getByRole("button", { name: "Use this email instead" }).click();
+};
+test("a contradicting email can take the place of the recorded one, and back again", async () => {
+  await page.goto("/held");
+  const waits = page.getByRole("link", { name: "It disagrees with what is recorded" });
+  await waits.click();
+  await expect(page.getByText(/fits what is recorded, not this email/)).toBeVisible();
+  await useIt("The bank sent a correction.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("₦2,300,000");
+  await expect(page.getByText("chose this email over one that disagrees with it")).toBeVisible();
+  await expect(page.getByText("Another email says something else, and was set aside")).toBeVisible();
+  await cash("Alpha", "₦55,000");
+  await page.goto("/held");
+  await expect(waits).toHaveCount(0);
+  await page.getByRole("listitem").filter({ hasText: "was used instead" }).getByRole("link").click();
+  await page.getByRole("button", { name: "Undo this decision" }).click();
+  await useIt("The first one was right.");
+  await cash("Alpha", "₦955,000");
+});
+
+test("a payment that failed after all stops counting", async () => {
+  await bringIn({
+    name: "failed-later.eml",
+    mimeType: "message/rfc822",
+    buffer: Buffer.from(
+      [
+        "From: Bank A Alerts <alerts@bank-a.example>",
+        "To: portfolio-alerts@bas-finance.example",
+        "Date: Fri, 01 Jan 2027 17:00:00 +0100",
+        "Subject: Bank A Debit Attempt - unsuccessful - Acct *1234",
+        "Message-ID: <failed-later@test.example>",
+        "Content-Type: text/plain; charset=utf-8",
+        "",
+        "Account: ******1234",
+        "Transaction Type: DEBIT",
+        "Amount: NGN 4,900,000.00",
+        "Transaction Date: 01-Jan-2027 12:30 WAT",
+        "Narration: Transfer to XYZ Suppliers",
+        "Reference: TXN093",
+        "Status: FAILED - returned by the other bank",
+      ].join("\r\n"),
+    ),
+  });
+  await page.goto("/held");
+  await page.getByRole("listitem").filter({ hasText: "The bank says TXN093 failed" }).getByRole("link").first().click();
+  await expect(page.getByRole("row", { name: "What happened It went through The bank refused it" })).toBeVisible();
+  await useIt("The bank confirmed it.");
+  await expect(page.getByRole("heading", { level: 1, name: "Refused by the bank" })).toBeVisible();
+  await cash("Alpha", "₦5,855,000");
+  // Next to the one in the first file and the one in the test emails.
+  await expect(page.getByText("3 payments were refused by the bank").first()).toBeVisible();
+});
+
+test("a missing amount can be filled in by a person, and that can be undone", async () => {
+  await page.goto("/held");
+  await page.getByRole("listitem").filter({ hasText: "TXNINCOMPLETE" }).getByRole("link").first().click();
+  await expect(page.getByText(/It looks as if no money moved/)).toBeVisible();
+  await page.getByRole("button", { name: "Record it" }).click();
+  await expect(page.getByText("Check the 2 answers marked in red.")).toBeVisible();
+  await page.getByLabel("Amount").fill("100,000");
+  await page.getByLabel("How do you know?").fill("Seen on the bank statement.");
+  await page.getByRole("button", { name: "Record it" }).click();
+  await expect(page.getByText("filled in what was missing: Seen on the bank statement.")).toBeVisible();
+  await cash("Alpha", "₦5,755,000");
+  await page.goto("/held");
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Seen on the bank statement" })
+    .getByRole("link", { name: /^Recorded:/ })
+    .click();
+  await page.getByRole("button", { name: "Undo this decision" }).click();
+  await expect(page.getByRole("button", { name: "Record it" })).toBeVisible();
+  await cash("Alpha", "₦5,855,000");
+});
+
 test("a new minimum works the alerts out again", async () => {
   await page.goto("/");
   await expect(

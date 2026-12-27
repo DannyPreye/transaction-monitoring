@@ -81,7 +81,8 @@ export default async function Held() {
             {decided.map((e) => (
               <li key={e.id} className="relative px-5 py-3 hover:bg-muted">
                 <Link href={`/emails/${e.id}`} className="cover font-semibold">
-                  {e.result === "posted" ? "Recorded" : "Set aside"}: {e.subject || "No subject"}
+                  {e.result === "posted" ? "Recorded" : e.result === "failed" ? "Recorded as refused" : "Set aside"}:{" "}
+                  {e.subject || "No subject"}
                 </Link>
                 <p className="[overflow-wrap:anywhere]">“{e.settledWhy}”</p>
                 <p className="text-meta text-muted-foreground">
