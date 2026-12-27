@@ -1,0 +1,367 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import * as s from "@/db/schema";
+import type { Db } from "@/db";
+import { limitsSchema } from "@/lib/limits";
+import { totals } from "@/lib/ledger";
+import type { Viewer } from "@/server/access";
+import { addNote, alertFor, moveAlerts, setLimits, toggleAction } from "@/server/alerts";
+import { booksFor } from "@/server/books";
+import { addAccount, completeHeld, dismissHeld, evidence, replaceWithHeld, undoSettled } from "@/server/held";
+import { importFile } from "@/server/importing";
+import { clearPractice } from "@/server/seed";
+import { alertA, alertB, BANK_B, mailbox, snapshot, world } from "./world";
+
+let db: Db, lead: Viewer, analyst: Viewer, practice: Viewer;
+beforeEach(async () => ({ db, lead, analyst, practice } = await world()));
+const book = async (name = "Alpha", v = lead) => (await booksFor(db, v)).find((b) => b.name.startsWith(name))!;
+const closing = async (name = "Alpha") => {
+  const b = await book(name);
+  return (b.entries.at(-1)?.total ?? b.opening) / 100;
+};
+const held = async () => db.select().from(s.emails).where(eq(s.emails.result, "held"));
+const live = (rule?: string) =>
+  db
+    .select()
+    .from(s.alerts)
+    .where(and(isNull(s.alerts.withdrawnAt), rule ? eq(s.alerts.rule, rule) : undefined));
+const send = (...mails: Parameters<typeof mailbox>) => importFile(db, lead, "extra.mbox", mailbox(...mails));
+
+describe("more emails", () => {
+  it("adds new ones to what is there", async () => {
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at: "02-Jan-2027 09:00" }) });
+    expect(await closing()).toBe(7_000_000);
+    const r = await send(
+      { body: alertA({ ref: "TXN102", amount: "NGN 500,000.00", at: "02-Jan-2027 10:00", kind: "CREDIT" }) },
+      { from: BANK_B, body: alertB({ ref: "HB101", amount: "₦250,000.00", at: "02/01/2027 10:15 AM" }) },
+    );
+    expect(r.counts.posted).toBe(2);
+    expect([await closing(), await closing("Horizon")]).toEqual([7_500_000, 14_750_000]);
+  });
+
+  it("puts a late email in its place and corrects everything after it", async () => {
+    await send(
+      { body: alertA({ ref: "TXN101", amount: "NGN 6,500,000.00", at: "22-Dec-2026 09:00" }) },
+      { body: alertA({ ref: "TXN103", amount: "NGN 100,000.00", at: "24-Dec-2026 09:00" }) },
+    );
+    expect((await live("low-balance")).length).toBe(1);
+    // It arrives last, but it happened first, so cash was never below the minimum.
+    await send({
+      body: alertA({ ref: "TXN100", amount: "NGN 5,000,000.00", at: "21-Dec-2026 15:00", kind: "CREDIT" }),
+      sent: "2027-01-05T08:00:00Z",
+    });
+    const b = await book();
+    expect(b.entries.map((e) => [e.reference, e.total / 100])).toEqual([
+      ["TXN100", 13_000_000],
+      ["TXN101", 6_500_000],
+      ["TXN103", 6_400_000],
+    ]);
+    expect(await live("low-balance")).toEqual([]);
+  });
+
+  it("counts a transaction once, however many emails mention it", async () => {
+    const body = alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at: "02-Jan-2027 09:00" });
+    const forward = `FYI\n\n---------- Forwarded message ----------\nFrom: Bank A Alerts <alerts@bank-a.example>\nDate: Sat, 2 Jan 2027 09:02:00 +0100\nSubject: Alert\n\n${body}\nAvailable Balance: NGN 7,000,000.00`;
+    await send({
+      id: "f@x",
+      from: "Officer <officer@bas-finance.example>",
+      subject: "Fwd: Alert",
+      body: forward,
+      sent: "2027-01-02T09:00:00Z",
+    });
+    const r = await send({ id: "a@x", body }, { id: "b@x", body }, { id: "a@x", body });
+    expect(r.counts).toMatchObject({ posted: 0, copy: 2, repeat: 1 });
+    const [t] = await db.select().from(s.transactions).innerJoin(s.emails, eq(s.emails.id, s.transactions.emailId));
+    expect(await closing()).toBe(7_000_000);
+    // The balance came with the forwarded copy, and the bank's own email took over as the source.
+    expect([t.transactions.reported, t.emails.forwardedBy]).toEqual([700_000_000, null]);
+  });
+
+  it("treats two payments of the same amount in the same minute as two, when the references differ", async () => {
+    const same = { amount: "NGN 1,000,000.00", at: "02-Jan-2027 09:00" };
+    await send({ body: alertA({ ref: "TXN101", ...same }) }, { body: alertA({ ref: "TXN102", ...same }) });
+    expect(await closing()).toBe(6_000_000);
+  });
+
+  it("holds the ones it cannot trust, and moves no money for them", async () => {
+    const at = "02-Jan-2027 09:00";
+    const r = await send(
+      { body: alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at }) },
+      { body: alertA({ ref: "TXN101", amount: "NGN 1,200,000.00", at }), sent: "2027-01-03T08:00:00Z" },
+      { body: alertA({ ref: "TXN102", amount: "USD 5,000.00", at }) },
+      { body: alertA({ ref: "TXN103", amount: "NGN 90,000.00", at, acct: "4444" }) },
+      { body: alertA({ ref: "TXN104", amount: "NGN 90,000.00", at: "15-Dec-2026 09:00" }) },
+      { body: alertA({ ref: "TXN105", amount: "NGN 90,000.00", at }), from: "Bank C <alerts@bank-c.example>" },
+      { body: alertA({ ref: "TXN106", amount: "NGN 90,000.00", at, status: "PENDING" }) },
+      { body: "Your statement is ready.", subject: "Statement" },
+    );
+    expect(r.counts).toMatchObject({ posted: 1, held: 6, notice: 1 });
+    expect((await held()).map((h) => `${h.parts.reference} ${h.reason}`).sort()).toEqual([
+      "TXN101 conflict",
+      "TXN102 currency",
+      "TXN103 account",
+      "TXN104 early",
+      "TXN105 sender",
+      "TXN106 status",
+    ]);
+    expect(await closing()).toBe(7_000_000);
+  });
+
+  it("does not trust a forward from outside, or a bank's text pasted by a stranger", async () => {
+    const body = `---------- Forwarded message ----------\nFrom: Bank A Alerts <alerts@bank-a.example>\nSubject: Alert\n\n${alertA({ ref: "TXN101", amount: "NGN 9,000,000.00", at: "02-Jan-2027 09:00", kind: "CREDIT" })}`;
+    const r = await send({ from: "Someone <someone@elsewhere.example>", subject: "Fwd: Alert", body });
+    expect(r.counts).toMatchObject({ posted: 0, held: 1 });
+    expect(await closing()).toBe(8_000_000);
+  });
+
+  it("keeps failed payments out of the sums, and raises an alert", async () => {
+    await send({
+      body: alertA({
+        ref: "TXN101",
+        amount: "NGN 9,000,000.00",
+        at: "02-Jan-2027 09:00",
+        status: "FAILED - insufficient funds",
+      }),
+    });
+    expect(await closing()).toBe(8_000_000);
+    const [a] = await live("failed-payment");
+    expect(a).toMatchObject({ severity: "critical" });
+    expect(a.why).toContain("₦1,000,000 less than it tried to pay");
+    // The bank then takes the payment at the second try, with the same reference.
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 9,000,000.00", at: "03-Jan-2027 09:00" }) });
+    expect(await closing()).toBe(-1_000_000);
+  });
+
+  it("notices when the bank's balance and ours part ways", async () => {
+    await send(
+      {
+        body: alertA({
+          ref: "TXN101",
+          amount: "NGN 1,000,000.00",
+          at: "02-Jan-2027 09:00",
+          balance: "NGN 7,000,000.00",
+        }),
+      },
+      {
+        body: alertA({
+          ref: "TXN103",
+          amount: "NGN 1,000,000.00",
+          at: "02-Jan-2027 11:00",
+          balance: "NGN 5,500,000.00",
+        }),
+      },
+    );
+    expect((await live("bank-gap"))[0]).toMatchObject({
+      severity: "high",
+      ongoing: true,
+      title: "The bank shows ₦500,000 less than we do",
+    });
+    await send({ body: alertA({ ref: "TXN102", amount: "NGN 500,000.00", at: "02-Jan-2027 10:00" }) });
+    expect(await live("bank-gap")).toEqual([]);
+  });
+
+  it("raises falling income only once a day is over", async () => {
+    const day = (d: number, amount: string) => ({
+      body: alertA({ ref: `TXN2${d}`, amount, at: `${d}-Dec-2026 10:00`, kind: "CREDIT" }),
+    });
+    await send(
+      ...[21, 22, 23].map((d) => day(d, "NGN 2,000,000.00")),
+      ...[24, 25, 26].map((d) => day(d, "NGN 500,000.00")),
+    );
+    expect(await live("income-fall")).toEqual([]);
+    await send(day(27, "NGN 100,000.00"));
+    expect((await live("income-fall"))[0]).toMatchObject({ title: "Money in fell by 75%", severity: "high" });
+  });
+
+  it("saves nothing at all when something goes wrong half way", async () => {
+    const before = await snapshot(db, lead);
+    await expect(
+      importFile(
+        {
+          ...db,
+          transaction: (run: (tx: unknown) => unknown) =>
+            db.transaction(async (tx) => {
+              await run(tx);
+              throw new Error("dropped");
+            }),
+        } as unknown as Db,
+        lead,
+        "x.mbox",
+        mailbox({ body: alertA({ ref: "TXN101", amount: "NGN 1.00", at: "02-Jan-2027 09:00" }) }),
+      ),
+    ).rejects.toThrow("dropped");
+    expect(await snapshot(db, lead)).toEqual(before);
+    expect(await db.select().from(s.imports)).toEqual([]);
+  });
+});
+
+describe("held emails", () => {
+  it("reads waiting emails again when their account is added", async () => {
+    await send(
+      { body: alertA({ ref: "TXN201", amount: "NGN 90,000.00", at: "02-Jan-2027 09:00", acct: "4444" }) },
+      {
+        body: alertA({ ref: "TXN202", amount: "NGN 10,000.00", at: "02-Jan-2027 10:00", acct: "4444", kind: "CREDIT" }),
+      },
+    );
+    const input = {
+      companyId: "new",
+      companyName: "Delta Foods",
+      bank: "bank-a",
+      last4: "4444",
+      opening: "500,000",
+      openedOn: "2026-12-21",
+      floor: "450,000",
+      large: "1,000,000",
+    };
+    expect(await addAccount(db, lead, input)).toMatchObject({ company: "Delta Foods", read: 2 });
+    expect(await closing("Delta")).toBe(420_000);
+    expect((await live("low-balance")).length).toBe(1);
+    expect(await held()).toEqual([]);
+    await expect(addAccount(db, lead, { ...input, companyName: "Other" })).rejects.toThrow(
+      "already belongs to Delta Foods",
+    );
+    await expect(addAccount(db, lead, { ...input, last4: "5555" })).rejects.toThrow("already here");
+  });
+
+  it("lets a person fill in a missing amount, says who did, and can undo it", async () => {
+    await send(
+      { body: alertA({ ref: "TXN301", amount: "unavailable", at: "02-Jan-2027 09:00" }) },
+      {
+        body: alertA({ ref: "TXN302", amount: "NGN 100,000.00", at: "02-Jan-2027 10:00", balance: "NGN 7,600,000.00" }),
+      },
+    );
+    const [e] = await held(),
+      b = await book(),
+      account = b.accounts[0].id;
+    expect(evidence(b.entries, account, new Date(e.parts.occurredAt!), "debit")).toMatchObject({
+      say: "moved",
+      amount: 30_000_000,
+    });
+    const good = {
+      accountId: account,
+      kind: "debit",
+      amount: "300,000",
+      occurredAt: "2027-01-02T09:00",
+      reference: "TXN301",
+      why: "Seen on the bank's website",
+    };
+    await expect(completeHeld(db, lead, e.id, { ...good, amount: "0" })).rejects.toThrow();
+    await expect(completeHeld(db, lead, e.id, { ...good, why: "" })).rejects.toThrow();
+    // The email clearly says TXN301 went out, so neither can be changed here.
+    await completeHeld(db, lead, e.id, { ...good, kind: "credit", reference: "SOMETHING" });
+    expect(await closing()).toBe(7_600_000);
+    const [t] = await db.select().from(s.transactions).where(eq(s.transactions.reference, "TXN301"));
+    expect(t).toMatchObject({ kind: "debit", enteredBy: lead.userId, enteredWhy: "Seen on the bank's website" });
+    await expect(completeHeld(db, lead, e.id, good)).rejects.toThrow("already dealt with");
+    await undoSettled(db, lead, e.id);
+    expect(await closing()).toBe(7_900_000);
+    expect(await held()).toHaveLength(1);
+  });
+
+  it("spots when the bank's next balance shows that no money moved", async () => {
+    await send(
+      { body: alertA({ ref: "TXN301", amount: "unavailable", at: "02-Jan-2027 09:00" }) },
+      {
+        body: alertA({ ref: "TXN302", amount: "NGN 100,000.00", at: "02-Jan-2027 10:00", balance: "NGN 7,900,000.00" }),
+      },
+    );
+    const b = await book();
+    expect(evidence(b.entries, b.accounts[0].id, new Date("2027-01-02T08:00:00Z"), "debit")).toMatchObject({
+      say: "no-movement",
+    });
+    const [e] = await held();
+    await dismissHeld(db, lead, e.id, { why: "The next balance matches" });
+    expect(await held()).toEqual([]);
+    await undoSettled(db, lead, e.id);
+    expect(await held()).toHaveLength(1);
+  });
+
+  it("lets a person choose between two emails that disagree", async () => {
+    const at = "02-Jan-2027 09:00";
+    await send(
+      { body: alertA({ ref: "TXN101", amount: "NGN 1,000,000.00", at }) },
+      { body: alertA({ ref: "TXN101", amount: "NGN 1,200,000.00", at }), sent: "2027-01-03T08:00:00Z" },
+    );
+    const [e] = await held();
+    expect(e.why).toContain("₦1,200,000 instead of ₦1,000,000");
+    await replaceWithHeld(db, lead, e.id, { why: "The bank sent a correction" });
+    expect(await closing()).toBe(6_800_000);
+    expect(await held()).toEqual([]);
+  });
+});
+
+describe("alerts", () => {
+  const dip = () => send({ body: alertA({ ref: "TXN101", amount: "NGN 6,500,000.00", at: "22-Dec-2026 09:00" }) });
+
+  it("follow the company's own limits", async () => {
+    await dip();
+    const b = await book();
+    expect((await live()).map((a) => a.rule).sort()).toEqual(["large-payment", "low-balance"]);
+    await setLimits(db, lead, b.id, { ...b.limits, floor: 100_000_000, large: 700_000_000 });
+    expect(await live()).toEqual([]);
+    await setLimits(db, lead, b.id, { ...b.limits });
+    expect(await live()).toHaveLength(2);
+    await expect(setLimits(db, analyst, b.id, b.limits)).rejects.toThrow("Only a monitoring lead");
+  });
+
+  it("are strict: exactly on the limit raises nothing", async () => {
+    await send({ body: alertA({ ref: "TXN101", amount: "NGN 5,000,000.00", at: "22-Dec-2026 09:00" }) });
+    await send({ body: alertA({ ref: "TXN102", amount: "NGN 1,000,000.00", at: "22-Dec-2026 10:00" }) });
+    expect(await live()).toEqual([]);
+  });
+
+  it("keep notes and stay resolved, until things get worse", async () => {
+    await dip();
+    const [a] = await live("low-balance");
+    await expect(moveAlerts(db, analyst, [a.id], { status: "resolved", note: "" })).rejects.toThrow(
+      "Say what was found",
+    );
+    await moveAlerts(db, analyst, [a.id], { status: "resolved", note: "Waiting for a customer payment" });
+    await addNote(db, analyst, { alertId: a.id }, { body: "Call them on Monday", kind: "action", dueOn: "2026-12-28" });
+    await send({ body: alertA({ ref: "TXN050", amount: "NGN 10,000.00", at: "21-Dec-2026 09:00", kind: "CREDIT" }) });
+    expect((await alertFor(db, lead, a.id)).status).toBe("resolved");
+    await send({ body: alertA({ ref: "TXN102", amount: "NGN 1,000,000.00", at: "22-Dec-2026 10:00" }) });
+    expect((await alertFor(db, lead, a.id)).status).toBe("open");
+    const notes = await db.select().from(s.notes).where(eq(s.notes.alertId, a.id));
+    expect(notes.map((n) => n.kind).sort()).toEqual(["action", "status", "system"]);
+    const action = notes.find((n) => n.kind === "action")!;
+    expect(await toggleAction(db, analyst, action.id)).toBe(true);
+    expect(await toggleAction(db, analyst, action.id)).toBe(false);
+  });
+});
+
+describe("who sees what", () => {
+  it("shows an analyst only their company", async () => {
+    await send(
+      { body: alertA({ ref: "TXN101", amount: "NGN 6,500,000.00", at: "22-Dec-2026 09:00" }) },
+      { from: BANK_B, body: alertB({ ref: "HB101", amount: "₦11,000,000.00", at: "22/12/2026 09:00 AM" }) },
+    );
+    expect((await booksFor(db, analyst)).map((b) => b.name)).toEqual(["Alpha Commodities"]);
+    const horizon = await book("Horizon");
+    expect(await booksFor(db, analyst, horizon.id)).toEqual([]);
+    const theirs = (await db.select().from(s.alerts).where(eq(s.alerts.companyId, horizon.id)))[0];
+    await expect(alertFor(db, analyst, theirs.id)).rejects.toThrow("do not have access");
+    await expect(moveAlerts(db, analyst, [theirs.id], { status: "looking", note: "" })).rejects.toThrow(
+      "do not have access",
+    );
+    await expect(addNote(db, analyst, { alertId: theirs.id }, { body: "hello" })).rejects.toThrow("do not have access");
+    await expect(addNote(db, analyst, { companyId: horizon.id }, { body: "hello" })).rejects.toThrow(
+      "do not have access",
+    );
+    await expect(importFile(db, analyst, "x", mailbox({ body: "x" }))).rejects.toThrow("Only a monitoring lead");
+  });
+
+  it("keeps two institutions apart, even with the same accounts and emails", async () => {
+    const mail = mailbox({ body: alertA({ ref: "TXN101", amount: "NGN 6,500,000.00", at: "22-Dec-2026 09:00" }) });
+    await importFile(db, lead, "a", mail);
+    expect((await booksFor(db, practice)).every((b) => b.entries.length === 0)).toBe(true);
+    expect((await importFile(db, practice, "a", mail)).counts.posted).toBe(1);
+    const mine = await book();
+    expect(await booksFor(db, practice, mine.id)).toEqual([]);
+    await expect(setLimits(db, practice, mine.id, limitsSchema.parse({}))).rejects.toThrow("do not have access");
+    await clearPractice(db, practice.institutionId);
+    expect((await booksFor(db, practice)).every((b) => b.entries.length === 0)).toBe(true);
+    expect(totals((await book()).entries).count).toBe(1);
+    expect((await importFile(db, practice, "a", mail)).counts.posted).toBe(1);
+  });
+});

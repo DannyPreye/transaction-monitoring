@@ -1,0 +1,340 @@
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { Db } from "@/db";
+import * as s from "@/db/schema";
+import { bankName } from "@/lib/banks";
+import { orderOf, readAlert, type HoldReason, type Reading, type Whole } from "@/lib/banks/read";
+import { addressOf, isFrom, openFile, readable, type Email } from "@/lib/mail";
+import { count, naira } from "@/lib/money";
+import { pack } from "@/lib/stored";
+import { dayText, moment, startOf } from "@/lib/time";
+import { assertLead, type Viewer } from "./access";
+import { refreshAlerts } from "./alerts";
+import { chunks, lock, record, together } from "./store";
+
+/** The same email always gives the same fingerprint, whichever kind of file it came in. */
+export function fingerprint(e: Email) {
+  const parts = [
+    (e.messageId ?? "").replace(/[<>\s]/g, "").toLowerCase(),
+    addressOf(e.from),
+    e.sentAt?.toISOString() ?? "",
+    e.subject.replace(/\s+/g, " ").trim(),
+    readable(e).replace(/\s+/g, " "),
+  ];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+export type Counts = Record<(typeof s.lineResult.enumValues)[number], number>;
+export const noCounts = (): Counts => ({ posted: 0, copy: 0, repeat: 0, held: 0, failed: 0, notice: 0, unreadable: 0 });
+
+type AccountRow = typeof s.accounts.$inferSelect;
+type Recorded = {
+  id: string;
+  accountId: string;
+  reference: string;
+  kind: "credit" | "debit";
+  amount: number;
+  occurredAt: Date;
+  reported: number | null;
+  /** The main email was forwarded by a colleague, so the bank's own copy should replace it. */ secondHand: boolean;
+};
+export type Outcome =
+  | { result: "notice"; why: string }
+  | { result: "held"; reason: HoldReason; why: string }
+  | { result: "copy"; of: Recorded | null; why: string }
+  | { result: "posted" | "failed"; account: AccountRow; parts: Whole; why: string | null };
+
+const key = (accountId: string, reference: string) => `${accountId}|${reference}`;
+const sameMinute = (a: Date, b: Date) => Math.floor(a.getTime() / 60_000) === Math.floor(b.getTime() / 60_000);
+
+/** Where two emails about the same reference disagree, in words. */
+export function differences(
+  had: Pick<Recorded, "kind" | "amount" | "occurredAt" | "reported">,
+  now: { kind: string; amount: number; occurredAt: Date; balance: number | null },
+) {
+  const out: string[] = [];
+  if (had.kind !== now.kind)
+    out.push(`money ${now.kind === "credit" ? "in" : "out"} instead of ${had.kind === "credit" ? "in" : "out"}`);
+  if (had.amount !== now.amount) out.push(`${naira(now.amount)} instead of ${naira(had.amount)}`);
+  if (!sameMinute(had.occurredAt, now.occurredAt))
+    out.push(`${moment(now.occurredAt)} instead of ${moment(had.occurredAt)}`);
+  if (had.reported !== null && now.balance !== null && had.reported !== now.balance)
+    out.push(`a balance of ${naira(now.balance)} instead of ${naira(had.reported)}`);
+  return out;
+}
+
+/** What is already on record, kept up to date while a file is worked through. */
+export class Records {
+  private posted = new Map<string, Recorded>();
+  private failed = new Map<string, Recorded>();
+  constructor(
+    private accounts: AccountRow[],
+    private domain: string,
+  ) {}
+  account = (bank: string | null, last4: string | null) =>
+    this.accounts.find((a) => a.bank === bank && a.last4 === last4);
+  add = (what: "posted" | "failed", r: Recorded) => this[what].set(key(r.accountId, r.reference), r);
+
+  /** Decides what one email is. The order of these checks matters: a harmless copy is never held. */
+  decide(r: Reading): Outcome {
+    if (r.result === "notice") return { result: "notice", why: r.why };
+    if (r.result === "held") return { result: "held", reason: r.reason, why: r.why };
+    const parts = r.parts as Whole,
+      account = this.account(parts.bank, parts.last4);
+    if (!account)
+      return {
+        result: "held",
+        reason: "account",
+        why: `No company here has an account ending ${parts.last4} at ${bankName(parts.bank)}.`,
+      };
+    const had = this.posted.get(key(account.id, parts.reference)),
+      refused = this.failed.get(key(account.id, parts.reference));
+    if (had && r.result === "failed")
+      return {
+        result: "held",
+        reason: "conflict",
+        why: `The bank says ${parts.reference} failed, but it is already recorded as a payment of ${naira(had.amount)}.`,
+      };
+    const before = r.result === "failed" ? refused : had;
+    if (before) {
+      const differ = differences(before, parts);
+      return differ.length
+        ? {
+            result: "held",
+            reason: "conflict",
+            why: `${parts.reference} is already recorded, but this email says ${differ.join(", and ")}.`,
+          }
+        : { result: "copy", of: before, why: `Another email about ${parts.reference}. It was counted once.` };
+    }
+    if (parts.occurredAt < startOf(account.openedOn))
+      return {
+        result: "held",
+        reason: "early",
+        why: `It is dated ${moment(parts.occurredAt)}. The opening balance is for ${dayText(account.openedOn)}, so it already includes this.`,
+      };
+    if (r.forwardedBy && !isFrom(r.forwardedBy, this.domain))
+      return {
+        result: "held",
+        reason: "sender",
+        why: `It was forwarded by ${r.forwardedBy}, who is outside your organisation, so nobody has confirmed it is real.`,
+      };
+    return {
+      result: r.result === "failed" ? "failed" : "posted",
+      account,
+      parts,
+      why: r.result === "failed" ? r.why : null,
+    };
+  }
+}
+
+/** Loads whatever is already on record for a set of readings. */
+export async function recordsFor(tx: Db, institutionId: string, domain: string, readings: Reading[]) {
+  const accounts = await tx.select().from(s.accounts).where(eq(s.accounts.institutionId, institutionId)),
+    records = new Records(accounts, domain),
+    references = [...new Set(readings.map((r) => r.parts.reference).filter((x): x is string => !!x))];
+  for (const some of chunks(references)) {
+    const rows = await tx
+      .select({
+        id: s.transactions.id,
+        accountId: s.transactions.accountId,
+        reference: s.transactions.reference,
+        kind: s.transactions.kind,
+        amount: s.transactions.amount,
+        occurredAt: s.transactions.occurredAt,
+        reported: s.transactions.reported,
+        secondHand: sql<boolean>`${s.emails.forwardedBy} is not null`,
+      })
+      .from(s.transactions)
+      .innerJoin(s.emails, eq(s.emails.id, s.transactions.emailId))
+      .where(and(eq(s.transactions.institutionId, institutionId), inArray(s.transactions.reference, some)));
+    rows.forEach((r) => records.add("posted", r));
+    const refused = await tx
+      .select({
+        id: s.failedPayments.id,
+        accountId: s.failedPayments.accountId,
+        reference: s.failedPayments.reference,
+        kind: s.failedPayments.kind,
+        amount: s.failedPayments.amount,
+        occurredAt: s.failedPayments.occurredAt,
+      })
+      .from(s.failedPayments)
+      .where(and(eq(s.failedPayments.institutionId, institutionId), inArray(s.failedPayments.reference, some)));
+    refused.forEach((r) => records.add("failed", { ...r, reported: null, secondHand: false }));
+  }
+  return records;
+}
+
+type NewTransaction = typeof s.transactions.$inferInsert & { id: string };
+type NewEmail = typeof s.emails.$inferInsert & { id: string };
+export const asTransaction = (a: AccountRow, p: Whole, emailId: string): NewTransaction => ({
+  id: randomUUID(),
+  institutionId: a.institutionId,
+  companyId: a.companyId,
+  accountId: a.id,
+  kind: p.kind,
+  amount: p.amount,
+  occurredAt: p.occurredAt,
+  reference: p.reference,
+  refOrder: orderOf(p.reference),
+  about: p.about,
+  party: p.party,
+  reported: p.balance,
+  emailId,
+});
+export const asFailed = (a: AccountRow, p: Whole, emailId: string, why: string) => ({
+  id: randomUUID(),
+  institutionId: a.institutionId,
+  companyId: a.companyId,
+  accountId: a.id,
+  kind: p.kind,
+  amount: p.amount,
+  occurredAt: p.occurredAt,
+  reference: p.reference,
+  about: p.about,
+  party: p.party,
+  why,
+  emailId,
+});
+
+/**
+ * Imports a file. Everything is saved in one step, or nothing is.
+ *
+ * Emails are worked through in the order they were sent, the bank's own before forwarded ones, never in the order
+ * they appear in the file. That, and the rule that one bank reference on one account is one transaction, is why the
+ * result is the same whatever the order and however many times a file is imported.
+ */
+export async function importFile(db: Db, v: Viewer, fileName: string, bytes: Uint8Array) {
+  assertLead(v);
+  const file = await openFile(bytes),
+    opened = file.emails.map((e) => ({ ...e, print: fingerprint(e) }));
+
+  return together(db, async (tx) => {
+    const house = await lock(tx, v.institutionId),
+      counts = noCounts(),
+      lines: (typeof s.importLines.$inferInsert)[] = [];
+    const [{ importId }] = await tx
+      .insert(s.imports)
+      .values({
+        institutionId: v.institutionId,
+        fileName: fileName.replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "emails",
+        format: file.format,
+        bytes: bytes.length,
+        importedBy: v.userId,
+      })
+      .returning({ importId: s.imports.id });
+    const line = (position: number, result: keyof Counts, emailId: string | null, why: string | null) => {
+      counts[result]++;
+      lines.push({ importId, position, result, emailId, why });
+    };
+
+    // 1. Emails we have seen before, in this file or an earlier one.
+    const seen = new Map<string, string>();
+    for (const some of chunks([...new Set(opened.map((e) => e.print))]))
+      for (const e of await tx
+        .select({ id: s.emails.id, print: s.emails.fingerprint })
+        .from(s.emails)
+        .where(and(eq(s.emails.institutionId, v.institutionId), inArray(s.emails.fingerprint, some))))
+        seen.set(e.print, e.id);
+    const fresh: { email: (typeof opened)[number]; id: string; reading: Reading }[] = [];
+    for (const email of opened) {
+      const had = seen.get(email.print);
+      if (had) line(email.position, "repeat", had, "Exactly the same email was already here.");
+      else {
+        const id = randomUUID();
+        seen.set(email.print, id);
+        fresh.push({ email, id, reading: readAlert(email) });
+      }
+    }
+    file.broken.forEach((b) => line(b.position, "unreadable", null, b.why));
+
+    // 2. Decide what each new email is.
+    fresh.sort(
+      (a, b) =>
+        Number(!!a.reading.forwardedBy) - Number(!!b.reading.forwardedBy) ||
+        (a.email.sentAt?.getTime() ?? Infinity) - (b.email.sentAt?.getTime() ?? Infinity) ||
+        (a.email.print < b.email.print ? -1 : 1),
+    );
+    const records = await recordsFor(
+        tx,
+        v.institutionId,
+        house.domain,
+        fresh.map((f) => f.reading),
+      ),
+      newEmails: NewEmail[] = [],
+      newTransactions = new Map<string, NewTransaction>(),
+      newFailed: ReturnType<typeof asFailed>[] = [],
+      companies = new Set<string>(),
+      better: { id: string; emailId?: string; reported?: number }[] = [];
+    for (const { email, id, reading } of fresh) {
+      const o = records.decide(reading);
+      let transactionId: string | null = null;
+      if (o.result === "posted") {
+        const t = asTransaction(o.account, o.parts, id);
+        newTransactions.set(t.id, t);
+        records.add("posted", { ...t, reported: o.parts.balance, secondHand: !!reading.forwardedBy });
+        companies.add(o.account.companyId);
+        transactionId = t.id;
+      } else if (o.result === "failed") {
+        const f = asFailed(o.account, o.parts, id, o.why!);
+        newFailed.push(f);
+        records.add("failed", { ...f, reported: null, secondHand: false });
+        companies.add(o.account.companyId);
+      } else if (o.result === "copy" && reading.result === "alert" && o.of) {
+        transactionId = o.of.id;
+        // The bank's own email is the better source, and a copy may carry a balance the first one lacked.
+        const swap = o.of.secondHand && !reading.forwardedBy,
+          balance = o.of.reported === null ? reading.parts.balance : null;
+        if (swap || balance !== null) {
+          const mine = newTransactions.get(o.of.id),
+            set = { ...(swap ? { emailId: id } : {}), ...(balance !== null ? { reported: balance } : {}) };
+          if (mine) Object.assign(mine, set);
+          else better.push({ id: o.of.id, ...set });
+          if (swap) o.of.secondHand = false;
+          if (balance !== null) o.of.reported = balance;
+        }
+      }
+      newEmails.push({
+        id,
+        institutionId: v.institutionId,
+        importId,
+        fingerprint: email.print,
+        messageId: email.messageId,
+        sender: email.from.slice(0, 500),
+        recipient: email.to?.slice(0, 500) ?? null,
+        subject: email.subject.slice(0, 1000),
+        sentAt: email.sentAt,
+        html: email.html,
+        body: email.body,
+        forwardedBy: reading.forwardedBy,
+        result: o.result,
+        reason: o.result === "held" ? o.reason : null,
+        why: o.why,
+        parts: pack(reading.parts),
+        transactionId,
+      });
+      line(email.position, o.result, id, o.why);
+    }
+
+    // 3. Save it all.
+    for (const some of chunks(newEmails, 250)) await tx.insert(s.emails).values(some);
+    for (const some of chunks([...newTransactions.values()])) await tx.insert(s.transactions).values(some);
+    for (const some of chunks(newFailed)) await tx.insert(s.failedPayments).values(some);
+    for (const { id, ...set } of better) {
+      const [t] = await tx
+        .update(s.transactions)
+        .set(set)
+        .where(eq(s.transactions.id, id))
+        .returning({ c: s.transactions.companyId });
+      companies.add(t.c);
+    }
+    for (const some of chunks(lines, 1000)) await tx.insert(s.importLines).values(some);
+    await refreshAlerts(tx, [...companies]);
+    await record(
+      tx,
+      v,
+      "import",
+      `Imported ${fileName}: ${count(counts.posted, "new transaction")}, ${count(counts.copy + counts.repeat, "copy", "copies")}, ${counts.held} held`,
+    );
+    return { importId, counts, total: lines.length };
+  });
+}
