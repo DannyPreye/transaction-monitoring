@@ -43,6 +43,8 @@ describe("reading figures out of a sentence", () => {
 });
 
 describe.runIf(hasDataset)("checking what AI wrote about the real emails", async () => {
+  // This part runs even when the tests in it are skipped.
+  if (!hasDataset) return void it.skip("needs the emails from the brief");
   const { db, lead } = await world();
   await importFile(db, lead, "all.mbox", file(MBOX));
   const books = await booksFor(db, lead),
