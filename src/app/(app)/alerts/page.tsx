@@ -16,14 +16,20 @@ export const metadata = { title: "Alerts" };
 const VIEWS = { waiting: "Waiting", resolved: "Resolved", all: "All" };
 type View = keyof typeof VIEWS;
 
-const Row = ({ a }: { a: AlertRow }) => (
+const Row = ({
+  a,
+  alone,
+}: {
+  a: AlertRow;
+  /** The only one of its kind, so its title is already above it. */ alone?: boolean;
+}) => (
   <li className="relative grid gap-x-4 gap-y-1 px-5 py-3 hover:bg-muted sm:grid-cols-[150px_minmax(0,1fr)_auto]">
     <span className="num text-meta text-muted-foreground sm:pt-0.5">{whenShort(a.startedAt, a.endedAt)}</span>
     <div className="min-w-0">
-      <Link href={`/alerts/${a.id}`} className="cover font-semibold">
-        {a.title}
+      <Link href={`/alerts/${a.id}`} className={`cover ${alone ? "" : "font-semibold"}`}>
+        {alone ? a.why : a.title}
       </Link>
-      <p className="mt-0.5 max-w-[80ch] text-meta text-muted-foreground">{a.why}</p>
+      {!alone && <p className="mt-0.5 max-w-[80ch] text-meta text-muted-foreground">{a.why}</p>}
     </div>
     <span
       className={`inline-flex items-center gap-1 self-start text-meta font-medium ${a.status === "resolved" ? "text-good" : "text-muted-foreground"}`}
@@ -53,7 +59,7 @@ function Kind({ g, id, about, lead }: { g: Group<AlertRow>; id: string; about: s
         </span>
       }
       note={
-        <span className="pl-8">
+        <span className="block pl-8">
           {about}{" "}
           {lead && g.rule !== "failed-payment" && g.rule !== "bank-gap" && (
             <Link href={`/settings?company=${g.companyId}`} className="link">
@@ -78,7 +84,7 @@ function Kind({ g, id, about, lead }: { g: Group<AlertRow>; id: string; about: s
     >
       <ul className="rows">
         {first.map((a) => (
-          <Row key={a.id} a={a} />
+          <Row key={a.id} a={a} alone={g.alerts.length === 1} />
         ))}
       </ul>
       {rest.length > 0 && (
@@ -102,8 +108,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<Q
     show: View = q.show === "resolved" || q.show === "all" ? q.show : "waiting",
     only = books.find((b) => b.id === q.company),
     mine = only ? all.filter((a) => a.companyId === only.id) : all,
-    fits = (view: View) =>
-      mine.filter((a) => view === "all" || (a.status === "resolved") === (view === "resolved")),
+    fits = (view: View) => mine.filter((a) => view === "all" || (a.status === "resolved") === (view === "resolved")),
     list = fits(show),
     to = (next: { show?: View; company?: string | null }) => {
       const p = new URLSearchParams(),
@@ -160,7 +165,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<Q
           .map((b) => (
             <section key={b.id} aria-label={b.name}>
               {!only && books.length > 1 && <h2 className="mb-3 text-xl">{b.name}</h2>}
-              <div className="grid gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 {groupAlerts(list.filter((a) => a.companyId === b.id)).map((g) => (
                   <Kind
                     key={g.key}

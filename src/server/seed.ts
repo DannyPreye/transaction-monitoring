@@ -111,12 +111,14 @@ export async function restartPractice(db: Db, v: Viewer) {
     await tx.delete(s.companies).where(eq(s.companies.institutionId, v.institutionId));
     await tx.delete(s.imports).where(eq(s.imports.institutionId, v.institutionId));
     await tx.delete(s.insights).where(eq(s.insights.institutionId, v.institutionId));
-    await tx.delete(s.questions).where(
-      inArray(
-        s.questions.userId,
-        tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.institutionId, v.institutionId)),
-      ),
-    );
+    await tx
+      .delete(s.questions)
+      .where(
+        inArray(
+          s.questions.userId,
+          tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.institutionId, v.institutionId)),
+        ),
+      );
     await openBooks(tx, v.institutionId);
     await record(tx, v, "practice", "Started the practice workspace again");
   });

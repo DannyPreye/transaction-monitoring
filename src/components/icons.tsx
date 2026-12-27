@@ -93,5 +93,7 @@ export type IconName = keyof typeof ICONS;
 export function Icon({ name, size = 18, className = "" }: { name: IconName; size?: number; className?: string }) {
   const Shape = ICONS[name];
   // The size is a style, so a button's own rule for icons does not change it.
-  return <Shape aria-hidden strokeWidth={1.9} className={`shrink-0 ${className}`} style={{ width: size, height: size }} />;
+  return (
+    <Shape aria-hidden strokeWidth={1.9} className={`shrink-0 ${className}`} style={{ width: size, height: size }} />
+  );
 }

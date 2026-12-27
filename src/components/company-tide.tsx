@@ -74,9 +74,7 @@ export function CompanyTide({ b }: { b: CompanyBooks }) {
       {b.entries.length ? (
         <Waterline {...chartOf(b)} height={222} />
       ) : (
-        <p className="self-center text-muted-foreground">
-          No transactions yet. The level shows here after an import.
-        </p>
+        <p className="self-center text-muted-foreground">No transactions yet. The level shows here after an import.</p>
       )}
     </Card>
   );

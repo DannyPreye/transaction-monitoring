@@ -3,6 +3,7 @@ import { Attention } from "@/components/attention";
 import { CompanyTide } from "@/components/company-tide";
 import { DayBars } from "@/components/day-bars";
 import { Entries } from "@/components/entries";
+import { InsightCard } from "@/components/insight-card";
 import { Deep, Page } from "@/components/page";
 import { LinkButton, Nothing, PageHead, Panel, Stat } from "@/components/parts";
 import { Waterline } from "@/components/waterline";
@@ -11,6 +12,7 @@ import { totals } from "@/lib/ledger";
 import { count, naira, nairaChange } from "@/lib/money";
 import { momentShort } from "@/lib/time";
 import { cashNow, latest, shortName, standing } from "@/lib/words";
+import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
 import { allDays, myAlerts, myBooks, register, totalChart, waiting } from "@/server/view";
 
@@ -55,11 +57,14 @@ export default async function Overview() {
   const t = totals(entries),
     upTo = latest(books)!,
     days = allDays(books),
-    several = books.length > 1;
+    several = books.length > 1,
+    // A summary of every company is for people who see every company. Anyone else gets the one of their first company.
+    about = v.role === "lead" && several ? null : (books.find((b) => b.entries.length) ?? books[0]).id,
+    insight = await shownInsight(v, books, alerts, about);
   return (
     <>
       <Deep>
-        <div className="grid items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="grid grid-cols-1 items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <div>
             <h1 className="text-lg font-medium tracking-normal text-deep-text">
               {several ? `Cash across ${books.length} companies` : `Cash at ${books[0].name}`}
@@ -80,26 +85,32 @@ export default async function Overview() {
         </div>
       </Deep>
       <Page>
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
-          <aside className="grid gap-4 xl:col-start-2 xl:row-start-1">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_350px]">
+          <aside className="grid grid-cols-1 gap-4 xl:sticky xl:top-19 xl:col-start-2 xl:row-start-1">
             <Attention
               alerts={alerts}
               held={now.held}
               nameOf={several ? (id) => shortName(books.find((b) => b.id === id)?.name ?? "") : undefined}
             />
           </aside>
-          <div className="grid min-w-0 gap-4 xl:col-start-1 xl:row-start-1">
+          <div className="grid grid-cols-1 min-w-0 gap-4 xl:col-start-1 xl:row-start-1">
             {books.map((b) => (
               <CompanyTide key={b.id} b={b} />
             ))}
-            <Panel title="Money in and out, day by day"
+            {insight && <InsightCard x={insight} companyId={about} />}
+            <Panel
+              title="Money in and out, day by day"
               note="Choose a day, or drag across several, to see the transactions"
-             >
+            >
               <div className="mb-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
                 <Stat label="Money in" value={naira(t.moneyIn)} note={count(t.countIn, "payment")} dot="bg-water" />
                 <Stat label="Money out" value={naira(t.moneyOut)} note={count(t.countOut, "payment")} dot="bg-buoy" />
                 <Stat label="Net" value={nairaChange(t.net)} note={t.net < 0 ? "More went out" : "More came in"} />
-                <Stat label="Transactions" value={t.count.toLocaleString("en-US")} note={`over ${count(days.length, "day")}`} />
+                <Stat
+                  label="Transactions"
+                  value={t.count.toLocaleString("en-US")}
+                  note={`over ${count(days.length, "day")}`}
+                />
               </div>
               <DayBars blocks={blocks(days)} />
             </Panel>

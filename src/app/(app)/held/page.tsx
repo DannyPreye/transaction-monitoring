@@ -71,7 +71,12 @@ export default async function Held() {
         )}
       </Panel>
       {decided.length > 0 && (
-        <Panel className="mt-4" title="Decided by a person" note="Each decision can be read again, and most can be undone" flush>
+        <Panel
+          className="mt-4"
+          title="Decided by a person"
+          note="Each decision can be read again, and most can be undone"
+          flush
+        >
           <ul className="rows">
             {decided.map((e) => (
               <li key={e.id} className="relative px-5 py-3 hover:bg-muted">

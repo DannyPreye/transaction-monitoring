@@ -47,8 +47,8 @@ export function SourceEmail({
   }
   parts.push(text.slice(at));
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <div className="grid min-w-0 gap-4">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid grid-cols-1 min-w-0 gap-4">
         <Card className="gap-3 px-5">
           <h2>{title}</h2>
           <dl className="-mx-2">

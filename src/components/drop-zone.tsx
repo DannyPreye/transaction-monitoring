@@ -28,7 +28,7 @@ export function DropZone() {
     form.current?.requestSubmit();
   };
   return (
-    <form ref={form} onSubmit={send} className="grid gap-4">
+    <form ref={form} onSubmit={send} className="grid grid-cols-1 gap-4">
       <label
         className={`relative grid min-h-60 cursor-pointer place-content-center justify-items-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40 ${over ? "border-water bg-accent" : "border-line-strong bg-card hover:border-water hover:bg-muted"} ${pending ? "pointer-events-none" : ""}`}
         onDragOver={(e) => {

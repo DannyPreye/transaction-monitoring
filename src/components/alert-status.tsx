@@ -49,7 +49,7 @@ export function AlertStatus({ id, status }: { id: string; status: Status }) {
     });
   };
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <ToggleGroup
         type="single"
         variant="outline"

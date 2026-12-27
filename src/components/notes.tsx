@@ -59,7 +59,9 @@ export function NoteList({ notes, today, onAlert }: { notes: NoteRow[]; today: s
   const [busy, start] = useTransition(),
     due = notes.filter((n) => n.kind === "action" && !n.doneAt).length;
   if (!notes.length)
-    return <p className="text-muted-foreground">Nothing written yet. Notes stay with the record for everyone to read.</p>;
+    return (
+      <p className="text-muted-foreground">Nothing written yet. Notes stay with the record for everyone to read.</p>
+    );
   return (
     <>
       {due > 0 && <p className="mb-2 font-medium">{count(due, "action")} still to do</p>}

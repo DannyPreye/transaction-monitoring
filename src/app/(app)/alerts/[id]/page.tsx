@@ -5,7 +5,7 @@ import { Entries } from "@/components/entries";
 import { Icon } from "@/components/icons";
 import { NoteForm, NoteList } from "@/components/notes";
 import { Page } from "@/components/page";
-import { BackLink, Facts, Level, LinkButton, Panel } from "@/components/parts";
+import { BackLink, Level, LinkButton, Panel } from "@/components/parts";
 import { SourceEmail } from "@/components/source-email";
 import { Key, Waterline } from "@/components/waterline";
 import { RULE_ICONS } from "@/lib/groups";
@@ -69,8 +69,8 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
           </nav>
         )}
       </header>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
-        <div className="grid min-w-0 gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
+        <div className="grid grid-cols-1 min-w-0 gap-4">
           <Panel title="What happened">
             <p className="max-w-[72ch] text-base">{a.why}</p>
             <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
@@ -111,10 +111,17 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
           )}
           {entries.length > 0 && (
             <Panel
-              title={entries.length === 1 ? "The transaction behind it" : `The ${entries.length} transactions behind it`}
+              title={
+                entries.length === 1 ? "The transaction behind it" : `The ${entries.length} transactions behind it`
+              }
               flush
             >
-              <Entries rows={entries.slice(-MOST).toReversed().map((e) => ({ ...e, floor: b.limits.floor }))} />
+              <Entries
+                rows={entries
+                  .slice(-MOST)
+                  .toReversed()
+                  .map((e) => ({ ...e, floor: b.limits.floor }))}
+              />
               {entries.length > MOST && (
                 <p className="border-t px-5 py-3 text-meta text-muted-foreground">
                   The newest {MOST} are shown.{" "}
@@ -129,7 +136,7 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
             </Panel>
           )}
         </div>
-        <aside className="grid gap-4 max-xl:row-start-1">
+        <aside className="grid grid-cols-1 gap-4 max-xl:row-start-1">
           <Panel title="Where it stands">
             <AlertStatus key={a.status} id={a.id} status={a.status} />
             <LinkButton
@@ -142,12 +149,10 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
             </LinkButton>
           </Panel>
           <Panel title="Why the app raised it">
-            <Facts
-              items={[
-                ["What it looks for", rule?.about(b.limits)],
-                x.like > 1 && ["Others like it", String(x.like - 1)],
-              ]}
-            />
+            <p>
+              A fixed rule: <span className="font-medium">{rule?.about(b.limits)}</span>
+              {x.like > 1 && ` It was raised ${x.like} times for this company.`}
+            </p>
             {v.role === "lead" && a.rule !== "failed-payment" && a.rule !== "bank-gap" && (
               <Link href={`/settings?company=${b.id}`} className="link mt-3 inline-block">
                 Change the limit

@@ -4,6 +4,8 @@ import { BankSays } from "@/components/company-tide";
 import { DayBars } from "@/components/day-bars";
 import { Entries } from "@/components/entries";
 import { Gauge } from "@/components/gauge";
+import { Icon } from "@/components/icons";
+import { InsightCard } from "@/components/insight-card";
 import { NoteForm, NoteList } from "@/components/notes";
 import { Deep, Page } from "@/components/page";
 import { BackLink, Facts, LinkButton, Nothing, Panel, Stat } from "@/components/parts";
@@ -18,6 +20,7 @@ import { count, naira, nairaChange } from "@/lib/money";
 import { shares } from "@/lib/shares";
 import { dayOf, dayShort, dayText, momentShort } from "@/lib/time";
 import { cashNow, room, standing } from "@/lib/words";
+import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
 import { notesFor, orMissing } from "@/server/records";
 import { chartOf, chip, myAlerts, myBooks, oneBook, register } from "@/server/view";
@@ -30,6 +33,7 @@ export default async function Company({ params }: { params: Promise<{ id: string
     b = await orMissing(oneBook(v, id)),
     [alerts, notes, all] = await Promise.all([myAlerts(v), notesFor(v, { companyId: id }), myBooks(v)]),
     mine = alerts.filter((a) => a.companyId === id),
+    insight = await shownInsight(v, all, alerts, id),
     t = totals(b.entries),
     chart = chartOf(b),
     left = room(b),
@@ -42,8 +46,19 @@ export default async function Company({ params }: { params: Promise<{ id: string
   return (
     <>
       <Deep>
-        {all.length > 1 && <BackLink href="/" label="Overview" deep />}
-        <div className="grid items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+        <div className="flex items-start justify-between gap-4">
+          {all.length > 1 ? <BackLink href="/" label="Overview" deep /> : <span />}
+          {b.entries.length > 0 && (
+            <Link
+              href={`/report?company=${id}`}
+              className="mb-4 inline-flex items-center gap-2 font-medium text-deep-text hover:text-white"
+            >
+              <Icon name="file" size={17} />
+              Report
+            </Link>
+          )}
+        </div>
+        <div className="grid grid-cols-1 items-end gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
           <div className="min-w-0">
             <div className="flex items-center gap-3.5">
               <Gauge total={cashNow(b)} floor={b.limits.floor} size={46} night />
@@ -97,9 +112,13 @@ export default async function Company({ params }: { params: Promise<{ id: string
             </Nothing>
           </Panel>
         ) : (
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
-            <div className="grid min-w-0 gap-4">
-              <Panel title="Money in and out, day by day" note="Choose a day, or drag across several, to see the transactions">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
+            <div className="grid grid-cols-1 min-w-0 gap-4">
+              {insight && <InsightCard x={insight} companyId={id} />}
+              <Panel
+                title="Money in and out, day by day"
+                note="Choose a day, or drag across several, to see the transactions"
+              >
                 <div className="mb-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
                   <Stat label="Money in" value={naira(t.moneyIn)} note={count(t.countIn, "payment")} dot="bg-water" />
                   <Stat label="Money out" value={naira(t.moneyOut)} note={count(t.countOut, "payment")} dot="bg-buoy" />
@@ -141,7 +160,7 @@ export default async function Company({ params }: { params: Promise<{ id: string
                   </div>
                 </details>
               </Panel>
-              <div className="grid items-start gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                 <Panel title="What money went on" note="The bank’s emails give a purpose more often than a name">
                   <ShareList shares={shares(b.entries, "debit")} type="debit" company={id} />
                 </Panel>
@@ -161,7 +180,7 @@ export default async function Company({ params }: { params: Promise<{ id: string
                 <Entries rows={register([b]).slice(0, 8)} />
               </Panel>
             </div>
-            <aside className="grid gap-4">
+            <aside className="grid grid-cols-1 gap-4">
               <Attention alerts={mine} held={0} company={id} />
               <Panel title="Worth knowing">
                 <Facts

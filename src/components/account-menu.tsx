@@ -17,7 +17,12 @@ export function AccountMenu({ name, email, place }: { name: string; email: strin
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Your account, ${name}`} className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Your account, ${name}`}
+          className="text-white hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white"
+        >
           <Icon name="person" size={20} />
         </Button>
       </DropdownMenuTrigger>

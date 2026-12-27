@@ -49,8 +49,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           )
         }
       />
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="grid gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="grid grid-cols-1 gap-4">
           {list.map((b) => (
             <Panel
               key={b.id}
@@ -71,7 +71,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           ))}
         </div>
         {lead && (
-          <aside className="grid gap-4">
+          <aside className="grid grid-cols-1 gap-4">
             <Panel title="Who can see what" flush>
               <ul className="rows">
                 {people.map((p) => (

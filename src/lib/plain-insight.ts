@@ -52,11 +52,15 @@ export function plainInsight(books: CompanyBooks[], names: Names): Insight {
     last = (b: CompanyBooks) => [names.nameOf(b.entries.at(-1)!.id)],
     actions = new Map(groups.map((g) => [`${g.companyId}:${NEXT[g.rule]}`, g]));
   return {
-    headline: { text: standing(tight[0]), refs: last(tight[0]) },
+    // The page already says where cash stands, so this starts with the most serious thing that happened.
+    headline: groups.length
+      ? { text: `${of(groups[0].companyId)}${groups[0].title}.`, refs: refsOf(groups[0].alerts).slice(-2) }
+      : { text: standing(tight[0]), refs: last(tight[0]) },
     summary: [
-      ...tight.slice(1, 3).map((b) => ({ text: standing(b), refs: last(b) })),
+      ...(groups.length ? [{ text: groups[0].newest.why, refs: [] }] : []),
+      ...(groups.length ? tight : tight.slice(1)).slice(0, 2).map((b) => ({ text: standing(b), refs: last(b) })),
       {
-        text: `${naira(t.moneyIn)} came in and ${naira(t.moneyOut)} went out, so ${naira(Math.abs(t.net))} more ${t.net < 0 ? "went out than came in" : "came in than went out"}.`,
+        text: `In all, ${naira(t.moneyIn)} came in and ${naira(t.moneyOut)} went out, so ${naira(Math.abs(t.net))} more ${t.net < 0 ? "went out than came in" : "came in than went out"}.`,
         refs: [],
       },
     ],

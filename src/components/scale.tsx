@@ -13,7 +13,9 @@ export function Scale({ blocks, night }: { blocks: Block[]; night?: boolean }) {
           <i key={b.first} className="flex-1" />
         ))}
       </div>
-      <div className={`mt-1.5 flex h-4 text-[0.75rem] leading-none ${night ? "text-deep-text" : "text-muted-foreground"}`}>
+      <div
+        className={`mt-1.5 flex h-4 text-[0.75rem] leading-none ${night ? "text-deep-text" : "text-muted-foreground"}`}
+      >
         {blocks.map((b, i) => (
           <span key={b.first} className="relative flex-1">
             {i % every === 0 && (

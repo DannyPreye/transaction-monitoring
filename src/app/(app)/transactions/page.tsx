@@ -69,7 +69,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         }
       />
       <Panel className="mb-4">
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           <FilterBar
             filters={f}
             companies={books.map((b) => ({
@@ -91,7 +91,11 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
             />
             <Stat label="Money in" value={naira(t.moneyIn)} note={count(t.countIn, "payment")} dot="bg-water" />
             <Stat label="Money out" value={naira(t.moneyOut)} note={count(t.countOut, "payment")} dot="bg-buoy" />
-            <Stat label="Net" value={nairaChange(t.net)} note={t.net < 0 ? "More went out" : t.net ? "More came in" : "Even"} />
+            <Stat
+              label="Net"
+              value={nairaChange(t.net)}
+              note={t.net < 0 ? "More went out" : t.net ? "More came in" : "Even"}
+            />
           </div>
         </div>
       </Panel>

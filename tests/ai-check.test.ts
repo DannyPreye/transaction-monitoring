@@ -128,8 +128,8 @@ describe.runIf(hasDataset)("checking what AI wrote about the real emails", async
     const check = (mine: CompanyBooks[], k: typeof known) => {
       const x = plainInsight(mine, names),
         out = checkInsight(x, k);
-      // The totals sentence is about every transaction, so it cites none in particular.
-      expect(out.problems.filter((p) => !p.includes("came in and"))).toEqual([]);
+      // The totals sentence is about every transaction, and the reason belongs to the headline above it.
+      expect(out.problems.filter((p) => !p.endsWith(": It cites no transaction."))).toEqual([]);
       expect(x.risks[0].refs.length).toBeGreaterThan(0);
     };
     check([alpha], known);

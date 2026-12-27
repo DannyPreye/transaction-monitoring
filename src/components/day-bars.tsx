@@ -43,8 +43,7 @@ export function DayBars({
       const r = box.current!.getBoundingClientRect();
       return Math.min(blocks.length - 1, Math.max(0, Math.floor(((x - r.left) / r.width) * blocks.length)));
     },
-    open = (a: number, b: number) =>
-      addressFor({ ...filters, from: blocks[a].first, to: blocks[b].last, page: 1 }),
+    open = (a: number, b: number) => addressFor({ ...filters, from: blocks[a].first, to: blocks[b].last, page: 1 }),
     stop = () => {
       start.current = null;
       setDrag(null);

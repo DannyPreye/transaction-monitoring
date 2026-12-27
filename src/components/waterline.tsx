@@ -74,7 +74,19 @@ type Props = {
  * Cash as a water level. The dashed line is the minimum balance. Where the level drops under it, the gap is red. The
  * level moves in steps, because money does: nothing is smoothed.
  */
-export function Waterline({ name, points, opening, from, to, floor = 0, blocks, flags = [], height = 200, lit, night }: Props) {
+export function Waterline({
+  name,
+  points,
+  opening,
+  from,
+  to,
+  floor = 0,
+  blocks,
+  flags = [],
+  height = 200,
+  lit,
+  night,
+}: Props) {
   const router = useRouter(),
     look = night ? NIGHT : DAY,
     water = useId(),
@@ -155,7 +167,9 @@ export function Waterline({ name, points, opening, from, to, floor = 0, blocks, 
           const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
           if (by) {
             e.preventDefault();
-            setOn((i) => Math.min(points.length - 1, Math.max(0, i === null ? (by > 0 ? 0 : points.length - 1) : i + by)));
+            setOn((i) =>
+              Math.min(points.length - 1, Math.max(0, i === null ? (by > 0 ? 0 : points.length - 1) : i + by)),
+            );
           } else if (e.key === "Enter" && active) router.push(`/transactions/${active.id}`);
           else if (e.key === "Escape") setOn(null);
         }}

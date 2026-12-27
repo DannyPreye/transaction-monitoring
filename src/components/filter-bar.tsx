@@ -11,7 +11,15 @@ import { Spinner } from "./ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 
 type Company = { id: string; name: string; accounts: { id: string; label: string }[] };
-const Named = ({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) => (
+const Named = ({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) => (
   <label className={`grid gap-1.5 text-meta font-medium ${className}`}>
     {label}
     {children}

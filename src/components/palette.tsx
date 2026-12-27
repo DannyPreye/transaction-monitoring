@@ -64,7 +64,9 @@ export function Palette({ pages, questions }: { pages: Page[]; questions: string
         <Icon name="compass" className="text-rose" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">“{text}”</span>
-          <span className="block text-xs text-muted-foreground">Answered from your records, with the transactions behind it</span>
+          <span className="block text-xs text-muted-foreground">
+            Answered from your records, with the transactions behind it
+          </span>
         </span>
       </CommandItem>
     </CommandGroup>

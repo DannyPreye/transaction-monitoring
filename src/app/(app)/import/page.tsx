@@ -15,9 +15,21 @@ import { waiting } from "@/server/view";
 export const metadata = { title: "Import" };
 
 const RULES = [
-  { icon: "check", title: "Import it twice, nothing changes", text: "One bank reference on one account is one payment, however many emails mention it." },
-  { icon: "clock", title: "Late emails find their place", text: "Balances and alerts after that moment are worked out again." },
-  { icon: "eye", title: "Doubtful ones wait for you", text: "Anything unclear is held and counted nowhere until you decide." },
+  {
+    icon: "check",
+    title: "Import it twice, nothing changes",
+    text: "One bank reference on one account is one payment, however many emails mention it.",
+  },
+  {
+    icon: "clock",
+    title: "Late emails find their place",
+    text: "Balances and alerts after that moment are worked out again.",
+  },
+  {
+    icon: "eye",
+    title: "Doubtful ones wait for you",
+    text: "Anything unclear is held and counted nowhere until you decide.",
+  },
 ] as const;
 
 export default async function Import() {
@@ -36,8 +48,8 @@ export default async function Import() {
           )
         }
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_350px]">
-        <div className="grid gap-4">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_350px]">
+        <div className="grid grid-cols-1 gap-4">
           <DropZone />
           <Panel title="Earlier imports" flush>
             {past.length ? (
@@ -72,9 +84,9 @@ export default async function Import() {
             )}
           </Panel>
         </div>
-        <aside className="grid gap-4">
+        <aside className="grid grid-cols-1 gap-4">
           <Panel title="Safe to repeat">
-            <ul className="grid gap-4">
+            <ul className="grid grid-cols-1 gap-4">
               {RULES.map((r) => (
                 <li key={r.title} className="flex items-start gap-3">
                   <Icon name={r.icon} className="mt-0.5 text-water" />
@@ -90,7 +102,8 @@ export default async function Import() {
             <p className="text-muted-foreground">
               A small file of made-up emails: new, out of order, repeated, contradicting, unknown account, refused, in
               dollars, and one from an impostor.
-              {!v.practice && " Importing it here adds to these figures. Use the practice login to keep them as they are."}
+              {!v.practice &&
+                " Importing it here adds to these figures. Use the practice login to keep them as they are."}
             </p>
             <Button variant="outline" asChild className="mt-4">
               <a href="/import/sample" download>

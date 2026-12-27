@@ -38,9 +38,7 @@ export function Attention({
           <li key={g.key} className="relative flex items-start gap-3 px-5 py-3 hover:bg-muted">
             <Icon name={RULE_ICONS[g.rule] ?? "alert"} className="mt-0.5 text-muted-foreground" />
             <Link
-              href={
-                g.alerts.length === 1 ? `/alerts/${g.alerts[0].id}` : `/alerts?company=${g.companyId}#${g.rule}`
-              }
+              href={g.alerts.length === 1 ? `/alerts/${g.alerts[0].id}` : `/alerts?company=${g.companyId}#${g.rule}`}
               className="cover min-w-0 flex-1"
             >
               <span className="block leading-snug font-semibold">{g.title}</span>

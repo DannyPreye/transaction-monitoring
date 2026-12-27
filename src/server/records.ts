@@ -176,7 +176,9 @@ export async function alertWith(v: Viewer, id: string) {
     book,
     entries: book.entries.filter((e) => about.has(e.id)),
     refused:
-      alert.rule === "failed-payment" ? await refusedFor(v, alert.companyId, alert.key.split(":").slice(2).join(":")) : null,
+      alert.rule === "failed-payment"
+        ? await refusedFor(v, alert.companyId, alert.key.split(":").slice(2).join(":"))
+        : null,
     like: like.length,
     newer: like[at - 1]?.id,
     older: at < 0 ? undefined : like[at + 1]?.id,

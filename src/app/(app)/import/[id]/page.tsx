@@ -26,10 +26,9 @@ export default async function ImportResult({
   const [{ id }, q] = await Promise.all([params, searchParams]),
     v = await requireLead(`/import/${id}`),
     file = await orMissing(importWith(v, id)),
-    counts = Object.fromEntries(LINE_RESULTS.map((r) => [r, file.lines.filter((l) => l.result === r).length])) as Record<
-      LineResult,
-      number
-    >,
+    counts = Object.fromEntries(
+      LINE_RESULTS.map((r) => [r, file.lines.filter((l) => l.result === r).length]),
+    ) as Record<LineResult, number>,
     show = LINE_RESULTS.find((r) => r === q.show && counts[r]) ?? null,
     list = show ? file.lines.filter((l) => l.result === show) : file.lines,
     page = Math.min(Math.max(1, Math.trunc(Number(q.page)) || 1), Math.max(1, Math.ceil(list.length / PER_PAGE))),

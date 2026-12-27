@@ -160,7 +160,11 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
                   <Link href={`/alerts/${a.id}`} className="cover min-w-0 flex-1 leading-snug font-semibold">
                     {a.title}
                   </Link>
-                  {a.status === "resolved" ? <span className="text-meta text-good">Resolved</span> : <Level of={a.severity} />}
+                  {a.status === "resolved" ? (
+                    <span className="text-meta text-good">Resolved</span>
+                  ) : (
+                    <Level of={a.severity} />
+                  )}
                 </li>
               ))}
             </ul>

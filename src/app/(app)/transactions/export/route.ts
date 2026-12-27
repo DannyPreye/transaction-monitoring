@@ -14,7 +14,9 @@ export async function GET(req: Request) {
     naira = (kobo: number | null) => (kobo === null ? null : kobo / 100),
     lines = (await myBooks(v))
       .flatMap((b) =>
-        b.entries.filter((e) => fits(f, b.id, e)).map((e) => ({ b, e, a: b.accounts.find((x) => x.id === e.accountId)! })),
+        b.entries
+          .filter((e) => fits(f, b.id, e))
+          .map((e) => ({ b, e, a: b.accounts.find((x) => x.id === e.accountId)! })),
       )
       .sort((x, y) => x.e.at.getTime() - y.e.at.getTime())
       .map(({ b, e, a }) =>

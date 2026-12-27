@@ -150,7 +150,9 @@ export async function saveLimits(companyId: string, _: FormState, f: FormData) {
 export async function changeAlerts(ids: string[], _: FormState, f: FormData) {
   return act(async (db, v) => {
     const n = await moveAlerts(db, v, ids, { status: text(f, "status"), note: text(f, "note") });
-    const said = { open: "opened again", looking: "marked as being looked at", resolved: "resolved" }[text(f, "status")];
+    const said = { open: "opened again", looking: "marked as being looked at", resolved: "resolved" }[
+      text(f, "status")
+    ];
     return { done: `${n === 1 ? "Alert" : count(n, "alert")} ${said}.` };
   });
 }
