@@ -14,13 +14,16 @@ export function inSteps<S, T>(run: (say: (step: S) => void) => Promise<T>) {
   return new Response(
     new ReadableStream({
       async start(out) {
-        const send = (x: object) => {
-          try {
-            out.enqueue(words.encode(`${JSON.stringify(x)}\n`));
-          } catch {
-            // The person has left the page. The work still finishes and is saved.
-          }
-        };
+        const write = (line: string) => {
+            try {
+              out.enqueue(words.encode(`${line}\n`));
+            } catch {
+              // The person has left the page. The work still finishes and is saved.
+            }
+          },
+          send = (x: object) => write(JSON.stringify(x)),
+          // An empty line now and then, so no network on the way takes a long silence for a lost connection.
+          alive = setInterval(() => write(""), 10_000);
         try {
           send({ done: await seeThrough(run((step) => send({ step }))) });
         } catch (e) {
@@ -28,6 +31,7 @@ export function inSteps<S, T>(run: (say: (step: S) => void) => Promise<T>) {
           if (!expected) console.error(e);
           send({ error: expected ? e.message : "That did not work. Please try again." });
         }
+        clearInterval(alive);
         try {
           out.close();
         } catch {
