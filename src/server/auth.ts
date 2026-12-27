@@ -4,7 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "@/db";
@@ -12,6 +12,7 @@ import * as schema from "@/db/schema";
 import { insidePath } from "@/lib/paths";
 import type { Viewer } from "./access";
 import { siteUrl } from "./site";
+import { viewerIn } from "./workspaces";
 
 /** Made for each request, because on Cloudflare so is the database connection it uses. */
 export const auth = cache(async () => {
@@ -53,26 +54,10 @@ export const auth = cache(async () => {
 export const currentViewer = cache(async (): Promise<Viewer | null> => {
   const found = await (await auth()).api.getSession({ headers: await headers() });
   if (!found) return null;
-  const db = await getDb(),
-    [row] = await db
-      .select({
-        userId: schema.user.id,
-        name: schema.user.name,
-        email: schema.user.email,
-        role: schema.user.role,
-        off: schema.user.disabledAt,
-        institutionId: schema.institutions.id,
-        institution: schema.institutions.name,
-        practice: schema.institutions.practice,
-      })
-      .from(schema.user)
-      .innerJoin(schema.institutions, eq(schema.institutions.id, schema.user.institutionId))
-      .where(eq(schema.user.id, found.user.id));
-  if (!row || row.off) return null;
-  const { off, ...viewer } = row;
-  void off;
-  return viewer;
+  return viewerIn(await getDb(), found.user.id, (await cookies()).get(WORKSPACE)?.value);
 });
+/** Remembers which workspace is open. It is only a wish: `viewerIn` decides. */
+export const WORKSPACE = "workspace";
 
 /** For every page and every change. `to` is where to come back to after signing in. */
 export async function requireViewer(to = "/"): Promise<Viewer> {

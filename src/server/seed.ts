@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { count, eq, inArray } from "drizzle-orm";
+import { count } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { limitsSchema } from "@/lib/limits";
 import { assertLead, Refused, type Viewer } from "./access";
 import { importFile } from "./importing";
 import { lock, record, together } from "./store";
+import { forget } from "./workspaces";
 
 /** The registry from the brief's README. Balances and limits are given in naira. */
 const REGISTRY = [
@@ -72,6 +73,7 @@ async function person(
     institutionId: house.id,
     institution: house.name,
     practice: house.practice,
+    own: false,
   };
 }
 
@@ -104,21 +106,10 @@ export async function seed(db: Db, passwordHash: string, file?: { name: string; 
 /** Puts a practice workspace back to how it began: the two companies, their opening balances, and no emails. */
 export async function restartPractice(db: Db, v: Viewer) {
   assertLead(v);
-  if (!v.practice) throw new Refused("Only the practice workspace can be started again.");
+  if (!v.practice || v.own) throw new Refused("Only the practice workspace can be started again.");
   await together(db, async (tx) => {
     await lock(tx, v.institutionId);
-    // Companies take their accounts, transactions, alerts, notes and AI summaries with them.
-    await tx.delete(s.companies).where(eq(s.companies.institutionId, v.institutionId));
-    await tx.delete(s.imports).where(eq(s.imports.institutionId, v.institutionId));
-    await tx.delete(s.insights).where(eq(s.insights.institutionId, v.institutionId));
-    await tx
-      .delete(s.questions)
-      .where(
-        inArray(
-          s.questions.userId,
-          tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.institutionId, v.institutionId)),
-        ),
-      );
+    await forget(tx, v, v.institutionId);
     await openBooks(tx, v.institutionId);
     await record(tx, v, "practice", "Started the practice workspace again");
   });

@@ -17,7 +17,7 @@ import { shortName } from "@/lib/words";
 import { requireLead } from "@/server/auth";
 import { bornOut, evidence, type Evidence } from "@/server/held";
 import { emailWith, orMissing } from "@/server/records";
-import { myBooks } from "@/server/view";
+import { myBanks, myBooks } from "@/server/view";
 
 export const metadata = { title: "Email" };
 
@@ -56,9 +56,9 @@ function Fits({ of }: { of: ReturnType<typeof bornOut> }) {
 export default async function EmailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params,
     v = await requireLead(`/emails/${id}`),
-    [e, books] = [await orMissing(emailWith(v, id)), await myBooks(v)],
+    [e, books, banks] = await Promise.all([orMissing(emailWith(v, id)), myBooks(v), myBanks(v)]),
     said = unpack(e.parts),
-    { text, marks } = traceOf({ from: e.sender, html: e.html, body: e.body }),
+    { text, marks } = traceOf({ from: e.sender, html: e.html, body: e.body }, banks),
     book = books.find((b) => b.accounts.some((a) => a.bank === said.bank && a.last4 === said.last4)),
     account = book?.accounts.find((a) => a.bank === said.bank && a.last4 === said.last4),
     had =
@@ -70,7 +70,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
         ? book?.refused.find((x) => x.accountId === account.id && x.reference === said.reference)
         : undefined,
     held = e.result === "held",
-    says = readStored(e).result,
+    says = readStored(e, banks).result,
     old = had ?? refused,
     hint =
       held && book && account && said.occurredAt && e.reason !== "conflict" && e.reason !== "early"

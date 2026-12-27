@@ -1,7 +1,7 @@
 "use server";
 import { isAPIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { ZodError } from "zod";
 import { getDb, type Db } from "@/db";
@@ -10,14 +10,18 @@ import { BadFile } from "@/lib/mail";
 import { limitsFrom } from "@/lib/limits";
 import { insidePath } from "@/lib/paths";
 import { count } from "@/lib/money";
-import { Refused, type Viewer } from "./access";
+import { openAll } from "@/lib/upload";
+import { assertLead, Refused, type Viewer } from "./access";
 import { addNote, moveAlerts, setLimits, toggleAction } from "./alerts";
-import { auth, requireViewer } from "./auth";
+import { auth, requireViewer, WORKSPACE } from "./auth";
 import type { FormState } from "./form-state";
 import { addAccount, completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
-import { importFile } from "./importing";
+import { importMail } from "./importing";
 import { restartPractice } from "./seed";
+import { keepList, missingFrom, nested, setUp } from "./setup";
 import { limitUse, startAttempt } from "./signin";
+import { siteUrl } from "./site";
+import { deleteWorkspace, makeWorkspace } from "./workspaces";
 
 type Outcome = { /** What to say. */ done?: string; /** Where to go next. */ to?: string };
 
@@ -68,35 +72,88 @@ export async function signIn(_: FormState, f: FormData): Promise<FormState> {
 }
 export async function signOut() {
   await (await auth()).api.signOut({ headers: await headers() });
+  (await cookies()).delete(WORKSPACE);
   redirect("/login");
 }
 
 /* ---- Importing ---- */
+/**
+ * A form remembers which workspace it was shown in. If another one was opened since, in another tab, what was sent
+ * would land in the wrong books.
+ */
+function sameWorkspace(v: Viewer, f: FormData) {
+  const from = f.get("workspace");
+  if (from && from !== v.institutionId)
+    throw new Refused(
+      `Another workspace, ${v.institution}, is open now, so nothing was changed. Reload this page first.`,
+    );
+}
 export async function importEmails(_: FormState, f: FormData) {
   return act(async (db, v) => {
+    assertLead(v);
+    sameWorkspace(v, f);
     const files = f.getAll("file").filter((x): x is File => x instanceof File && x.size > 0);
     if (!files.length) throw new Refused("Choose a file first.");
     await limitUse(db, "import", v.userId, 60);
+    const { mail, listed } = await openAll(
+      await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) }))),
+    );
+    await keepList(db, v, listed);
     const done = [];
-    for (const file of files) {
-      try {
-        done.push(await importFile(db, v, file.name, new Uint8Array(await file.arrayBuffer())));
-      } catch (e) {
-        // With several files, say which one it was, and what already went in.
-        if (e instanceof BadFile && files.length > 1)
-          throw new Refused(
-            `${file.name}: ${e.message}${done.length ? ` The ${count(done.length, "file")} before it went in.` : ""}`,
-          );
-        throw e;
-      }
-    }
-    if (done.length === 1) return { to: `/import/${done[0].importId}` };
-    const all = done.reduce((a, d) => a + d.counts.posted, 0);
-    return { done: `${count(done.length, "file")} imported, ${count(all, "new transaction")}.` };
+    for (const m of mail) done.push(await importMail(db, v, m));
+    const recorded = done.reduce((a, d) => a + d.counts.posted + d.counts.failed, 0),
+      // The supplied ZIP has the same emails twice, in two formats. The result to show is the one with news in it.
+      news = done.filter((d) => d.counts.repeat < d.total);
+    if (!recorded && (await missingFrom(db, v)).accounts.length) return { to: "/setup" };
+    if (!done.length)
+      return { done: `That list has ${count(listed.length, "account")}, and they are all here already.` };
+    if (news.length < 2) return { to: `/import/${(news[0] ?? done[0]).importId}` };
+    return { done: `${count(done.length, "file")} imported, ${count(recorded, "new transaction")}.` };
   });
 }
-export async function startPracticeAgain() {
+/** Adds the companies and accounts that a file mentions, all at once. */
+export async function setUpAccounts(_: FormState, f: FormData) {
   return act(async (db, v) => {
+    sameWorkspace(v, f);
+    await setUp(db, v, nested(plain(f)));
+    return { to: "/" };
+  });
+}
+
+/* ---- Workspaces ---- */
+/** Opens a workspace. Whether this person may is decided on every request, in `viewerIn`, and not here. */
+async function remember(id: string) {
+  (await cookies()).set(WORKSPACE, id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production" && !/^http:/.test(siteUrl() ?? ""),
+    path: "/",
+    maxAge: 90 * 24 * 60 * 60,
+  });
+}
+export async function openWorkspace(id: string) {
+  return act(async () => {
+    await remember(id);
+    return { to: "/" };
+  });
+}
+export async function newWorkspace(_: FormState, f: FormData) {
+  return act(async (db, v) => {
+    await limitUse(db, "workspace", v.userId, 30);
+    await remember(await makeWorkspace(db, v, plain(f)));
+    return { to: "/import" };
+  });
+}
+export async function removeWorkspace(id: string) {
+  return act(async (db, v) => {
+    await deleteWorkspace(db, v, id);
+    (await cookies()).delete(WORKSPACE);
+    return { to: "/" };
+  });
+}
+export async function startPracticeAgain(id: string) {
+  return act(async (db, v) => {
+    if (id !== v.institutionId) throw new Refused("Another workspace is open now. Reload this page first.");
     await restartPractice(db, v);
     return { done: "The practice workspace is empty again." };
   });
@@ -131,6 +188,7 @@ export async function undoHeld(id: string) {
 /* ---- Companies, accounts and limits ---- */
 export async function saveAccount(back: string | null, _: FormState, f: FormData) {
   return act(async (db, v) => {
+    sameWorkspace(v, f);
     const { companyId, company, read } = await addAccount(db, v, plain(f));
     return back === "company"
       ? { to: `/companies/${companyId}` }

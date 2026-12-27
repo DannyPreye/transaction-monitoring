@@ -29,7 +29,7 @@ export class BadFile extends Error {}
 const SEPARATOR = /^From \S+ .*\b\d{4}\b.*$/,
   HEADER = /^[A-Za-z][A-Za-z0-9-]*:/;
 
-function decode(bytes: Uint8Array) {
+export function decode(bytes: Uint8Array) {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
@@ -123,7 +123,7 @@ export async function openFile(bytes: Uint8Array): Promise<MailFile> {
   if (!bytes.length) throw new BadFile("That file is empty.");
   if (bytes.length > MAX_BYTES) throw new BadFile("That file is over 8 MB. Split it into smaller files.");
   if (bytes.subarray(0, 4).join() === "80,75,3,4")
-    throw new BadFile("That is a ZIP or Excel file. Unzip it first, then choose the .mbox or .csv inside.");
+    throw new BadFile("That is a ZIP or Excel file. Take out the .mbox or .csv inside, and choose that.");
   const binary = Buffer.from(bytes).toString("latin1"),
     start = binary.replace(/^\u00ef\u00bb\u00bf/, "").trimStart(),
     file: MailFile = { format: "eml", emails: [], broken: [] };

@@ -26,7 +26,7 @@ async function main() {
       max: 3,
     }),
     db = drizzle(pool, { schema: s }) as unknown as Db,
-    [who] = await db
+    [person] = await db
       .select({
         userId: s.user.id,
         name: s.user.name,
@@ -39,6 +39,7 @@ async function main() {
       .from(s.user)
       .innerJoin(s.institutions, eq(s.institutions.id, s.user.institutionId))
       .where(eq(s.user.email, DEMO.lead)),
+    who = { ...person, own: false },
     books = await booksFor(db, who);
   for (const id of [null, ...books.map((b) => b.id)]) {
     const name = id ? books.find((b) => b.id === id)!.name : "Every company";

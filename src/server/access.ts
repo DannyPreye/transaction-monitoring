@@ -9,9 +9,10 @@ export type Viewer = {
   name: string;
   email: string;
   role: "lead" | "analyst";
-  institutionId: string;
+  /** The workspace that is open. */ institutionId: string;
   institution: string;
-  practice: boolean;
+  /** For trying things out, so it can be emptied. */ practice: boolean;
+  /** They made it themselves. */ own: boolean;
 };
 
 /** An expected problem. The message is written for the person using the app. */

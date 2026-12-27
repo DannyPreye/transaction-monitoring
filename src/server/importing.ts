@@ -4,12 +4,13 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
 import { orderOf, readAlert, type HoldReason, type Reading, type Whole } from "@/lib/banks/read";
-import { addressOf, isFrom, openFile, readable, type Email } from "@/lib/mail";
+import { addressOf, isFrom, openFile, readable, type Email, type MailFile } from "@/lib/mail";
 import { count, naira } from "@/lib/money";
 import { pack } from "@/lib/stored";
 import { dayText, moment, startOf } from "@/lib/time";
 import { assertLead, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
+import { banksFor } from "./banks";
 import { chunks, lock, record, together } from "./store";
 
 /** The same email always gives the same fingerprint, whichever kind of file it came in. */
@@ -202,29 +203,106 @@ export const asFailed = (a: AccountRow, p: Whole, emailId: string, why: string) 
   emailId,
 });
 
+/** One email that has been read and still has to be placed. */
+export type Item = { id: string; print: string; sentAt: Date | null; reading: Reading };
+
 /**
- * Imports a file. Everything is saved in one step, or nothing is.
- *
- * Emails are worked through in the order they were sent, the bank's own before forwarded ones, never in the order
- * they appear in the file. That, and the rule that one bank reference on one account is one transaction, is why the
- * result is the same whatever the order and however many times a file is imported.
+ * Decides what each email is, one after the other: the bank's own before forwarded ones, then in the order they were
+ * sent, never in the order they appear in a file. That, and the rule that one bank reference on one account is one
+ * transaction, is why the result is the same whatever the order and however many times a file is imported.
  */
-export async function importFile(db: Db, v: Viewer, fileName: string, bytes: Uint8Array) {
+export async function place(tx: Db, house: { id: string; domain: string }, items: Item[]) {
+  const inTurn = [...items].sort(
+      (a, b) =>
+        Number(!!a.reading.forwardedBy) - Number(!!b.reading.forwardedBy) ||
+        (a.sentAt?.getTime() ?? Infinity) - (b.sentAt?.getTime() ?? Infinity) ||
+        (a.print < b.print ? -1 : 1),
+    ),
+    records = await recordsFor(
+      tx,
+      house.id,
+      house.domain,
+      inTurn.map((x) => x.reading),
+    ),
+    transactions = new Map<string, NewTransaction>(),
+    failed: ReturnType<typeof asFailed>[] = [],
+    better: { id: string; emailId?: string; reported?: number }[] = [],
+    /** The companies whose figures change. */ companies = new Set<string>(),
+    placed: { id: string; reading: Reading; outcome: Outcome; transactionId: string | null }[] = [];
+  for (const { id, reading } of inTurn) {
+    const o = records.decide(reading);
+    let transactionId: string | null = null;
+    if (o.result === "posted") {
+      const t = asTransaction(o.account, o.parts, id);
+      transactions.set(t.id, t);
+      records.add("posted", { ...t, reported: o.parts.balance, secondHand: !!reading.forwardedBy });
+      companies.add(o.account.companyId);
+      transactionId = t.id;
+    } else if (o.result === "failed") {
+      const f = asFailed(o.account, o.parts, id, o.why!);
+      failed.push(f);
+      records.add("failed", { ...f, reported: null, secondHand: false });
+      companies.add(o.account.companyId);
+    } else if (o.result === "copy" && reading.result === "alert" && o.of) {
+      transactionId = o.of.id;
+      // The bank's own email is the better source, and a copy may carry a balance the first one lacked.
+      const swap = o.of.secondHand && !reading.forwardedBy,
+        balance = o.of.reported === null ? reading.parts.balance : null;
+      if (swap || balance !== null) {
+        const mine = transactions.get(o.of.id),
+          set = { ...(swap ? { emailId: id } : {}), ...(balance !== null ? { reported: balance } : {}) };
+        if (mine) Object.assign(mine, set);
+        else better.push({ id: o.of.id, ...set });
+        if (swap) o.of.secondHand = false;
+        if (balance !== null) o.of.reported = balance;
+      }
+    }
+    placed.push({ id, reading, outcome: o, transactionId });
+  }
+  return {
+    placed,
+    companies,
+    /** Saves what was decided. The emails themselves have to be saved first. */
+    async save() {
+      for (const some of chunks([...transactions.values()])) await tx.insert(s.transactions).values(some);
+      for (const some of chunks(failed)) await tx.insert(s.failedPayments).values(some);
+      for (const { id, ...set } of better) {
+        const [t] = await tx
+          .update(s.transactions)
+          .set(set)
+          .where(eq(s.transactions.id, id))
+          .returning({ c: s.transactions.companyId });
+        companies.add(t.c);
+      }
+    },
+  };
+}
+
+/** Imports one file. */
+export const importFile = async (db: Db, v: Viewer, fileName: string, bytes: Uint8Array) =>
+  importMail(db, v, { name: fileName, size: bytes.length, file: await openFile(bytes) });
+
+/** Imports the emails from one file that has been opened. Everything is saved in one step, or nothing is. */
+export async function importMail(
+  db: Db,
+  v: Viewer,
+  { name, size, file }: { name: string; size: number; file: MailFile },
+) {
   assertLead(v);
-  const file = await openFile(bytes),
-    opened = file.emails.map((e) => ({ ...e, print: fingerprint(e) }));
+  const opened = file.emails.map((e) => ({ ...e, print: fingerprint(e) }));
 
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId),
+      banks = await banksFor(tx, v.institutionId),
       counts = noCounts(),
       lines: (typeof s.importLines.$inferInsert)[] = [];
     const [{ importId }] = await tx
       .insert(s.imports)
       .values({
         institutionId: v.institutionId,
-        fileName: fileName.replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "emails",
+        fileName: name.replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "emails",
         format: file.format,
-        bytes: bytes.length,
+        bytes: size,
         importedBy: v.userId,
       })
       .returning({ importId: s.imports.id });
@@ -241,65 +319,28 @@ export async function importFile(db: Db, v: Viewer, fileName: string, bytes: Uin
         .from(s.emails)
         .where(and(eq(s.emails.institutionId, v.institutionId), inArray(s.emails.fingerprint, some))))
         seen.set(e.print, e.id);
-    const fresh: { email: (typeof opened)[number]; id: string; reading: Reading }[] = [];
+    const fresh = new Map<string, (typeof opened)[number]>();
     for (const email of opened) {
       const had = seen.get(email.print);
       if (had) line(email.position, "repeat", had, "Exactly the same email was already here.");
       else {
         const id = randomUUID();
         seen.set(email.print, id);
-        fresh.push({ email, id, reading: readAlert(email) });
+        fresh.set(id, email);
       }
     }
     file.broken.forEach((b) => line(b.position, "unreadable", null, b.why));
 
     // 2. Decide what each new email is.
-    fresh.sort(
-      (a, b) =>
-        Number(!!a.reading.forwardedBy) - Number(!!b.reading.forwardedBy) ||
-        (a.email.sentAt?.getTime() ?? Infinity) - (b.email.sentAt?.getTime() ?? Infinity) ||
-        (a.email.print < b.email.print ? -1 : 1),
+    const work = await place(
+      tx,
+      house,
+      [...fresh].map(([id, e]) => ({ id, print: e.print, sentAt: e.sentAt, reading: readAlert(e, banks) })),
     );
-    const records = await recordsFor(
-        tx,
-        v.institutionId,
-        house.domain,
-        fresh.map((f) => f.reading),
-      ),
-      newEmails: NewEmail[] = [],
-      newTransactions = new Map<string, NewTransaction>(),
-      newFailed: ReturnType<typeof asFailed>[] = [],
-      companies = new Set<string>(),
-      better: { id: string; emailId?: string; reported?: number }[] = [];
-    for (const { email, id, reading } of fresh) {
-      const o = records.decide(reading);
-      let transactionId: string | null = null;
-      if (o.result === "posted") {
-        const t = asTransaction(o.account, o.parts, id);
-        newTransactions.set(t.id, t);
-        records.add("posted", { ...t, reported: o.parts.balance, secondHand: !!reading.forwardedBy });
-        companies.add(o.account.companyId);
-        transactionId = t.id;
-      } else if (o.result === "failed") {
-        const f = asFailed(o.account, o.parts, id, o.why!);
-        newFailed.push(f);
-        records.add("failed", { ...f, reported: null, secondHand: false });
-        companies.add(o.account.companyId);
-      } else if (o.result === "copy" && reading.result === "alert" && o.of) {
-        transactionId = o.of.id;
-        // The bank's own email is the better source, and a copy may carry a balance the first one lacked.
-        const swap = o.of.secondHand && !reading.forwardedBy,
-          balance = o.of.reported === null ? reading.parts.balance : null;
-        if (swap || balance !== null) {
-          const mine = newTransactions.get(o.of.id),
-            set = { ...(swap ? { emailId: id } : {}), ...(balance !== null ? { reported: balance } : {}) };
-          if (mine) Object.assign(mine, set);
-          else better.push({ id: o.of.id, ...set });
-          if (swap) o.of.secondHand = false;
-          if (balance !== null) o.of.reported = balance;
-        }
-      }
-      newEmails.push({
+    const newEmails = work.placed.map(({ id, reading, outcome: o, transactionId }): NewEmail => {
+      const email = fresh.get(id)!;
+      line(email.position, o.result, id, o.why);
+      return {
         id,
         institutionId: v.institutionId,
         importId,
@@ -317,29 +358,19 @@ export async function importFile(db: Db, v: Viewer, fileName: string, bytes: Uin
         why: o.why,
         parts: pack(reading.parts),
         transactionId,
-      });
-      line(email.position, o.result, id, o.why);
-    }
+      };
+    });
 
     // 3. Save it all.
     for (const some of chunks(newEmails, 250)) await tx.insert(s.emails).values(some);
-    for (const some of chunks([...newTransactions.values()])) await tx.insert(s.transactions).values(some);
-    for (const some of chunks(newFailed)) await tx.insert(s.failedPayments).values(some);
-    for (const { id, ...set } of better) {
-      const [t] = await tx
-        .update(s.transactions)
-        .set(set)
-        .where(eq(s.transactions.id, id))
-        .returning({ c: s.transactions.companyId });
-      companies.add(t.c);
-    }
+    await work.save();
     for (const some of chunks(lines, 1000)) await tx.insert(s.importLines).values(some);
-    await refreshAlerts(tx, [...companies]);
+    await refreshAlerts(tx, [...work.companies]);
     await record(
       tx,
       v,
       "import",
-      `Imported ${fileName}: ${count(counts.posted, "new transaction")}, ${count(counts.copy + counts.repeat, "copy", "copies")}, ${counts.held} held`,
+      `Imported ${name}: ${count(counts.posted, "new transaction")}, ${count(counts.copy + counts.repeat, "copy", "copies")}, ${counts.held} held`,
     );
     return { importId, counts, total: lines.length };
   });

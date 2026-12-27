@@ -2,6 +2,8 @@ import { addressOf, insideForward, isFrom, readable, type Email } from "../mail"
 import { parseAmount, parseBalance, type Direction, type Kobo } from "../money";
 import { moment, parseBankTime } from "../time";
 import { ANY_BANK, BANKS } from "./index";
+import { direction, labelled, under, type Line } from "./lines";
+import { commonLines } from "./loose";
 import type { Bank } from "./types";
 
 /** What an alert email says. Anything it does not say, or that cannot be read, stays empty. */
@@ -27,66 +29,24 @@ export type Whole = Parts & {
 
 /** Why an email waits for a person. The first four come from reading it, the others from comparing it with the records. */
 export type HoldReason = "sender" | "currency" | "amount" | "status" | "details" | "account" | "early" | "conflict";
-export type Reading = { forwardedBy: string | null; parts: Parts } & (
+export type Reading = {
+  forwardedBy: string | null;
+  /** Who the alert says it is from. For a forwarded one, that is the sender inside it. */ sender: string;
+  parts: Parts;
+} & (
   | { result: "alert" }
   | { result: "failed"; why: string }
   | { result: "held"; reason: HoldReason; why: string }
   | { result: "notice"; why: string }
 );
 
-const squash = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-
-export type Line = {
-  label: string;
-  /** Where the label itself is in the text. */ labelAt: number;
-  labelLength: number;
-  value: string;
-  /** Where the value is in the text. */ at: number;
-};
-/** "Label: value" lines, in order, and where each one is. A label with nothing after it takes the next line. */
-export function labelled(text: string): Line[] {
-  const split = (l: string) => /^([^:\t]{1,40}?)\s*[:\t]\s*(.*)$/.exec(l),
-    lines: { text: string; at: number }[] = [],
-    out: Line[] = [];
-  let at = 0;
-  for (const raw of text.split("\n")) {
-    const lead = /^[>\s*•·|-]+/.exec(raw)?.[0].length ?? 0;
-    lines.push({ text: raw.slice(lead).trimEnd(), at: at + lead });
-    at += raw.length + 1;
-  }
-  lines.forEach((line, i) => {
-    const m = split(line.text);
-    if (!m) return;
-    const own = { text: m[2], at: line.at + m[0].length - m[2].length },
-      next = lines.slice(i + 1).find((l) => l.text),
-      value = own.text || !next || split(next.text) ? own : next;
-    out.push({ label: squash(m[1]), labelAt: line.at, labelLength: m[1].length, value: value.text, at: value.at });
-  });
-  return out;
-}
-/** Finds the lines that carry one of these labels. */
-export const under = (lines: Line[], names: string[] | undefined) => {
-  const want = new Set((names ?? []).map(squash));
-  return lines.filter((l) => want.has(l.label));
-};
+/** What a bank's email has under its labels. The layout of a bank that a person added is not known, so more is tried. */
+export const linesOf = (text: string, bank: Pick<Bank, "labels" | "common">) =>
+  bank.common ? commonLines(text, bank.labels) : labelled(text);
 
 type Found = { value: string | null; clash: boolean };
 const NOTHING =
   /^(?:n\/?a|nil|none|null|unavailable|unknown|not (?:available|provided|stated)|unreadable|-+|\?+)?\.?$/i;
-
-const DEBIT = /\b(?:debit(?:ed)?|dr|withdrawal|withdrawn)\b/i,
-  CREDIT = /\b(?:credit(?:ed)?|cr|deposit(?:ed)?)\b/i;
-/** Which way the money went, only when the words point one way. */
-function direction(said: string): Direction | null {
-  const out = DEBIT.test(said),
-    into = CREDIT.test(said);
-  return out === into ? null : out ? "debit" : "credit";
-}
 
 const FAILED =
     /\b(?:fail(?:ed|ure)?|declined|unsuccessful|rejected|cancell?ed|aborted|not (?:completed|processed|successful))\b/i,
@@ -126,8 +86,14 @@ export function dateProblem(when: Date, sentAt: Date | null) {
   return when.getTime() > Date.now() + 366 * DAY ? `It is dated ${moment(when)}, more than a year from now.` : null;
 }
 
+/** The bank an address belongs to, if it is one of these. */
+export const bankOf = (from: string, banks: Bank[]) => banks.find((b) => b.domains.some((d) => isFrom(from, d)));
+
 /** Reads one email. Every rule here is ordinary code: AI is never asked what an email says. */
-export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body" | "sentAt">): Reading {
+export function readAlert(
+  email: Pick<Email, "from" | "subject" | "html" | "body" | "sentAt">,
+  /** The banks this institution knows. */ banks: Bank[] = BANKS,
+): Reading {
   const outer = readable(email),
     inside = insideForward(outer),
     from = inside?.from ?? email.from,
@@ -137,9 +103,9 @@ export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body
     ),
     text = inside?.text ?? outer,
     forwardedBy = inside ? addressOf(email.from) : null;
-  const known = BANKS.find((b) => b.domains.some((d) => isFrom(from, d))),
+  const known = bankOf(from, banks),
     bank: Bank = known ?? ANY_BANK,
-    lines = labelled(text);
+    lines = linesOf(text, bank);
 
   const get = (names: string[] | undefined): Found => {
     const values = under(lines, names).map((l) => l.value),
@@ -170,7 +136,7 @@ export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body
     balance: null,
   };
   parts.party = partyIn(parts.about);
-  const done = { forwardedBy, parts };
+  const done = { forwardedBy, sender: from, parts };
 
   // An email with no amount, type or reference line is not about a transaction, whoever sent it.
   const isAlert = [kindLine, into, out, plainAmount, reference].some((f) => f.value !== null);
@@ -200,6 +166,8 @@ export function readAlert(email: Pick<Email, "from" | "subject" | "html" | "body
   const bySubject = direction(subject);
   if (kindLine.value !== null) parts.kind = kindLine.clash ? null : direction(kindLine.value);
   else if ((into.value !== null) !== (out.value !== null)) parts.kind = into.value !== null ? "credit" : "debit";
+  // Many banks only say it in the subject: "Credit Alert".
+  else if (bank.common && into.value === null) parts.kind = bySubject;
   if (!parts.kind) hold("details", "It does not say clearly whether money came in or went out.");
   else if (bySubject && bySubject !== parts.kind)
     hold("details", `Its subject says ${bySubject}, but the message says ${parts.kind}.`);

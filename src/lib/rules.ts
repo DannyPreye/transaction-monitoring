@@ -57,7 +57,8 @@ const endOf = (day: string) => new Date(startOf(addDays(day, 1)).getTime() - 1);
 const lowBalance: Rule = {
   id: "low-balance",
   name: "Below the minimum balance",
-  about: (l) => `Cash falls below ${naira(l.floor)}.`,
+  about: (l) =>
+    l.floor ? `The estimated balance falls below ${naira(l.floor)}.` : "The estimated balance falls below zero.",
   many: (n) => `Cash fell below the minimum ${n} times`,
   check(b) {
     const { floor } = b.limits,
@@ -100,14 +101,18 @@ const lowBalance: Rule = {
   },
 };
 
+/** A payment out over the company's own threshold. With no threshold set, nothing is. */
+export const isLarge = (e: Pick<Entry, "kind" | "amount">, l: Pick<Limits, "large">) =>
+  e.kind === "debit" && l.large > 0 && e.amount > l.large;
 const largePayment: Rule = {
   id: "large-payment",
   name: "Large payment out",
-  about: (l) => `One payment out is over ${naira(l.large)}.`,
+  about: (l) =>
+    l.large ? `One outgoing transfer is over ${naira(l.large)}.` : "No threshold is set, so this raises nothing.",
   many: (n) => `${n} large payments out`,
   check: (b) =>
     b.entries
-      .filter((e) => e.kind === "debit" && e.amount > b.limits.large)
+      .filter((e) => isLarge(e, b.limits))
       .map((e) => {
         const before = e.total + e.amount,
           under = e.total < b.limits.floor;

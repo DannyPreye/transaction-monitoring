@@ -15,7 +15,7 @@ import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
 import { orMissing, transactionFor } from "@/server/records";
-import { chartOf } from "@/server/view";
+import { chartOf, myBanks } from "@/server/view";
 
 export const metadata = { title: "Transaction" };
 
@@ -45,11 +45,11 @@ const Emails = ({ title, list, linked }: { title: string; list: Other[]; linked:
 export default async function Transaction({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params,
     v = await requireViewer(`/transactions/${id}`),
-    t = await orMissing(transactionFor(v, id)),
+    [t, banks] = await Promise.all([orMissing(transactionFor(v, id)), myBanks(v)]),
     { entry: e, book: b, source } = t,
     account = b.accounts.find((a) => a.id === e.accountId)!,
     several = b.accounts.length > 1,
-    { text, marks } = traceOf({ from: source.sender, html: source.html, body: source.body }),
+    { text, marks } = traceOf({ from: source.sender, html: source.html, body: source.body }, banks),
     under = e.total < b.limits.floor;
   return (
     <Page>

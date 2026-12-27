@@ -16,8 +16,10 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { Limits } from "@/lib/limits";
+import type { Listed } from "@/lib/registry";
 import type { AlertFacts } from "@/lib/rules";
 import type { StoredParts } from "@/lib/stored";
 import type { Insight, Step } from "@/lib/insight";
@@ -51,10 +53,30 @@ export const institutions = pgTable("institutions", {
   name: text("name").notNull(),
   /** Its own email domain. Alerts forwarded from here are trusted; forwarded from elsewhere, they wait for a person. */
   domain: text("domain").notNull(),
-  /** A practice workspace may clear its imported emails and start again. */
+  /** For trying things out, so it may be emptied or deleted. */
   practice: boolean("practice").notNull().default(false),
+  /** Whoever made it, for a workspace a person added themselves. Nobody else can open it. */
+  ownerId: text("owner_id").references((): AnyPgColumn => user.id, { onDelete: "cascade" }),
+  /** The accounts named in a README that came with the emails. They fill in the form that adds accounts. */
+  listed: jsonb("listed").$type<Listed[]>().notNull().default([]),
   createdAt: at("created_at").notNull().defaultNow(),
 });
+
+/** Banks that people added, besides the two in lib/banks. */
+export const banks = pgTable(
+  "banks",
+  {
+    institutionId: uuid("institution_id")
+      .notNull()
+      .references(() => institutions.id, { onDelete: "cascade" }),
+    /** Where the bank writes from. An email from anywhere else is never treated as this bank's. */
+    domain: text("domain").notNull(),
+    /** Its name, which is also how accounts and emails refer to it. One bank may write from several domains. */
+    bank: text("bank").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.institutionId, t.domain] })],
+);
 
 export const companies = pgTable(
   "companies",

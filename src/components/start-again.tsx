@@ -2,6 +2,11 @@
 import { startPracticeAgain } from "@/server/actions";
 import { ActionForm } from "./form";
 
-export const StartAgain = () => (
-  <ActionForm action={startPracticeAgain} submit="Clear it and start again" icon="undo" look="destructive" />
+export const StartAgain = ({ workspace }: { workspace: string }) => (
+  <ActionForm
+    action={startPracticeAgain.bind(null, workspace)}
+    submit="Clear it and start again"
+    icon="undo"
+    look="destructive"
+  />
 );

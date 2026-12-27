@@ -17,4 +17,6 @@ export type Bank = {
     balance: string[];
     status: string[];
   };
+  /** Added by a person, so its exact layout is not known. Labels are also looked for inside lines and sentences. */
+  common?: boolean;
 };

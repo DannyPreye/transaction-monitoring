@@ -98,7 +98,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 title="Start the practice again"
                 note="Removes every email, transaction, alert and note in this workspace. The two companies stay."
               >
-                <StartAgain />
+                <StartAgain workspace={v.institutionId} />
               </Panel>
             )}
             {ai && <AiSpending x={ai} />}

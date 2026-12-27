@@ -1,18 +1,19 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { BANKS, bankName } from "@/lib/banks";
+import { bankName } from "@/lib/banks";
 import { dateProblem, partyIn, type Parts, type Whole } from "@/lib/banks/read";
 import type { Entry } from "@/lib/ledger";
 import { limitsSchema } from "@/lib/limits";
 import { count, naira, parseAmount, type Kobo } from "@/lib/money";
-import { readStored, unpack } from "@/lib/stored";
+import { pack, readStored, unpack } from "@/lib/stored";
 import { dayText, parseBankTime, startOf } from "@/lib/time";
 import { assertLead, companyFor, isId, NotFound, Refused, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
-import { asFailed, asTransaction, differences, recordsFor } from "./importing";
-import { lock, record, together } from "./store";
+import { addBank, bankNameInput, banksFor, domainInput } from "./banks";
+import { asFailed, asTransaction, differences, place, recordsFor } from "./importing";
+import { chunks, lock, record, together } from "./store";
 
 type EmailRow = typeof s.emails.$inferSelect;
 
@@ -49,7 +50,7 @@ export const nairaInput = (what: string) =>
       });
       return z.NEVER;
     });
-const openingInput = z
+export const openingInput = z
   .string("Enter the opening balance.")
   .trim()
   .transform((said, ctx) => {
@@ -70,49 +71,82 @@ const dateAndTime = z.string("Choose the date and time.").transform((said, ctx) 
   return z.NEVER;
 });
 
+/** A limit may be left empty, and then it raises no alert. */
+export const limitInput = z
+  .string()
+  .trim()
+  .optional()
+  .transform((said, ctx) => {
+    if (!said || /^(?:₦|NGN)?\s*0+(?:\.0+)?$/i.test(said)) return 0;
+    const a = parseAmount(said);
+    if (a.ok) return a.kobo;
+    ctx.addIssue({ code: "custom", message: "Enter an amount in naira, such as 2,000,000, or leave it empty." });
+    return z.NEVER;
+  });
+
 export const accountInput = z
   .object({
     /** An existing company, or "new". */ companyId: z.string("Choose a company."),
     companyName: z.string().trim().max(120, "Use 120 characters or fewer.").optional(),
-    bank: z.string("Choose a bank.").refine((b) => BANKS.some((x) => x.id === b), "Choose a bank."),
+    /** A bank that is here, or "new". */ bank: z.string("Choose a bank.").min(1, "Choose a bank."),
+    bankName: z.string().optional(),
+    bankFrom: z.string().optional(),
     last4: z
       .string("Enter four digits.")
       .trim()
       .regex(/^\d{4}$/, "Enter the last four digits."),
     opening: openingInput,
     openedOn: z.iso.date("Choose a date."),
-    floor: nairaInput("the minimum balance").optional(),
-    large: nairaInput("the limit for one payment").optional(),
+    floor: limitInput,
+    large: limitInput,
   })
   .superRefine((x, ctx) => {
+    if (x.bank === "new")
+      for (const [name, check] of [
+        ["bankName", bankNameInput],
+        ["bankFrom", domainInput],
+      ] as const) {
+        const wrong = check.safeParse(x[name]).error?.issues[0].message;
+        if (wrong) ctx.addIssue({ code: "custom", path: [name], message: wrong });
+      }
     if (x.companyId !== "new") {
       if (!isId(x.companyId)) ctx.addIssue({ code: "custom", path: ["companyId"], message: "Choose a company." });
-      return;
-    }
-    if (!x.companyName) ctx.addIssue({ code: "custom", path: ["companyName"], message: "Enter the company's name." });
-    if (x.floor === undefined) ctx.addIssue({ code: "custom", path: ["floor"], message: "Enter the minimum balance." });
-    if (x.large === undefined)
-      ctx.addIssue({ code: "custom", path: ["large"], message: "Enter the limit for one payment." });
+    } else if (!x.companyName)
+      ctx.addIssue({ code: "custom", path: ["companyName"], message: "Enter the company's name." });
   });
 
-/** Adds a bank account, with a new company if needed, then reads the emails that were waiting for it again. */
+/** The company with this name, in any capitals. */
+export async function companyNamed(tx: Db, institutionId: string, name: string) {
+  const [had] = await tx
+    .select({ id: s.companies.id, name: s.companies.name })
+    .from(s.companies)
+    .where(and(eq(s.companies.institutionId, institutionId), eq(sql`lower(${s.companies.name})`, name.toLowerCase())));
+  return had ?? null;
+}
+/** Whose account this is, if it is here. */
+export async function ownerOf(tx: Db, institutionId: string, bank: string, last4: string) {
+  const [taken] = await tx
+    .select({ id: s.companies.id, name: s.companies.name })
+    .from(s.accounts)
+    .innerJoin(s.companies, eq(s.companies.id, s.accounts.companyId))
+    .where(and(eq(s.accounts.institutionId, institutionId), eq(s.accounts.bank, bank), eq(s.accounts.last4, last4)));
+  return taken ?? null;
+}
+
+/** Adds a bank account, with a new company or bank if needed, then reads the emails that were waiting for it again. */
 export async function addAccount(db: Db, v: Viewer, raw: unknown) {
   assertLead(v);
   const x = accountInput.parse(raw);
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId);
+    let bank = x.bank;
+    if (bank === "new") bank = await addBank(tx, house, bankNameInput.parse(x.bankName), domainInput.parse(x.bankFrom));
+    else if (!(await banksFor(tx, house.id)).some((b) => b.id === bank))
+      throw new z.ZodError([{ code: "custom", path: ["bank"], message: "Choose a bank.", input: bank }]);
     let company: { id: string; name: string };
     if (x.companyId === "new") {
-      const [same] = await tx
-        .select({ id: s.companies.id })
-        .from(s.companies)
-        .where(
-          and(
-            eq(s.companies.institutionId, v.institutionId),
-            eq(sql`lower(${s.companies.name})`, x.companyName!.toLowerCase()),
-          ),
-        );
-      if (same) throw new Refused(`${x.companyName} is already here. Choose it from the list instead.`);
+      if (await companyNamed(tx, v.institutionId, x.companyName!))
+        throw new Refused(`${x.companyName} is already here. Choose it from the list instead.`);
       [company] = await tx
         .insert(s.companies)
         .values({
@@ -122,85 +156,76 @@ export async function addAccount(db: Db, v: Viewer, raw: unknown) {
         })
         .returning({ id: s.companies.id, name: s.companies.name });
     } else company = await companyFor(tx, v, x.companyId);
-    const [taken] = await tx
-      .select({ name: s.companies.name })
-      .from(s.accounts)
-      .innerJoin(s.companies, eq(s.companies.id, s.accounts.companyId))
-      .where(
-        and(eq(s.accounts.institutionId, v.institutionId), eq(s.accounts.bank, x.bank), eq(s.accounts.last4, x.last4)),
-      );
-    if (taken) throw new Refused(`The ${bankName(x.bank)} account ending ${x.last4} already belongs to ${taken.name}.`);
+    const taken = await ownerOf(tx, v.institutionId, bank, x.last4);
+    if (taken) throw new Refused(`The ${bankName(bank)} account ending ${x.last4} already belongs to ${taken.name}.`);
     await tx.insert(s.accounts).values({
       institutionId: v.institutionId,
       companyId: company.id,
-      bank: x.bank,
+      bank,
       last4: x.last4,
       opening: x.opening,
       openedOn: x.openedOn,
     });
-    const read = await readAgain(tx, v, house.domain, x.bank, x.last4);
-    await refreshAlerts(tx, [company.id]);
+    const { read, companies } = await readAgain(tx, house);
+    await refreshAlerts(tx, [...new Set([company.id, ...companies])]);
     await record(
       tx,
       v,
       "account",
-      `Added ${company.name}'s ${bankName(x.bank)} account ending ${x.last4}, opening at ${naira(x.opening)}${read ? `. ${count(read, "held email")} read again` : ""}`,
+      `Added ${company.name}'s ${bankName(bank)} account ending ${x.last4}, opening at ${naira(x.opening)}${read ? `. ${count(read, "waiting email")} read again` : ""}`,
       company.id,
     );
     return { companyId: company.id, company: company.name, read };
   });
 }
 
-/** Reads the emails that were held for an unknown account again, now that it is known. */
-async function readAgain(tx: Db, v: Viewer, domain: string, bank: string, last4: string) {
-  const waiting = await tx
-    .select()
+/**
+ * Reads the emails that wait because their bank or account was not known, again. They go through the same steps as
+ * emails in a new file, so it makes no difference whether an account was added before or after its emails came in.
+ */
+export async function readAgain(tx: Db, house: { id: string; domain: string }) {
+  const rows = await tx
+    .select({
+      id: s.emails.id,
+      print: s.emails.fingerprint,
+      sender: s.emails.sender,
+      subject: s.emails.subject,
+      html: s.emails.html,
+      body: s.emails.body,
+      sentAt: s.emails.sentAt,
+    })
     .from(s.emails)
     .where(
       and(
-        eq(s.emails.institutionId, v.institutionId),
+        eq(s.emails.institutionId, house.id),
         eq(s.emails.result, "held"),
-        eq(s.emails.reason, "account"),
-        eq(sql`${s.emails.parts}->>'bank'`, bank),
-        eq(sql`${s.emails.parts}->>'last4'`, last4),
+        inArray(s.emails.reason, ["account", "sender"]),
       ),
     );
-  if (!waiting.length) return 0;
-  const again = waiting
-      .map((e) => ({ e, reading: readStored(e) }))
-      .sort(
-        (a, b) =>
-          Number(!!a.reading.forwardedBy) - Number(!!b.reading.forwardedBy) ||
-          (a.e.sentAt?.getTime() ?? Infinity) - (b.e.sentAt?.getTime() ?? Infinity) ||
-          (a.e.fingerprint < b.e.fingerprint ? -1 : 1),
-      ),
-    records = await recordsFor(
+  if (!rows.length) return { read: 0, companies: [] };
+  const banks = await banksFor(tx, house.id),
+    work = await place(
       tx,
-      v.institutionId,
-      domain,
-      again.map((x) => x.reading),
+      house,
+      rows.map((e) => ({ id: e.id, print: e.print, sentAt: e.sentAt, reading: readStored(e, banks) })),
     );
-  let done = 0;
-  for (const { e, reading } of again) {
-    const o = records.decide(reading);
-    let transactionId: string | null = null;
-    if (o.result === "posted") {
-      const t = asTransaction(o.account, o.parts, e.id);
-      await tx.insert(s.transactions).values(t);
-      records.add("posted", { ...t, reported: o.parts.balance, secondHand: !!reading.forwardedBy });
-      transactionId = t.id;
-    } else if (o.result === "failed") {
-      const f = asFailed(o.account, o.parts, e.id, o.why!);
-      await tx.insert(s.failedPayments).values(f);
-      records.add("failed", { ...f, reported: null, secondHand: false });
-    } else if (o.result === "copy") transactionId = reading.result === "alert" ? (o.of?.id ?? null) : null;
-    if (o.result !== "held") done++;
-    await tx
-      .update(s.emails)
-      .set({ result: o.result, reason: o.result === "held" ? o.reason : null, why: o.why, transactionId })
-      .where(eq(s.emails.id, e.id));
-  }
-  return done;
+  await work.save();
+  const now = work.placed.map(({ id, reading, outcome: o, transactionId }) => ({
+    id,
+    result: o.result,
+    reason: o.result === "held" ? o.reason : null,
+    why: o.why,
+    parts: pack(reading.parts),
+    transaction_id: transactionId,
+  }));
+  for (const some of chunks(now))
+    await tx.execute(sql`
+      update ${s.emails} set result = x.result::email_result, reason = x.reason::hold_reason, why = x.why,
+        parts = x.parts, transaction_id = x.transaction_id
+      from jsonb_to_recordset(${JSON.stringify(some)}::jsonb)
+        as x(id uuid, result text, reason text, why text, parts jsonb, transaction_id uuid)
+      where ${s.emails.id} = x.id and ${s.emails.institutionId} = ${house.id}`);
+  return { read: now.filter((x) => x.result !== "held").length, companies: [...work.companies] };
 }
 
 export const completeInput = z.object({
@@ -266,10 +291,8 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
         party: partyIn(about),
         balance: said.balance,
       };
-    const records = await recordsFor(tx, v.institutionId, house.domain, [
-        { result: "alert", forwardedBy: null, parts } as Parameters<typeof recordsFor>[3][number],
-      ]),
-      o = records.decide({ result: "alert", forwardedBy: null, parts });
+    const reading = { result: "alert" as const, forwardedBy: null, sender: e.sender, parts },
+      o = (await recordsFor(tx, v.institutionId, house.domain, [reading])).decide(reading);
     if (o.result === "copy")
       throw new z.ZodError([
         { code: "custom", path: ["reference"], message: `${x.reference} is already recorded.`, input: x.reference },
@@ -318,7 +341,8 @@ export async function replaceWithHeld(db: Db, v: Viewer, id: unknown, raw: unkno
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId),
       e = await heldEmail(tx, v, id),
-      reading = readStored(e);
+      banks = await banksFor(tx, v.institutionId),
+      reading = readStored(e, banks);
     if (e.reason !== "conflict" || (reading.result !== "alert" && reading.result !== "failed"))
       throw new Refused("This email cannot replace a record.");
     const p = reading.parts as Whole,
@@ -378,7 +402,7 @@ export async function replaceWithHeld(db: Db, v: Viewer, id: unknown, raw: unkno
       if (!old || old === e.id) continue;
       // Read against the new record, so that it says how the two differ if somebody takes it up again.
       const [o] = await tx.select().from(s.emails).where(eq(s.emails.id, old)),
-        its = readStored(o),
+        its = readStored(o, banks),
         now = (await recordsFor(tx, v.institutionId, house.domain, [its])).decide(its);
       await tx
         .update(s.emails)

@@ -117,7 +117,7 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
       b.limits.floor
         ? `Minimum balance the lender set: ${naira(b.limits.floor)}. Cash is ${naira(Math.abs(cash - b.limits.floor))} ${cash < b.limits.floor ? "under" : "above"} it now, and was under it at some point on ${under} of ${count(b.days.length, "day")}.`
         : "No minimum balance is set.",
-      `Limit for one payment out: ${naira(b.limits.large)}`,
+      b.limits.large ? `Limit for one payment out: ${naira(b.limits.large)}` : "No limit is set for one payment out",
       `Totals: ${naira(t.moneyIn)} in from ${count(t.countIn, "payment")}, ${naira(t.moneyOut)} out in ${count(t.countOut, "payment")}, net ${nairaChange(t.net)}`,
       ...(low
         ? [

@@ -6,14 +6,20 @@ import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
 import { blocks, edges, type Block } from "@/lib/chart";
 import type { Day, Entry } from "@/lib/ledger";
-import { who } from "@/lib/rules";
+import { isLarge, who } from "@/lib/rules";
 import type { Chip } from "@/components/ref-chip";
 import type { Flag, Point } from "@/components/waterline";
 import { NotFound, visible, type Viewer } from "./access";
+import { banksFor } from "./banks";
 import { booksFor, type CompanyBooks } from "./books";
+import { workspacesFor } from "./workspaces";
 
 /** The companies this person may see, worked out once for each request. */
 export const myBooks = cache(async (v: Viewer) => booksFor(await getDb(), v));
+/** The banks whose emails are read here. */
+export const myBanks = cache(async (v: Viewer) => banksFor(await getDb(), v.institutionId));
+/** The workspaces this person can open. */
+export const myWorkspaces = cache(async (v: Viewer) => workspacesFor(await getDb(), v));
 
 /** How many things are waiting, for the menu. */
 export const waiting = cache(async (v: Viewer) => {
@@ -70,7 +76,7 @@ export function chartOf(b: CompanyBooks): {
   blocks: Block[];
   flags: Flag[];
 } {
-  const large = b.entries.filter((e) => e.kind === "debit" && e.amount > b.limits.large);
+  const large = b.entries.filter((e) => isLarge(e, b.limits));
   return {
     name: b.name,
     points: b.entries.map(point),

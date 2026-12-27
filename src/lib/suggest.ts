@@ -14,7 +14,7 @@ export function suggestions(books: CompanyBooks[]): string[] {
   }
   if (active.length > 1) out.push("Which company is at more risk right now, and why?");
   for (const b of active) out.push(`Who does ${short(b.name)} pay the most?`);
-  if (active[0]) out.push(`Show every payment above ${nairaShort(active[0].limits.large)}.`);
+  if (active[0]?.limits.large) out.push(`Show every payment above ${nairaShort(active[0].limits.large)}.`);
   if (active.length) out.push("Does money come in and leave again within minutes?");
   return out;
 }

@@ -220,7 +220,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
       if (!at) return nothing(`“${oneLine(when, 40)}” is not a day and time such as 2026-12-26 15:00.`);
       const i = b.entries.findLastIndex((e) => e.at <= at),
         near = b.entries.slice(Math.max(0, i - 3), i + 4),
-        head = `Cash at ${oneLine(b.name)} at ${momentShort(at)}, our estimate: ${naira(i < 0 ? b.opening : b.entries[i].total)}. The minimum is ${naira(b.limits.floor)}.`;
+        head = `Cash at ${oneLine(b.name)} at ${momentShort(at)}, our estimate: ${naira(i < 0 ? b.opening : b.entries[i].total)}. ${b.limits.floor ? `The minimum is ${naira(b.limits.floor)}.` : "No minimum is set."}`;
       return {
         text: `${head}\nAround then:\n${near.map((e) => entryLine(e, names)).join("\n")}`,
         known: { refs: own(near.map((e) => [names.nameOf(e.id), entryLine(e, names)])).refs, general: figuresIn(head) },

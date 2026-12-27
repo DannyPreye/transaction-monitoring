@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { checkClaim, refsIn } from "@/lib/ai-check";
@@ -57,26 +57,22 @@ export function checkAnswer(text: string, look: Pick<Lookups, "seen">) {
 
 /** Earlier questions, newest first. Only those about companies this person can still see. */
 export async function earlier(db: Db, v: Viewer, books: CompanyBooks[], most = 12): Promise<Answer[]> {
-  const mine = new Set(books.map((b) => b.id));
-  return (
-    await db
+  const mine = JSON.stringify(books.map((b) => b.id)),
+    list = await db
       .select()
       .from(s.questions)
-      .where(eq(s.questions.userId, v.userId))
+      .where(and(eq(s.questions.userId, v.userId), sql`${s.questions.scope} <@ ${mine}::jsonb`))
       .orderBy(desc(s.questions.createdAt))
-      .limit(most * 2)
-  )
-    .filter((q) => q.scope.every((id) => mine.has(id)))
-    .slice(0, most)
-    .map(({ id, question, answer, refs, steps, removed, createdAt }) => ({
-      id,
-      question,
-      answer,
-      refs,
-      steps,
-      removed,
-      at: createdAt.toISOString(),
-    }));
+      .limit(most);
+  return list.map(({ id, question, answer, refs, steps, removed, createdAt }) => ({
+    id,
+    question,
+    answer,
+    refs,
+    steps,
+    removed,
+    at: createdAt.toISOString(),
+  }));
 }
 
 /** Answers a question in plain words from what this person may see, and checks the answer before giving it. */
