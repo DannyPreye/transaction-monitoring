@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { ANY_BANK, bankName, BANKS, banksWith } from "@/lib/banks";
-import { linesOf, readAlert } from "@/lib/banks/read";
+import { bankName, banksFrom } from "@/lib/banks";
+import { linesOf } from "@/lib/banks/loose";
+import { readAlert } from "@/lib/banks/read";
 import { moment } from "@/lib/time";
 import { traceOf } from "@/lib/trace";
 
-const KNOWN = banksWith([
-    { domain: "bank-c.example", bank: "Bank C" },
-    { domain: "mail.bank-c.example", bank: "Bank C" },
-    { domain: "bank-a-lagos.example", bank: "bank-a" },
-  ]),
+const KNOWN = banksFrom(
+    [
+      { domain: "bank-c.example", bank: "Bank C" },
+      { domain: "mail.bank-c.example", bank: "Bank C" },
+    ],
+    ["Bank E", "Bank C"],
+  ),
   C = "Bank C Alerts <alerts@bank-c.example>",
   read = (body: string, { subject = "Transaction alert", html = false, from = C } = {}) =>
     readAlert({ from, subject, html, body, sentAt: new Date("2027-01-05T10:00:00Z") }, KNOWN),
@@ -30,26 +33,15 @@ const KNOWN = banksWith([
   };
 const WANT = ["Bank C", "4821", "credit", 2_500_000, "5 Jan 2027, 10:15", "BC-00123", 12_500_000, "Invoice 77"];
 
-describe("banks that a person added", () => {
+describe("banks that people added", () => {
   it("are known by their name, and may write from several addresses", () => {
-    expect(KNOWN.map((b) => b.id)).toEqual(["bank-a", "bank-b", "Bank C"]);
-    expect(KNOWN[2].domains).toEqual(["bank-c.example", "mail.bank-c.example"]);
-    expect(bankName("Bank C")).toBe("Bank C");
-    expect(bankName("bank-a")).toBe("Bank A");
-    expect(bankName(null)).toBe("Unknown bank");
+    expect(KNOWN).toEqual([
+      { name: "Bank C", domains: ["bank-c.example", "mail.bank-c.example"], noRefs: false },
+      // A company has an account there, and nobody has given an address for it yet.
+      { name: "Bank E", domains: [], noRefs: false },
+    ]);
+    expect([bankName("Bank C"), bankName(null)]).toEqual(["Bank C", "Unknown bank"]);
   });
-  it("may be one of the two we know, writing from another address", () => {
-    const body =
-      "Account: ******1234\nTransaction Type: DEBIT\nAmount: NGN 500.00\nTransaction Date: 05-Jan-2027 10:15 WAT\nReference: TXN9";
-    expect(said(body, { from: "alerts@bank-a-lagos.example" }).slice(0, 4)).toEqual(["bank-a", "1234", "debit", 500]);
-    expect(
-      readAlert({ from: "alerts@bank-a-lagos.example", subject: "", html: false, body, sentAt: null }),
-    ).toMatchObject({
-      result: "held",
-      reason: "sender",
-    });
-  });
-
   it.each([
     [
       "labels on lines of their own, with other words for them",
@@ -106,7 +98,7 @@ describe("banks that a person added", () => {
     expect(without({})).toEqual(["Bank C", "4821", "debit", 5000, "5 Jan 2027, 10:15", "BC-9", null, null]);
     expect(without({ Amount: null })).toEqual(["held", "It does not give an amount."]);
     expect(without({ Amount: "USD 5,000.00" })[1]).toMatch(/Only naira/);
-    expect(without({ Date: "05-Jan-2027" })[1]).toMatch(/date and time read “05-Jan-2027”/);
+    expect(without({ Date: "soon" })[1]).toMatch(/date and time read “soon”/);
     expect(without({ Reference: null })[1]).toMatch(/no reference/);
     expect(without({ Account: null })[1]).toMatch(/account number reads nothing/);
     expect(without({ Type: null })[1]).toMatch(/whether money came in or went out/);
@@ -126,7 +118,7 @@ describe("banks that a person added", () => {
   it("shows where each value was read", () => {
     const body =
         "Your account ****4821 has been debited with NGN 5,000.00 on 05-Jan-2027 at 10:15 AM. Ref: BC-9 Desc: Diesel",
-      { text, marks } = traceOf({ from: C, html: false, body }, KNOWN);
+      { text, marks } = traceOf({ html: false, body });
     expect(marks.map((m) => [m.field, text.slice(m.start, m.end)])).toEqual([
       ["account", "4821"],
       ["kind", "debited"],
@@ -136,18 +128,14 @@ describe("banks that a person added", () => {
       ["about", "Diesel"],
     ]);
   });
-  it("leaves the two banks it knows as strict as they were", () => {
-    const line = "Acct:****1234 Amt:NGN5,000.00 DR Ref:X-1 Date:05-Jan-2027 10:15",
-      a = BANKS[0];
-    expect(linesOf(line, a)).toHaveLength(1);
-    expect(linesOf(line, ANY_BANK).map((l) => l.value)).toEqual([
+  it("finds several labels in one line", () =>
+    expect(linesOf("Acct:****1234 Amt:NGN5,000.00 DR Ref:X-1 Date:05-Jan-2027 10:15").map((l) => l.value)).toEqual([
       "****1234",
       "NGN5,000.00 DR",
       "DR",
       "05-Jan-2027 10:15",
       "X-1",
-    ]);
-  });
+    ]));
   it("is not slowed down by a strange email", () => {
     for (const body of [
       "Amount: ".repeat(200_000),

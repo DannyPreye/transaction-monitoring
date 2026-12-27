@@ -1,9 +1,11 @@
 import { addressOf, insideForward, isFrom, readable, type Email } from "../mail";
 import { parseAmount, parseBalance, type Direction, type Kobo } from "../money";
-import { moment, parseBankTime } from "../time";
-import { ANY_BANK, BANKS } from "./index";
-import { direction, labelled, under } from "./lines";
-import { commonLines } from "./loose";
+import { sameName } from "../registry";
+import { dayOf, moment, readTime } from "../time";
+import { LABELS, type Part } from "./labels";
+import { direction, squash } from "./lines";
+import { linesOf } from "./loose";
+import { standIn } from "./stand-in";
 import type { Bank } from "./types";
 
 /** What an alert email says. Anything it does not say, or that cannot be read, stays empty. */
@@ -17,6 +19,8 @@ export type Parts = {
   about: string | null;
   /** The other party, only when the email gives a name and not just a purpose. */ party: string | null;
   balance: Kobo | null;
+  /** The bank gave no reference, so the app made this one. */ made?: boolean;
+  /** For a row from a table: its place in it, oldest first. */ place?: number;
 };
 export type Whole = Parts & {
   bank: string;
@@ -41,11 +45,16 @@ export type Reading = {
   | { result: "notice"; why: string }
 );
 
-/** What a bank's email has under its labels. The layout of a bank that a person added is not known, so more is tried. */
-export const linesOf = (text: string, bank: Pick<Bank, "labels" | "common">) =>
-  bank.common ? commonLines(text, bank.labels) : labelled(text);
-
 type Found = { value: string | null; clash: boolean };
+/** "Debit: 0.00, Credit: 5,000.00" is one amount, not two. */
+function sides(into: Found, out: Found): [Found, Found] {
+  const none = { value: null, clash: false },
+    empty = (f: Found) => f.value !== null && (NOTHING.test(f.value) || /^(?:NGN|₦|N)?\s*0+(?:\.0+)?$/i.test(f.value));
+  return into.value !== null && out.value !== null && empty(into) !== empty(out)
+    ? [empty(into) ? none : into, empty(out) ? none : out]
+    : [into, out];
+}
+const NAIRA = /^(?:ngn|₦|=?n=?|(?:nigerian )?nairas?)$/i;
 const NOTHING =
   /^(?:n\/?a|nil|none|null|unavailable|unknown|not (?:available|provided|stated)|unreadable|-+|\?+)?\.?$/i;
 
@@ -94,46 +103,52 @@ export function dateProblem(when: Date, sentAt: Date | null) {
   return when.getTime() > Date.now() + 366 * DAY ? `It is dated ${moment(when)}, more than a year from now.` : null;
 }
 
+/** What is read: an email, or one row of a table of transactions. */
+export type Message = Pick<Email, "from" | "subject" | "html" | "body" | "sentAt"> & {
+  /**
+   * Set for a row from a table of transactions: its place in the table, oldest first. A row names its bank itself,
+   * and whoever loaded the table vouches for it.
+   */
+  row?: number | null;
+};
 /** The bank an address belongs to, if it is one of these. */
 export const bankOf = (from: string, banks: Bank[]) => banks.find((b) => b.domains.some((d) => isFrom(from, d)));
 
-/** Reads one email. Every rule here is ordinary code: AI is never asked what an email says. */
-export function readAlert(
-  email: Pick<Email, "from" | "subject" | "html" | "body" | "sentAt">,
-  /** The banks this institution knows. */ banks: Bank[] = BANKS,
-): Reading {
+/** Reads one email or one row. Every rule here is ordinary code: AI is never asked what an email says. */
+export function readAlert(email: Message, /** The banks this portfolio knows. */ banks: Bank[]): Reading {
   const outer = readable(email),
-    inside = insideForward(outer),
+    isRow = email.row != null,
+    inside = isRow ? null : insideForward(outer),
     from = inside?.from ?? email.from,
     subject = (inside ? inside.subject || email.subject.replace(/^(?:\s*(?:fwd?|re):\s*)+/i, "") : email.subject).slice(
       0,
       500,
     ),
     text = inside?.text ?? outer,
-    forwardedBy = inside ? addressOf(email.from) : null;
-  const known = bankOf(from, banks),
-    bank: Bank = known ?? ANY_BANK,
-    lines = linesOf(text, bank);
+    forwardedBy = inside ? addressOf(email.from) : null,
+    lines = linesOf(text);
 
-  const get = (names: string[] | undefined): Found => {
-    const values = under(lines, names).map((l) => l.value),
+  const get = (part: Part): Found => {
+    const names = new Set(LABELS[part].map(squash)),
+      values = lines.filter((l) => names.has(l.label)).map((l) => l.value),
       different = new Set(values.map((v) => v.replace(/\s+/g, " ").toLowerCase()));
     return { value: values[0] ?? null, clash: different.size > 1 };
   };
-  const L = bank.labels,
-    account = get(L.account),
-    kindLine = get(L.kind),
-    into = get(L.moneyIn),
-    out = get(L.moneyOut),
-    plainAmount = get(L.amount),
-    time = get(L.time),
-    about = get(L.about),
-    reference = get(L.reference),
-    balance = get(L.balance),
-    status = get(L.status);
+  const account = get("account"),
+    kindLine = get("kind"),
+    [into, out] = sides(get("moneyIn"), get("moneyOut")),
+    plainAmount = get("amount"),
+    currency = get("currency"),
+    time = get("time"),
+    about = get("about"),
+    reference = get("reference"),
+    balance = get("balance"),
+    status = get("status"),
+    named = isRow ? get("bank").value : null,
+    known = isRow ? banks.find((b) => named && sameName(b.name, named)) : bankOf(from, banks);
 
   const parts: Parts = {
-    bank: known?.id ?? null,
+    bank: known?.name ?? named,
     last4: null,
     kind: null,
     amount: null,
@@ -142,8 +157,8 @@ export function readAlert(
     about: about.value && !NOTHING.test(about.value) ? about.value.replace(/\s+/g, " ").slice(0, 300) : null,
     party: null,
     balance: null,
+    ...(isRow ? { place: email.row! } : {}),
   };
-  parts.party = partyIn(parts.about);
   const done = { forwardedBy, sender: from, parts, failed: false };
 
   // An email with no amount, type or reference line is not about a transaction, whoever sent it.
@@ -158,7 +173,9 @@ export function readAlert(
   const wrong: { reason: HoldReason; why: string }[] = [],
     hold = (reason: HoldReason, why: string) => wrong.push({ reason, why });
 
-  if (!known) hold("sender", `It was sent by ${addressOf(from) || "an unknown address"}, which is not a bank we know.`);
+  if (isRow && !named) hold("details", "It does not name its bank.");
+  else if (!isRow && !known)
+    hold("sender", `It was sent by ${addressOf(from) || "an unknown address"}, which is not a bank we know.`);
 
   const digits = /(\d{4})\D*$/.exec(account.value?.replace(/\s/g, "") ?? "");
   if (digits && !account.clash) parts.last4 = digits[1];
@@ -167,24 +184,39 @@ export function readAlert(
       "details",
       account.clash ? "It names two different accounts." : `Its account number reads ${said(account.value)}.`,
     );
-  const inSubject = /\*+\s?(\d{4})\b/.exec(subject)?.[1];
-  if (parts.last4 && inSubject && inSubject !== parts.last4)
+  const inSubject = isRow ? null : /\*+\s?(\d{4})\b/.exec(subject)?.[1];
+  if (parts.last4 && inSubject && inSubject !== parts.last4) {
     hold("details", `Its subject is about account ${inSubject}, but the message says ${parts.last4}.`);
+    parts.last4 = null;
+  }
 
-  const bySubject = direction(subject);
+  const bySubject = isRow ? null : direction(subject);
   if (kindLine.value !== null) parts.kind = kindLine.clash ? null : direction(kindLine.value);
   else if ((into.value !== null) !== (out.value !== null)) parts.kind = into.value !== null ? "credit" : "debit";
   // Many banks only say it in the subject: "Credit Alert".
-  else if (bank.common && into.value === null) parts.kind = bySubject;
+  else if (into.value === null) parts.kind = bySubject;
   if (!parts.kind) hold("details", "It does not say clearly whether money came in or went out.");
-  else if (bySubject && bySubject !== parts.kind)
+  else if (bySubject && bySubject !== parts.kind) {
     hold("details", `Its subject says ${bySubject}, but the message says ${parts.kind}.`);
+    parts.kind = null;
+  }
+
+  // A name under a label of its own is the surest one. "Beneficiary" on a credit is the company itself.
+  const other = [get("party"), ...(parts.kind ? [get(parts.kind === "credit" ? "payer" : "payee")] : [])].find(
+    (f) => f.value && !f.clash && !NOTHING.test(f.value) && /[a-z]{2}/i.test(f.value),
+  );
+  parts.party = other?.value?.replace(/\s+/g, " ").slice(0, 120) ?? partyIn(parts.about);
 
   const money = kindLine.value !== null || plainAmount.value !== null ? plainAmount : into.value !== null ? into : out;
   if (money.clash || (into.value !== null && out.value !== null)) hold("amount", "It gives two different amounts.");
   else if (money.value === null) hold("amount", "It does not give an amount.");
+  else if (currency.value && !NAIRA.test(currency.value.trim()))
+    hold("currency", `Its amount is in ${currency.value.trim()}. Only naira can be recorded.`);
   else {
-    const a = parseAmount(money.value);
+    // In a table, a minus sign or brackets only say that money went out, and its type says so already.
+    const a = parseAmount(
+      isRow && parts.kind === "debit" ? money.value.replace(/^\s*[-−(]\s*|\)\s*$/g, "") : money.value,
+    );
     if (a.ok) parts.amount = a.kobo;
     else if (a.why === "currency") hold("currency", `Its amount is ${said(money.value)}. Only naira can be recorded.`);
     else if (a.why === "not-positive") hold("amount", `Its amount is ${said(money.value)}, which is not above zero.`);
@@ -192,7 +224,9 @@ export function readAlert(
     else hold("amount", `Its amount cannot be read. It says ${said(money.value)}.`);
   }
 
-  const when = time.value && !time.clash ? parseBankTime(time.value) : null,
+  const told = time.value && !time.clash ? readTime(time.value, inside?.sentAt ?? email.sentAt) : null,
+    // With only a day in it, an email sent that same day tells the time as well. Otherwise the day is all there is.
+    when = told?.dayOnly && !inside && email.sentAt && dayOf(email.sentAt) === dayOf(told.at) ? email.sentAt : told?.at,
     late = when && dateProblem(when, email.sentAt);
   if (when && !late) parts.occurredAt = when;
   else
@@ -201,8 +235,15 @@ export function readAlert(
       late || (time.clash ? "It gives two different dates." : `Its date and time read ${said(time.value)}.`),
     );
 
-  const ref = reference.value?.replace(/\s+/g, "").toUpperCase() ?? "";
+  if (balance.value && !balance.clash) {
+    const b = parseBalance(balance.value);
+    if (b.ok) parts.balance = b.kobo;
+  }
+
+  const ref = reference.value?.replace(/\s+/g, "").toUpperCase() ?? "",
+    own = !ref && (known?.noRefs || isRow) ? standIn(parts) : null;
   if (!reference.clash && !NOTHING.test(ref) && /^[A-Z0-9][A-Z0-9/._-]{1,63}$/.test(ref)) parts.reference = ref;
+  else if (own) Object.assign(parts, { reference: own, made: true });
   else
     hold(
       "details",
@@ -210,11 +251,6 @@ export function readAlert(
         ? "It gives two different references."
         : "It has no reference, so copies of it could not be spotted.",
     );
-
-  if (balance.value && !balance.clash) {
-    const b = parseBalance(balance.value);
-    if (b.ok) parts.balance = b.kobo;
-  }
 
   const failed = status.value !== null ? FAILED.test(status.value) : FAILED.test(subject) || NOT_MOVED.test(text);
   done.failed = failed;
@@ -236,8 +272,12 @@ export function readAlert(
   return { ...done, result: "alert" };
 }
 
-/** The number at the end of a reference. Breaks ties between transactions in the same minute: TXN079 before TXN081. */
-export function orderOf(reference: string) {
-  const n = /(\d{1,15})\D*$/.exec(reference);
-  return n ? Number(n[1]) : null;
+/**
+ * What puts payments from the same minute in order: their place in the table they came from, or else the number at
+ * the end of the reference, so that 079 comes before 081.
+ */
+export function turnOf(p: Pick<Parts, "reference" | "made" | "place">) {
+  // In a table that is in no order the place is 0, and says nothing.
+  const n = p.place || (p.made ? null : /(\d{1,15})\D*$/.exec(p.reference ?? "")?.[1]);
+  return n == null ? null : Number(n);
 }

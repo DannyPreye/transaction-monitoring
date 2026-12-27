@@ -216,7 +216,7 @@ export function portfolioFacts(books: CompanyBooks[], names: Names): { text: str
         active
           .map((b) => dayOf(b.entries.at(-1)!.at))
           .sort()
-          .at(-1) ?? "2026-12-21",
+          .at(-1) ?? dayOf(new Date()),
       )}`,
     ].join("\n"),
     each = active.map((b) => companyFacts(b, names, true));

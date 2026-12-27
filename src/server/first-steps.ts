@@ -3,16 +3,15 @@ import { and, count, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import * as s from "@/db/schema";
 import type { Viewer } from "./access";
-import { importsFor } from "./records";
+import type { CompanyBooks } from "./books";
 import type { AlertRow } from "./view";
 
 export type Stage = { title: string; text: string; href: string; go: string; done: boolean };
 
-/** The way through the app from an empty portfolio. Each step is ticked by what is in the records, not by a click. */
-export async function stages(v: Viewer, alerts: AlertRow[], held: number): Promise<Stage[]> {
+/** The way through a new portfolio. Each step is ticked by what is in the records, not by a click. */
+export async function stages(v: Viewer, books: CompanyBooks[], alerts: AlertRow[], held: number): Promise<Stage[]> {
   const db = await getDb(),
-    [past, [written], [planned]] = await Promise.all([
-      importsFor(v),
+    [[written], [planned]] = await Promise.all([
       db.select({ n: count() }).from(s.insights).where(eq(s.insights.institutionId, v.institutionId)),
       db
         .select({ n: count() })
@@ -20,18 +19,25 @@ export async function stages(v: Viewer, alerts: AlertRow[], held: number): Promi
         .innerJoin(s.companies, eq(s.companies.id, s.notes.companyId))
         .where(and(eq(s.companies.institutionId, v.institutionId), eq(s.notes.kind, "action"))),
     ]),
-    began = past.length > 0;
+    began = books.some((b) => b.entries.length);
   return [
     {
-      title: "Import transaction notifications",
-      text: "The supplied ZIP, or the mailbox or table inside it. Each one gives the same result.",
-      href: "/import",
-      go: "Import notifications",
+      title: "Add a company",
+      text: "Its name, its bank account and its risk thresholds. You can also skip this and load the bank’s emails first. The app then lists the accounts it finds in them.",
+      href: "/companies/new",
+      go: "Add a company",
+      done: books.length > 0,
+    },
+    {
+      title: "Load its transactions",
+      text: "The emails its bank sent about them, or a bank statement saved as a .csv table.",
+      href: books.length === 1 ? `/companies/${books[0].id}` : "/import",
+      go: "Load transactions",
       done: began,
     },
     {
       title: "Review what the app was not sure about",
-      text: "Notifications with something missing, or from an unknown account, wait for you and are not counted.",
+      text: "Anything with a part missing, or from an unknown account, waits for you and is not counted.",
       href: "/held",
       go: "Review them",
       done: began && !held,
@@ -56,13 +62,6 @@ export async function stages(v: Viewer, alerts: AlertRow[], held: number): Promi
       href: alerts[0] ? `/companies/${alerts[0].companyId}#notes` : "/companies",
       go: "Record an action",
       done: planned.n > 0,
-    },
-    {
-      title: "Import more, and see the figures change",
-      text: "The import page has test emails that are late, repeated, contradicting and unknown.",
-      href: "/import",
-      go: "Import more",
-      done: past.length > 1,
     },
   ];
 }

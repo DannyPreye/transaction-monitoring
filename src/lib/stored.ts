@@ -8,6 +8,6 @@ export const unpack = (p: StoredParts): Parts => ({ ...p, occurredAt: p.occurred
 
 /** Reads a saved email again, for when the accounts or a person's decision have changed. */
 export const readStored = (
-  e: { sender: string; subject: string; html: boolean; body: string; sentAt: Date | null },
+  e: { sender: string; subject: string; html: boolean; body: string; sentAt: Date | null; row: number | null },
   banks: Bank[],
-) => readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body, sentAt: e.sentAt }, banks);
+) => readAlert({ from: e.sender, subject: e.subject, html: e.html, body: e.body, sentAt: e.sentAt, row: e.row }, banks);

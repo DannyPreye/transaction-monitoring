@@ -3,11 +3,11 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
-import { orderOf, readAlert, type HoldReason, type Reading, type Whole } from "@/lib/banks/read";
+import { readAlert, turnOf, type HoldReason, type Reading, type Whole } from "@/lib/banks/read";
 import { addressOf, isFrom, openFile, readable, type Email, type MailFile } from "@/lib/mail";
 import { count, naira } from "@/lib/money";
 import { pack } from "@/lib/stored";
-import { dayText, moment, startOf } from "@/lib/time";
+import { dayOf, dayText, moment, startOf, timeless } from "@/lib/time";
 import { assertLead, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
 import { banksFor } from "./banks";
@@ -15,6 +15,10 @@ import { chunks, lock, record, together } from "./store";
 
 /** The same email always gives the same fingerprint, whichever kind of file it came in. */
 export function fingerprint(e: Email) {
+  if (e.row !== undefined)
+    return createHash("sha256")
+      .update(JSON.stringify(["row", e.messageId ?? "", readable(e).replace(/[^\S\n]+/g, " ")]))
+      .digest("hex");
   const parts = [
     (e.messageId ?? "").replace(/[<>\s]/g, "").toLowerCase(),
     addressOf(e.from),
@@ -47,7 +51,9 @@ export type Outcome =
 
 const key = (accountId: string, reference: string) => `${accountId}|${reference}`;
 const minute = (d: Date) => Math.floor(d.getTime() / 60_000);
-const sameMinute = (a: Date, b: Date) => minute(a) === minute(b);
+/** One of the two may only give the day, as bank statements do. */
+const sameTime = (a: Date, b: Date) =>
+  minute(a) === minute(b) || ((timeless(a) || timeless(b)) && dayOf(a) === dayOf(b));
 
 /** Where two emails about the same reference disagree, in words. */
 export function differences(
@@ -58,7 +64,7 @@ export function differences(
   if (had.kind !== now.kind)
     out.push(`money ${now.kind === "credit" ? "in" : "out"} instead of ${had.kind === "credit" ? "in" : "out"}`);
   if (had.amount !== now.amount) out.push(`${naira(now.amount)} instead of ${naira(had.amount)}`);
-  if (!sameMinute(had.occurredAt, now.occurredAt))
+  if (!sameTime(had.occurredAt, now.occurredAt))
     out.push(`${moment(now.occurredAt)} instead of ${moment(had.occurredAt)}`);
   if (had.reported !== null && now.balance !== null && had.reported !== now.balance)
     out.push(`a balance of ${naira(now.balance)} instead of ${naira(had.reported)}`);
@@ -104,14 +110,26 @@ export class Records {
       );
     if (!had && refused && r.result === "alert" && minute(parts.occurredAt) <= minute(refused.occurredAt))
       return conflict(
-        `The bank said ${parts.reference} failed, but this email says ${naira(parts.amount)} ${parts.kind === "credit" ? "came in" : "went out"}.`,
+        `The bank said ${parts.reference} failed, but this one says ${naira(parts.amount)} ${parts.kind === "credit" ? "came in" : "went out"}.`,
       );
     const before = r.result === "failed" ? refused : had;
     if (before) {
       const differ = differences(before, parts);
+      if (!differ.length && parts.made && parts.place !== undefined && parts.balance === null)
+        return {
+          result: "held",
+          reason: "details",
+          why: "Another payment here is the same in every way, and neither has a reference or a balance. If this is a second payment, give it a reference of its own.",
+        };
       return differ.length
-        ? conflict(`${parts.reference} is already recorded, but this email says ${differ.join(", and ")}.`)
-        : { result: "copy", of: before, why: `Another email about ${parts.reference}. It was counted once.` };
+        ? conflict(`${parts.reference} is already recorded, but this one says ${differ.join(", and ")}.`)
+        : {
+            result: "copy",
+            of: before,
+            why: parts.made
+              ? "This payment was recorded already. It was counted once."
+              : `Another notification about ${parts.reference}. It was counted once.`,
+          };
     }
     if (parts.occurredAt < startOf(account.openedOn))
       return {
@@ -182,7 +200,7 @@ export const asTransaction = (a: AccountRow, p: Whole, emailId: string): NewTran
   amount: p.amount,
   occurredAt: p.occurredAt,
   reference: p.reference,
-  refOrder: orderOf(p.reference),
+  refOrder: turnOf(p),
   about: p.about,
   party: p.party,
   reported: p.balance,
@@ -322,7 +340,15 @@ export async function importMail(
     const fresh = new Map<string, (typeof opened)[number]>();
     for (const email of opened) {
       const had = seen.get(email.print);
-      if (had) line(email.position, "repeat", had, "Exactly the same email was already here.");
+      if (had)
+        line(
+          email.position,
+          "repeat",
+          had,
+          email.row === undefined
+            ? "Exactly the same email was already here."
+            : "Exactly the same row was already here.",
+        );
       else {
         const id = randomUUID();
         seen.set(email.print, id);
@@ -352,6 +378,7 @@ export async function importMail(
         sentAt: email.sentAt,
         html: email.html,
         body: email.body,
+        row: email.row ?? null,
         forwardedBy: reading.forwardedBy,
         result: o.result,
         reason: o.result === "held" ? o.reason : null,

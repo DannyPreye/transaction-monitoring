@@ -1,10 +1,16 @@
 /**
- * Creates the tables, then the demo portfolios and logins. Safe to run again: it never touches what people recorded. The
- * wording of alerts is kept up to date, because rules write it.
+ * Creates or updates the tables. On an empty database it then sets up the organisation, the people who sign in, and
+ * the files to start with. All of that comes from files. None of it is in the code.
+ *
+ *   pnpm run setup [file with settings] [organisation file] [folder or files to load]
+ *
+ * The defaults are .env.local, setup/organisation.json and dataset/. Everyone starts with the password in
+ * SETUP_PASSWORD. Safe to run again: it never touches what people recorded. The wording of alerts is kept up to date,
+ * because rules write it.
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { migrate as migrateLite } from "drizzle-orm/pglite/migrator";
@@ -12,10 +18,8 @@ import { Pool } from "pg";
 import type { Db } from "../src/db";
 import * as schema from "../src/db/schema";
 import { refreshAlerts } from "../src/server/alerts";
-import { DEMO, seed } from "../src/server/seed";
+import { install } from "../src/server/install";
 import { together } from "../src/server/store";
-
-const MAILBOX = "dataset/transaction_alerts.mbox";
 
 async function open(): Promise<{ db: Db; close: () => Promise<void> }> {
   // Changing tables needs a direct connection, not a pooled one.
@@ -38,35 +42,43 @@ async function open(): Promise<{ db: Db; close: () => Promise<void> }> {
   return { db: db as unknown as Db, close: () => lite.close() };
 }
 
+/** The files to start with: a folder of them, or one file. */
+function filesAt(path: string) {
+  if (!existsSync(path)) return [];
+  const paths = statSync(path).isDirectory() ? readdirSync(path).map((f) => join(path, f)) : [path];
+  return paths
+    .filter((p) => /\.(?:zip|mbox|eml|csv|txt)$/i.test(p))
+    .map((p) => ({ name: basename(p), bytes: new Uint8Array(readFileSync(p)) }));
+}
+
 async function main() {
-  const file = process.argv[2] ?? ".env.local";
-  if (existsSync(file)) process.loadEnvFile(file);
-  const password = process.env.DEMO_PASSWORD;
-  if (!password || password.length < 12) throw new Error(`Set DEMO_PASSWORD (12 characters or more) in ${file} first.`);
+  const [settings = ".env.local", organisation = "setup/organisation.json", start = "dataset"] = process.argv.slice(2);
+  if (existsSync(settings)) process.loadEnvFile(settings);
+  const password = process.env.SETUP_PASSWORD ?? process.env.DEMO_PASSWORD;
+  if (!password || password.length < 12)
+    throw new Error(`Set SETUP_PASSWORD (12 characters or more) in ${settings} first.`);
+  if (process.argv[4] && !existsSync(start)) throw new Error(`There is nothing at ${start}.`);
   const { db, close } = await open();
   try {
-    const mail = existsSync(MAILBOX)
-        ? { name: "transaction_alerts.mbox", bytes: new Uint8Array(readFileSync(MAILBOX)) }
-        : undefined,
-      made = await seed(db, await hashPassword(password), mail);
-    if (!made) {
-      const companies = await db.select({ id: schema.companies.id }).from(schema.companies);
-      await together(db, async (tx) => {
-        // It had another name at first.
-        await tx
-          .update(schema.institutions)
-          .set({ name: "Practice portfolio" })
-          .where(eq(schema.institutions.name, "Practice workspace"));
-        await refreshAlerts(
-          tx,
-          companies.map((c) => c.id),
-        );
-      });
-      console.log(`Already set up. The alerts of ${companies.length} companies were worked out again.`);
-    } else
+    const files = filesAt(start),
+      made = await install(db, JSON.parse(readFileSync(organisation, "utf8")), await hashPassword(password), files);
+    if (made) {
+      console.log(`${made.name} is set up. Can sign in: ${made.people.join(", ")}.`);
       console.log(
-        `Logins ready: ${Object.values(DEMO).join(", ")}.${mail ? " The 200 emails are imported for the first one." : ` No ${MAILBOX} here, so every portfolio starts empty.`}`,
+        files.length
+          ? `From ${start}: ${made.companies} companies and ${made.transactions} transactions.`
+          : `There are no files in ${start}, so it starts empty.`,
       );
+      return;
+    }
+    const companies = await db.select({ id: schema.companies.id }).from(schema.companies);
+    await together(db, (tx) =>
+      refreshAlerts(
+        tx,
+        companies.map((c) => c.id),
+      ),
+    );
+    console.log(`Already set up. The alerts of ${companies.length} companies were worked out again.`);
   } finally {
     await close();
   }

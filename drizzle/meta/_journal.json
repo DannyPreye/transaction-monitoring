@@ -29,6 +29,13 @@
       "when": 1798410418149,
       "tag": "0003_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798414868009,
+      "tag": "0004_banks_as_data",
+      "breakpoints": true
     }
   ]
 }

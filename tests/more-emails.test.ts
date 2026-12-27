@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
-import { sampleMailbox } from "@/lib/sample";
 import { booksFor } from "@/server/books";
 import { importFile } from "@/server/importing";
+import { sampleMailbox } from "./made-up/emails";
 import { bytes, file, hasDataset, MBOX, world } from "./world";
 
-it("handles every made-up test email the way the page says", async () => {
+it("handles new, late, repeated, contradicting, unknown and false emails, each in its own way", async () => {
   const { db, lead } = await world(),
     { counts, total } = await importFile(db, lead, "made-up.mbox", bytes(sampleMailbox()));
   expect(total).toBe(12);

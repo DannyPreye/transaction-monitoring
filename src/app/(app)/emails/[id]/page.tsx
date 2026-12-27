@@ -11,7 +11,7 @@ import { bankName } from "@/lib/banks";
 import { naira, signed } from "@/lib/money";
 import { HOLDS, RESULTS } from "@/lib/results";
 import { readStored, unpack } from "@/lib/stored";
-import { forInput, moment, momentShort } from "@/lib/time";
+import { dayOf, forInput, moment, momentShort } from "@/lib/time";
 import { traceOf } from "@/lib/trace";
 import { shortName } from "@/lib/words";
 import { requireLead } from "@/server/auth";
@@ -58,7 +58,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
     v = await requireLead(`/emails/${id}`),
     [e, books, banks] = await Promise.all([orMissing(emailWith(v, id)), myBooks(v), myBanks(v)]),
     said = unpack(e.parts),
-    { text, marks } = traceOf({ from: e.sender, html: e.html, body: e.body }, banks),
+    { text, marks } = traceOf(e),
     book = books.find((b) => b.accounts.some((a) => a.bank === said.bank && a.last4 === said.last4)),
     account = book?.accounts.find((a) => a.bank === said.bank && a.last4 === said.last4),
     had =
@@ -200,8 +200,8 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                   b.accounts.map((a) => ({ id: a.id, label: `${b.name}, ${bankName(a.bank)} ••${a.last4}` })),
                 )}
                 companies={books.map((b) => ({ id: b.id, name: b.name }))}
-                banks={banks.map((b) => ({ id: b.id, name: b.name }))}
-                unknown={{ bank: said.bank, last4: said.last4, openedOn: books[0]?.openedOn ?? "2026-12-21" }}
+                banks={banks.map((b) => b.name)}
+                unknown={{ bank: said.bank, last4: said.last4, openedOn: books[0]?.openedOn ?? dayOf(new Date()) }}
               />
             </Panel>
           ) : (

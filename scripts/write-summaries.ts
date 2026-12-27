@@ -1,8 +1,8 @@
 /**
- * Has AI write the summaries of the demo portfolio, so the first person to open the app does not wait for them.
- * Summaries of figures that have not changed are not written, or paid for, again.
+ * Has AI write the summaries of a portfolio, so the first person to open the app does not wait for them. Summaries of
+ * figures that have not changed are not written, or paid for, again.
  *
- *   pnpm exec tsx scripts/write-summaries.ts .env.live.local
+ *   pnpm exec tsx --conditions=react-server scripts/write-summaries.ts <file with settings> <email of one of its leads>
  */
 import { existsSync } from "node:fs";
 import { eq } from "drizzle-orm";
@@ -13,11 +13,12 @@ import * as s from "../src/db/schema";
 import { savedInsight, writeInsight } from "../src/server/ai/insight";
 import { spent } from "../src/server/ai/openrouter";
 import { booksFor } from "../src/server/books";
-import { DEMO } from "../src/server/seed";
+import { viewerIn } from "../src/server/workspaces";
 
 async function main() {
-  const file = process.argv[2];
-  if (!file || !existsSync(file)) throw new Error("Name the file with the database address.");
+  const [file, email] = process.argv.slice(2);
+  if (!file || !existsSync(file) || !email)
+    throw new Error("Name the file with the database address, and the email of a lead of the portfolio.");
   process.loadEnvFile(file);
   // The key is kept with this computer's own settings.
   if (!process.env.OPENROUTER_API_KEY && existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -26,21 +27,10 @@ async function main() {
       max: 3,
     }),
     db = drizzle(pool, { schema: s }) as unknown as Db,
-    [person] = await db
-      .select({
-        userId: s.user.id,
-        name: s.user.name,
-        email: s.user.email,
-        role: s.user.role,
-        institutionId: s.institutions.id,
-        institution: s.institutions.name,
-        practice: s.institutions.practice,
-      })
-      .from(s.user)
-      .innerJoin(s.institutions, eq(s.institutions.id, s.user.institutionId))
-      .where(eq(s.user.email, DEMO.lead)),
-    who = { ...person, own: false },
-    books = await booksFor(db, who);
+    [person] = await db.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email)),
+    who = person && (await viewerIn(db, person.id));
+  if (!who) throw new Error(`Nobody signs in as ${email}.`);
+  const books = await booksFor(db, who);
   for (const id of [null, ...books.map((b) => b.id)]) {
     const name = id ? books.find((b) => b.id === id)!.name : "Every company";
     await writeInsight(db, who, books, id, () => {});

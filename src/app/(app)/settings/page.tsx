@@ -4,14 +4,13 @@ import { LimitsForm } from "@/components/limits-form";
 import { Page } from "@/components/page";
 import { Facts, PageHead, Panel } from "@/components/parts";
 import { SidePanel } from "@/components/side-panel";
-import { StartAgain } from "@/components/start-again";
 import { DeletePortfolio } from "@/components/delete-portfolio";
 import { getDb } from "@/db";
 import { bankName } from "@/lib/banks";
 import type { Query } from "@/lib/filters";
 import { count, naira } from "@/lib/money";
 import { RULES } from "@/lib/rules";
-import { dayText, moment } from "@/lib/time";
+import { dayOf, dayText, moment } from "@/lib/time";
 import { spending } from "@/server/ai/openrouter";
 import { requireViewer } from "@/server/auth";
 import { activityFor, peopleFor } from "@/server/records";
@@ -48,8 +47,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             >
               <AccountForm
                 companies={books.map((b) => ({ id: b.id, name: b.name }))}
-                banks={banks.map((b) => ({ id: b.id, name: b.name }))}
-                openedOn={books[0]?.openedOn ?? "2026-12-21"}
+                banks={banks.map((b) => b.name)}
+                openedOn={books[0]?.openedOn ?? dayOf(new Date())}
               />
             </SidePanel>
           )
@@ -102,7 +101,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             >
               <ul className="rows">
                 {banks.map((b) => (
-                  <li key={b.id} className="px-5 py-2.5">
+                  <li key={b.name} className="px-5 py-2.5">
                     <span className="font-semibold">{b.name}</span>{" "}
                     <span className="text-muted-foreground [overflow-wrap:anywhere]">{b.domains.join(", ")}</span>
                   </li>
@@ -115,14 +114,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 note={`Removes “${v.institution}” with every email, transaction, alert and note in it. It cannot be undone.`}
               >
                 <DeletePortfolio id={v.institutionId} name={v.institution} />
-              </Panel>
-            )}
-            {v.practice && !v.own && (
-              <Panel
-                title="Start the practice again"
-                note="Removes every email, transaction, alert and note in this portfolio. The two companies stay."
-              >
-                <StartAgain workspace={v.institutionId} />
               </Panel>
             )}
             {ai && <AiSpending x={ai} />}

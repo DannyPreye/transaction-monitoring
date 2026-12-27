@@ -1,4 +1,4 @@
-import { orderOf, type Parts, type Whole } from "./banks/read";
+import { turnOf, type Parts, type Whole } from "./banks/read";
 import { signed, type Kobo } from "./money";
 import { dayOf } from "./time";
 
@@ -17,7 +17,7 @@ export function openingFrom(all: Parts[]): Opening | null {
   const list = [...once.values()].sort(
       (a, b) =>
         a.occurredAt.getTime() - b.occurredAt.getTime() ||
-        (orderOf(a.reference) ?? 0) - (orderOf(b.reference) ?? 0) ||
+        (turnOf(a) ?? 0) - (turnOf(b) ?? 0) ||
         (a.reference < b.reference ? -1 : 1),
     ),
     at = list.findIndex((p) => p.balance !== null);

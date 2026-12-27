@@ -50,7 +50,7 @@ export default async function Transaction({ params }: { params: Promise<{ id: st
     { entry: e, book: b, source } = t,
     account = b.accounts.find((a) => a.id === e.accountId)!,
     several = b.accounts.length > 1,
-    { text, marks } = traceOf({ from: source.sender, html: source.html, body: source.body }, banks),
+    { text, marks } = traceOf(source),
     under = e.total < b.limits.floor;
   return (
     <Page>

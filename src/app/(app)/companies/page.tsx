@@ -4,6 +4,7 @@ import { Page } from "@/components/page";
 import { LinkButton, Nothing, PageHead, Panel } from "@/components/parts";
 import { SidePanel } from "@/components/side-panel";
 import { count } from "@/lib/money";
+import { dayOf } from "@/lib/time";
 import { requireViewer } from "@/server/auth";
 import { myAlerts, myBanks, myBooks } from "@/server/view";
 
@@ -32,8 +33,8 @@ export default async function Companies() {
             >
               <AccountForm
                 companies={books.map((b) => ({ id: b.id, name: b.name }))}
-                banks={banks.map((b) => ({ id: b.id, name: b.name }))}
-                openedOn={books[0]?.openedOn ?? "2026-12-21"}
+                banks={banks.map((b) => b.name)}
+                openedOn={books[0]?.openedOn ?? dayOf(new Date())}
               />
             </SidePanel>
           )

@@ -10,7 +10,7 @@ Figures
 - Use the app's own names for things: inflows, outflows, net cash flow, estimated balance, bank-reported balance, minimum liquidity threshold (or "the minimum"), large outgoing transfer, risk alert, failed payment.
 
 References
-- Back every statement with the references of the transactions it rests on, such as TXN026. Use only references that are in the data.
+- Back every statement with the references of the transactions it rests on, copied exactly from the data. Use only references that are in the data.
 - When you name the amount of one payment, or the balance after it, cite that payment.
 
 Judgement

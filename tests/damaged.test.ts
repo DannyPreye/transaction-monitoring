@@ -9,7 +9,7 @@ import { traceOf } from "@/lib/trace";
 import { cashNow } from "@/lib/words";
 import { booksFor } from "@/server/books";
 import { importFile } from "@/server/importing";
-import { bytes, file, hasDataset, MBOX, snapshot, world } from "./world";
+import { BANKS, bytes, file, hasDataset, MBOX, snapshot, world } from "./world";
 
 /** Chance that is the same on every run, so that a failure can be looked into. */
 function chance(seed: number) {
@@ -78,7 +78,7 @@ describe.skipIf(!hasDataset)("damaged emails", () => {
     const { emails } = await openFile(file(MBOX)),
       results: Record<string, number> = {};
     for (const e of damaged(emails, 10_000, chance(1))) {
-      const { result, parts } = readAlert(e),
+      const { result, parts } = readAlert(e, BANKS),
         { text, marks } = traceOf(e);
       results[result] = (results[result] ?? 0) + 1;
       if (result !== "alert" && result !== "failed") continue;
@@ -134,7 +134,7 @@ describe.skipIf(!hasDataset)("damaged emails", () => {
       const body = long.repeat(Math.ceil(400_000 / long.length));
       for (const html of [false, true]) {
         const e = { from: "alerts@bank-a.example", subject: body.slice(0, 5_000), html, body, sentAt: null };
-        readAlert(e);
+        readAlert(e, BANKS);
         traceOf(e);
       }
     }

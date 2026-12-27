@@ -11,7 +11,6 @@ export type Viewer = {
   role: "lead" | "analyst";
   /** The workspace that is open. */ institutionId: string;
   institution: string;
-  /** For trying things out, so it can be emptied. */ practice: boolean;
   /** They made it themselves. */ own: boolean;
 };
 

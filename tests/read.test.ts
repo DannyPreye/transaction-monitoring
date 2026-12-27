@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { orderOf, partyIn, readAlert } from "@/lib/banks/read";
+import { partyIn, readAlert, turnOf } from "@/lib/banks/read";
 import { htmlToText, insideForward, openFile } from "@/lib/mail";
 import { naira, nairaShort, parseAmount, parseBalance } from "@/lib/money";
-import { dayOf, daysBetween, moment, parseBankTime, span } from "@/lib/time";
+import { dayOf, daysBetween, moment, parseBankTime, readTime, span } from "@/lib/time";
+import { BANKS } from "./world";
 
 const A = "Bank A Alerts <alerts@bank-a.example>",
   B = "Bank B Alerts <notifications@bank-b.example>";
@@ -20,7 +21,7 @@ const alertA = (over: Record<string, string | null> = {}) =>
     .map(([k, v]) => `${k}: ${v}`)
     .join("\n");
 const read = (body: string, from = A, subject = "Bank A Alert", html = false, sentAt: Date | null = null) =>
-  readAlert({ from, subject, html, body, sentAt });
+  readAlert({ from, subject, html, body, sentAt }, BANKS);
 
 describe("money", () => {
   it.each([
@@ -82,13 +83,21 @@ describe("dates", () => {
   });
   it.each([
     "31/02/2026 09:00 AM WAT",
-    "12/29/2026 09:00 AM WAT",
     "29-Dec-2026",
     "29-Dex-2026 10:00 WAT",
     "29-Dec-2026 25:00 WAT",
     "29-Dec-2026 10:00 XYZ",
     "yesterday",
   ])("refuses %s", (said) => expect(parseBankTime(said)).toBeNull());
+  it("takes the month first only when nothing else is a real date, or fits when the email was sent", () => {
+    expect(moment(parseBankTime("12/29/2026 09:00 AM WAT")!)).toBe("29 Dec 2026, 09:00");
+    expect(moment(parseBankTime("01/03/2027 09:00", new Date("2027-01-03T08:05:00Z"))!)).toBe("3 Jan 2027, 09:00");
+    expect(moment(parseBankTime("01/03/2027 09:00", new Date("2027-03-01T08:05:00Z"))!)).toBe("1 Mar 2027, 09:00");
+  });
+  it("knows a day without a time when it sees one", () => {
+    expect(readTime("29-Dec-2026")).toEqual({ at: new Date("2026-12-28T23:00:00Z"), dayOnly: true });
+    expect(moment(readTime("29-Dec-2026")!.at)).toBe("29 Dec 2026");
+  });
   it("puts a late evening on the right Lagos day", () => {
     expect(dayOf(new Date("2026-12-28T23:05:00Z"))).toBe("2026-12-29");
     expect(daysBetween("2026-12-30", "2027-01-02")).toHaveLength(4);
@@ -103,7 +112,7 @@ describe("reading an alert", () => {
       result: "alert",
       forwardedBy: null,
       parts: {
-        bank: "bank-a",
+        bank: "Bank A",
         last4: "1234",
         kind: "debit",
         amount: 340_000_000,
@@ -119,7 +128,7 @@ describe("reading an alert", () => {
     expect(read(body, B, "Transaction Alert | CR | **5678")).toMatchObject({
       result: "alert",
       parts: {
-        bank: "bank-b",
+        bank: "Bank B",
         last4: "5678",
         kind: "credit",
         amount: 180_000_000,
@@ -189,7 +198,7 @@ describe("reading an alert", () => {
     expect(read(once, "Officer <officer@bas-finance.example>", "Fwd: Bank A Debit Alert")).toMatchObject({
       result: "alert",
       forwardedBy: "officer@bas-finance.example",
-      parts: { bank: "bank-a", reference: "TXN900" },
+      parts: { bank: "Bank A", reference: "TXN900" },
     });
     const twice = `See below\n\n---------- Forwarded message ----------\nFrom: x@y.example\nSubject: Fwd: a\n\n${once}`;
     expect(insideForward(twice)?.from).toBe(A);
@@ -199,8 +208,8 @@ describe("reading an alert", () => {
     expect(partyIn("Logistics Services Ltd")).toBe("Logistics Services Ltd");
     expect(partyIn("Transfer to Warehouse rent")).toBeNull();
     expect(partyIn("Depot services")).toBeNull();
-    expect(orderOf("TXN079")).toBe(79);
-    expect(orderOf("TXNUNKNOWN")).toBeNull();
+    expect(turnOf({ reference: "TXN079" })).toBe(79);
+    expect(turnOf({ reference: "TXNUNKNOWN" })).toBeNull();
   });
 });
 
@@ -208,8 +217,8 @@ describe("opening files", () => {
   const bytes = (s: string) => new TextEncoder().encode(s);
   it("explains files it cannot use", async () => {
     await expect(openFile(bytes(""))).rejects.toThrow("empty");
-    await expect(openFile(bytes("name,age\nAda,36"))).rejects.toThrow("does not look like");
-    await expect(openFile(bytes("%PDF-1.7 hello"))).rejects.toThrow("does not look like");
+    await expect(openFile(bytes("name,age\nAda,36"))).rejects.toThrow("not a file of transactions");
+    await expect(openFile(bytes("%PDF-1.7 hello"))).rejects.toThrow("not a file of transactions");
     await expect(openFile(new Uint8Array([0x50, 0x4b, 3, 4, 0]))).rejects.toThrow("ZIP");
   });
   it("opens one .eml", async () => {

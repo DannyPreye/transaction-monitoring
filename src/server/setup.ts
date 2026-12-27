@@ -2,8 +2,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { bankName } from "@/lib/banks";
 import { bankOf, type Parts } from "@/lib/banks/read";
+import { standIn } from "@/lib/banks/stand-in";
 import { limitsSchema } from "@/lib/limits";
 import { addressOf, domainOf } from "@/lib/mail";
 import { count, type Kobo } from "@/lib/money";
@@ -23,10 +23,13 @@ export type Sender = {
   /** What the bank is probably called, from the list of accounts or the sender's own name. */ name: string;
   emails: number;
   /** Why this can never be a bank, if so. */ refused: string | null;
+  /** None of its emails has a reference, so the app will make one for each payment. */ noRefs: boolean;
+  /** An account that is here already and that its emails are about, at a bank whose address nobody has given yet. */
+  waits: { company: string; bank: string; last4: string } | null;
 };
 /** An account that emails or a list mention, and that is not set up. */
 export type Missing = {
-  /** A bank that is here. Empty when its sender still has to be named. */ bank: string | null;
+  /** The bank's name. Empty when its sender still has to be named. */ bank: string | null;
   domain: string | null;
   last4: string;
   emails: number;
@@ -76,6 +79,7 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
         html: s.emails.html,
         body: s.emails.body,
         sentAt: s.emails.sentAt,
+        row: s.emails.row,
       })
       .from(s.emails)
       .where(
@@ -87,22 +91,38 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
       );
   type Group = { bank: string | null; domain: string | null; last4: string; emails: number; parts: Parts[] };
   const groups = new Map<string, Group>(),
-    senders = new Map<string, Sender>();
-  for (const row of rows) {
-    const { sender, parts, failed } = readStored(row, banks),
-      { bank, last4 } = parts,
-      domain = bank ? null : domainOf(sender);
-    if (domain) {
-      const had = senders.get(domain);
-      if (had) had.emails++;
-      else
-        senders.set(domain, {
-          domain,
-          address: addressOf(sender),
-          name: likelyName(sender),
-          emails: 1,
-          refused: notABank(domain, house.domain),
-        });
+    senders = new Map<string, Sender>(),
+    readings = rows.map((row) => readStored(row, banks));
+  for (const { sender, parts } of readings) {
+    const domain = parts.bank ? null : domainOf(sender);
+    if (!domain) continue;
+    const had = senders.get(domain);
+    if (had) {
+      had.emails++;
+      had.noRefs &&= !parts.reference;
+    } else
+      senders.set(domain, {
+        domain,
+        address: addressOf(sender),
+        name: likelyName(sender),
+        emails: 1,
+        refused: notABank(domain, house.domain),
+        noRefs: !parts.reference,
+        waits: null,
+      });
+  }
+  /** Banks that accounts are at, and that nobody has given an address for. */
+  const silent = new Set(banks.filter((b) => !b.domains.length).map((b) => b.name));
+  for (const { sender, parts, failed } of readings) {
+    const { bank, last4 } = parts,
+      domain = bank ? null : domainOf(sender),
+      from = domain ? senders.get(domain)! : null;
+    if (from?.noRefs) parts.reference = standIn(parts);
+    const waits = from && !from.refused && here.find((a) => a.last4 === last4 && silent.has(a.bank));
+    if (waits) {
+      from.waits = waits;
+      from.name = waits.bank;
+      continue;
     }
     // Forwarded by a stranger, about an account that is here: that is for the page of waiting emails.
     if (!last4 || (bank && here.some((a) => a.bank === bank && a.last4 === last4))) continue;
@@ -115,11 +135,11 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
   }
 
   // What the list says is matched by the last four digits and the bank. One whose name differs is not matched.
-  const left = house.listed.filter((l) => !here.some((a) => a.last4 === l.last4 && sameName(bankName(a.bank), l.bank))),
+  const left = house.listed.filter((l) => !here.some((a) => a.last4 === l.last4 && sameName(a.bank, l.bank))),
     used = new Set<Listed>(),
     match = (g: { bank: string | null; domain: string | null; last4: string }) => {
       const same = left.filter((l) => l.last4 === g.last4 && !used.has(l)),
-        name = g.bank ? bankName(g.bank) : (senders.get(g.domain!)?.name ?? ""),
+        name = g.bank ?? senders.get(g.domain!)?.name ?? "",
         found = same.find((l) => sameName(l.bank, name)) ?? (!g.bank && same.length === 1 ? same[0] : null);
       if (found) used.add(found);
       return found ?? null;
@@ -152,7 +172,7 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
   // Listed, with no emails yet.
   for (const listed of left.filter((l) => !used.has(l)))
     accounts.push({
-      bank: banks.find((b) => sameName(b.name, listed.bank))?.id ?? null,
+      bank: banks.find((b) => sameName(b.name, listed.bank))?.name ?? listed.bank,
       domain: null,
       last4: listed.last4,
       emails: 0,
@@ -183,8 +203,8 @@ export async function keepList(db: Db, v: Viewer, listed: Listed[]) {
 }
 
 const row = z.object({
-  /** A bank that is here. Empty for a new sender or a bank that has sent nothing yet. */
-  bank: z.string().max(200).optional(),
+  /** The bank's name. Empty for a new sender, which has its own name field. */
+  bank: z.string().trim().max(80).optional(),
   domain: z.string().max(200).optional(),
   last4: z.string().regex(/^\d{4}$/, "Enter the last four digits."),
   company: z
@@ -199,7 +219,16 @@ const row = z.object({
 });
 export const setUpInput = z.object({
   /** What each new sender's bank is called, by the sender's domain. */
-  senders: z.record(z.string(), z.object({ domain: domainInput, name: bankNameInput })).default({}),
+  senders: z
+    .record(
+      z.string(),
+      z.object({
+        domain: domainInput,
+        name: bankNameInput,
+        /** Ticked for a sender whose account is here already. */ trust: z.string().optional(),
+      }),
+    )
+    .default({}),
   accounts: z.record(z.string(), row).default({}),
 });
 
@@ -220,24 +249,32 @@ export function nested(flat: Record<string, unknown>) {
 export async function setUp(db: Db, v: Viewer, raw: unknown) {
   assertLead(v);
   const x = setUpInput.parse(raw),
-    rows = Object.entries(x.accounts);
-  if (!rows.length) throw new Refused("Tick at least one account to add.");
+    rows = Object.entries(x.accounts),
+    // Only the senders of accounts that were ticked, and the ones ticked themselves.
+    trusted = Object.values(x.senders).filter((from) => from.trust || rows.some(([, r]) => r.domain === from.domain));
+  if (!rows.length && !trusted.length) throw new Refused("Tick at least one account to add.");
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId),
       named = new Map<string, string>(),
       wrong = (n: string, field: string, message: string) =>
         new z.ZodError([{ code: "custom", path: ["accounts", n, field], message, input: undefined }]);
-    // Only the senders of accounts that were ticked.
-    for (const { domain, name } of Object.values(x.senders))
-      if (rows.some(([, r]) => r.domain === domain)) named.set(domain, await addBank(tx, house, name, domain));
+    if (trusted.length) {
+      const { senders } = await missingFrom(tx, v);
+      for (const { domain, name } of trusted)
+        named.set(
+          domain,
+          await addBank(tx, house, name, domain, senders.find((from) => from.domain === domain)?.noRefs),
+        );
+    }
     const banks = await banksFor(tx, house.id),
       added = new Map<string, string>(),
       companies = new Map<string, string>();
     for (const [n, r] of rows) {
       const bank =
-        (r.domain && (named.get(r.domain) ?? bankOf(`x@${r.domain}`, banks)?.id)) ||
-        banks.find((b) => b.id === r.bank || (r.bank && sameName(b.name, r.bank)))?.id;
-      if (!bank) throw new Refused("Its bank has not sent any emails yet, so it cannot be added. Import some first.");
+        (r.domain && (named.get(r.domain) ?? bankOf(`x@${r.domain}`, banks)?.name)) ||
+        banks.find((b) => r.bank && sameName(b.name, r.bank))?.name ||
+        r.bank;
+      if (!bank) throw new Refused("One of these accounts has no bank. Reload this page first.");
       const key = `${bank}|${r.last4}`,
         twice = added.get(key),
         owner = await ownerOf(tx, house.id, bank, r.last4);
@@ -271,7 +308,13 @@ export async function setUp(db: Db, v: Viewer, raw: unknown) {
       tx,
       v,
       "account",
-      `Set up ${count(added.size, "account")} for ${[...companies.values()].join(", ")}. ${count(again.read, "notification")} read again`,
+      [
+        added.size && `Set up ${count(added.size, "account")} for ${[...companies.values()].join(", ")}`,
+        named.size && `Trusted ${[...named].map(([domain, bank]) => `${domain} as ${bank}'s`).join(", ")}`,
+        `${count(again.read, "notification")} read again`,
+      ]
+        .filter(Boolean)
+        .join(". "),
     );
     return { accounts: added.size, companies: companies.size, read: again.read };
   });

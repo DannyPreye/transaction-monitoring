@@ -29,8 +29,7 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
     rule = ruleById(a.rule),
     chart = chartOf(b),
     when = whenShort(a.startedAt, a.endedAt),
-    trace =
-      refused && traceOf({ from: refused.source.sender, html: refused.source.html, body: refused.source.body }, banks);
+    trace = refused && traceOf(refused.source);
   return (
     <Page>
       <BackLink

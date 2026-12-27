@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { bankName } from "@/lib/banks";
 import { openingFrom } from "@/lib/opening";
 import { readList } from "@/lib/registry";
 import { unpack } from "@/lib/stored";
@@ -15,7 +14,6 @@ import { notABank } from "@/server/banks";
 import { booksFor } from "@/server/books";
 import { addAccount } from "@/server/held";
 import { importMail } from "@/server/importing";
-import { restartPractice } from "@/server/seed";
 import { keepList, likelyName, missingFrom, nested, setUp } from "@/server/setup";
 import { deleteWorkspace, makeWorkspace, MOST_WORKSPACES, viewerIn, workspacesFor } from "@/server/workspaces";
 import { alertA, CSV, file, hasDataset, mailbox, MBOX, snapshot, world } from "./world";
@@ -111,9 +109,14 @@ describe("the files Ark supplied", () => {
     // Nobody has said whose accounts these are, so nothing is recorded yet.
     expect(before.counts).toMatchObject({ posted: 0, failed: 0, notice: 2 });
     const { accounts, senders } = await missingFrom(db, v);
-    expect(senders).toEqual([]);
+    // Both banks are new here, like any other.
+    expect(senders.map((x) => [x.domain, x.name, x.noRefs])).toEqual([
+      ["bank-a.example", "Bank A", false],
+      ["bank-b.example", "Bank B", false],
+    ]);
+    const nameOf = (domain: string | null) => senders.find((x) => x.domain === domain)?.name;
     expect(
-      accounts.map((a) => [bankName(a.bank), a.last4, a.listed?.company ?? null, a.worked?.opening ?? null]),
+      accounts.map((a) => [nameOf(a.domain), a.last4, a.listed?.company ?? null, a.worked?.opening ?? null]),
     ).toEqual([
       ["Bank A", "1234", "Alpha Commodities", 8e8],
       ["Bank B", "5678", "Horizon Trading", 15e8],
@@ -121,11 +124,12 @@ describe("the files Ark supplied", () => {
       ["Bank B", "7777", null, null],
     ]);
     await setUp(db, v, {
+      senders: Object.fromEntries(senders.map((x, i) => [i, { domain: x.domain, name: x.name }])),
       accounts: Object.fromEntries(
         accounts.slice(0, 2).map((a, i) => [
           i,
           {
-            bank: a.bank,
+            domain: a.domain,
             last4: a.last4,
             company: a.listed!.company,
             opening: String(a.listed!.opening! / 100),
@@ -215,7 +219,7 @@ describe("files", () => {
     const no = (files: Parameters<typeof openAll>[0]) => expect(openAll(files)).rejects;
     await no([
       { name: "photos.zip", bytes: zipSync({ "a.jpg": strToU8("x"), "notes.txt": strToU8("hello") }) },
-    ]).toThrow("There are no emails in photos.zip");
+    ]).toThrow("There are no transactions in photos.zip");
     await no([
       {
         name: "book.xlsx",
@@ -233,9 +237,9 @@ describe("files", () => {
 });
 
 describe("another portfolio", () => {
-  let db: Db, lead: Viewer, analyst: Viewer, practice: Viewer, v: Viewer;
+  let db: Db, lead: Viewer, analyst: Viewer, other: Viewer, v: Viewer;
   beforeAll(async () => {
-    ({ db, lead, analyst, practice } = await world());
+    ({ db, lead, analyst, other } = await world());
     await importMail(
       db,
       lead,
@@ -254,16 +258,16 @@ describe("another portfolio", () => {
     importMail(db, v, (await openAll([{ name: "c.mbox", bytes: mailbox(...mails) }])).mail[0]);
 
   it("starts empty, and only its maker can open it", async () => {
-    expect(v).toMatchObject({ institution: "Delta portfolio", role: "lead", own: true, practice: true });
+    expect(v).toMatchObject({ institution: "Delta portfolio", role: "lead", own: true });
     expect(await booksFor(db, v)).toEqual([]);
-    for (const other of [analyst, practice]) {
-      expect((await viewerIn(db, other.userId, v.institutionId))!.institutionId).toBe(other.institutionId);
-      expect((await workspacesFor(db, other)).map((w) => w.own)).toEqual([false]);
-      await expect(deleteWorkspace(db, other, v.institutionId)).rejects.toThrow("does not exist");
+    for (const x of [analyst, other]) {
+      expect((await viewerIn(db, x.userId, v.institutionId))!.institutionId).toBe(x.institutionId);
+      expect((await workspacesFor(db, x)).map((w) => w.own)).toEqual([false]);
+      await expect(deleteWorkspace(db, x, v.institutionId)).rejects.toThrow("does not exist");
     }
     await expect(makeWorkspace(db, analyst, { name: "Mine" })).rejects.toThrow("Only a monitoring lead");
     // A forged or old cookie leads home.
-    for (const wanted of [practice.institutionId, "nonsense", crypto.randomUUID(), undefined])
+    for (const wanted of [other.institutionId, "nonsense", crypto.randomUUID(), undefined])
       expect((await viewerIn(db, lead.userId, wanted))!.institutionId).toBe(lead.institutionId);
     await expect(deleteWorkspace(db, lead, lead.institutionId)).rejects.toThrow("does not exist");
   });
@@ -272,7 +276,15 @@ describe("another portfolio", () => {
     expect(counts).toMatchObject({ posted: 0, held: 4 });
     const { senders, accounts } = await missingFrom(db, v);
     expect(senders).toEqual([
-      { domain: "bank-c.example", address: "alerts@bank-c.example", name: "Bank C", emails: 4, refused: null },
+      {
+        domain: "bank-c.example",
+        address: "alerts@bank-c.example",
+        name: "Bank C",
+        emails: 4,
+        refused: null,
+        noRefs: false,
+        waits: null,
+      },
     ]);
     expect(
       accounts.map(({ domain, last4, emails, moneyIn, moneyOut, worked }) => ({
@@ -441,7 +453,6 @@ describe("another portfolio", () => {
         });
     // Thirty newer ones from the other workspace do not push it out.
     expect(await earlier(db, lead, await booksFor(db, lead))).toHaveLength(1);
-    await expect(restartPractice(db, v)).rejects.toThrow("Only the practice portfolio");
     await deleteWorkspace(db, lead, v.institutionId);
     expect((await workspacesFor(db, lead)).map((w) => w.name)).toEqual(["BAS Finance"]);
     expect((await viewerIn(db, lead.userId, v.institutionId))!.institutionId).toBe(lead.institutionId);

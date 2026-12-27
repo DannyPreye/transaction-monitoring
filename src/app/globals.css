@@ -226,7 +226,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* A bank's reference, such as TXN026. */
+/* A bank's reference for a payment. */
 @utility code {
   font-stretch: 88%;
   font-weight: 600;

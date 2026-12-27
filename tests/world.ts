@@ -5,9 +5,12 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
+import { banksFrom } from "@/lib/banks";
+import { limitsSchema } from "@/lib/limits";
 import type { Viewer } from "@/server/access";
 import { booksFor } from "@/server/books";
-import { seed } from "@/server/seed";
+import { savePerson } from "@/server/people";
+import { viewerIn } from "@/server/workspaces";
 
 /** Ark Capital's own files are not in the repository. Put them in dataset/ to run the tests that use them. */
 export const MBOX = "dataset/transaction_alerts.mbox",
@@ -16,7 +19,64 @@ export const MBOX = "dataset/transaction_alerts.mbox",
 export const file = (path: string) => new Uint8Array(readFileSync(path));
 export const bytes = (text: string) => new TextEncoder().encode(text);
 
+/** The list of accounts that came with the 200 emails, as test data. Balances and limits are in naira. */
+const REGISTRY = [
+  { name: "Alpha Commodities", bank: "Bank A", last4: "1234", opening: 8_000_000, floor: 2_000_000, large: 5_000_000 },
+  { name: "Horizon Trading", bank: "Bank B", last4: "5678", opening: 15_000_000, floor: 5_000_000, large: 10_000_000 },
+];
+export const OPENED_ON = "2026-12-21",
+  BANK_ROWS = [
+    { domain: "bank-a.example", bank: "Bank A" },
+    { domain: "bank-b.example", bank: "Bank B" },
+  ],
+  /** The two banks, for reading an email without a database. */ BANKS = banksFrom(BANK_ROWS);
+/** The two companies with their accounts, limits and banks. */
+export async function openBooks(db: Db, institutionId: string) {
+  await db.insert(s.banks).values(BANK_ROWS.map((b) => ({ ...b, institutionId })));
+  const ids: Record<string, string> = {};
+  for (const r of REGISTRY) {
+    const [c] = await db
+      .insert(s.companies)
+      .values({
+        institutionId,
+        name: r.name,
+        limits: limitsSchema.parse({ floor: r.floor * 100, large: r.large * 100 }),
+      })
+      .returning({ id: s.companies.id });
+    await db.insert(s.accounts).values({
+      institutionId,
+      companyId: c.id,
+      bank: r.bank,
+      last4: r.last4,
+      opening: r.opening * 100,
+      openedOn: OPENED_ON,
+    });
+    ids[r.name] = c.id;
+  }
+  return ids;
+}
+async function people(db: Db) {
+  const house = async (name: string, domain: string) =>
+      (await db.insert(s.institutions).values({ name, domain }).returning())[0].id,
+    main = await house("BAS Finance", "bas-finance.example"),
+    elsewhere = await house("Another organisation", "elsewhere.example"),
+    ids = await openBooks(db, main),
+    add = async (at: string, email: string, name: string, role: Viewer["role"], companies?: string[]) =>
+      (await viewerIn(db, await savePerson(db, at, { name, email, role, companies }, "not-a-real-hash")))!;
+  await openBooks(db, elsewhere);
+  return {
+    lead: await add(main, "lead@bas-finance.example", "Monitoring lead", "lead"),
+    analyst: await add(main, "alpha@bas-finance.example", "Alpha analyst", "analyst", [ids["Alpha Commodities"]]),
+    other: await add(elsewhere, "lead@elsewhere.example", "Lead elsewhere", "lead"),
+  };
+}
+
 let migrated: Promise<File | Blob> | undefined;
+/** A real Postgres in memory with no portfolio in it at all. */
+export async function nothing() {
+  await world();
+  return drizzle(new PGlite({ loadDataDir: await migrated! }), { schema: s }) as unknown as Db;
+}
 /** A real Postgres in memory, with the two companies from the brief and no emails. */
 export async function world() {
   migrated ??= (async () => {
@@ -24,9 +84,8 @@ export async function world() {
     await migrate(drizzle(lite, { schema: s }), { migrationsFolder: "drizzle" });
     return lite.dumpDataDir("none");
   })();
-  const db = drizzle(new PGlite({ loadDataDir: await migrated }), { schema: s }) as unknown as Db,
-    people = (await seed(db, "not-a-real-hash"))!;
-  return { db, ...people };
+  const db = drizzle(new PGlite({ loadDataDir: await migrated }), { schema: s }) as unknown as Db;
+  return { db, ...(await people(db)) };
 }
 
 /** Everything that must not change when the same emails are imported again. */

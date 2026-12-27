@@ -77,7 +77,7 @@ const READERS: Reader[] = [
   },
 ];
 
-/** Every figure written in digits. References such as TXN026 are left alone: they are looked up, not compared. */
+/** Every figure written in digits. References are left alone: they are looked up, not compared. */
 export function figuresIn(text: string): Figure[] {
   let left = text
     .replace(/[\u00a0\u202f]/g, " ")

@@ -38,7 +38,7 @@ const object = (properties: Record<string, object>) => ({
   }),
   words = (description: string) => ({ type: "string", description }),
   list = (description: string, items: object) => ({ type: "array", description, items }),
-  cites = list("References of the transactions this rests on, copied from the data, such as TXN026. One to six.", {
+  cites = list("References of the transactions this rests on, copied exactly from the data. One to six.", {
     type: "string",
   }),
   said = { text: words("One or two short sentences."), refs: cites },

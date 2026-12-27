@@ -1,4 +1,4 @@
-import type { Stage } from "@/server/practice";
+import type { Stage } from "@/server/first-steps";
 import { Icon } from "./icons";
 import { LinkButton, Panel } from "./parts";
 
@@ -32,19 +32,17 @@ const Steps = ({ stages, next }: { stages: Stage[]; next: number }) => (
 );
 
 /**
- * The way through the app, in a portfolio that is there to try things in. It takes up the page while the portfolio is
- * empty. After that it is one line that opens, so the figures come first.
+ * The way through the app, in a new portfolio. It takes up the page while the portfolio is empty. After that it is one
+ * line that opens, so the figures come first, and it is gone once every step is done.
  */
-export function StartHere({ name, stages, own }: { name: string; stages: Stage[]; own: boolean }) {
+export function StartHere({ name, stages }: { name: string; stages: Stage[] }) {
   const done = stages.filter((s) => s.done).length,
     at = stages.findIndex((s) => !s.done),
-    next = stages[at],
-    end = own
-      ? "Settings has a button to delete this portfolio."
-      : "Settings has a button to empty it and start again.";
+    next = stages[at];
+  if (!next) return null;
   if (!done)
     return (
-      <Panel title={`${name} is empty and ready`} note="Nothing you do here touches any other portfolio">
+      <Panel title={`${name} is ready for its first company`}>
         <Steps stages={stages} next={at} />
       </Panel>
     );
@@ -57,8 +55,10 @@ export function StartHere({ name, stages, own }: { name: string; stages: Stage[]
           ))}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="font-semibold">{next ? `Next: ${next.title.toLowerCase()}` : "Every step is done"}</span>{" "}
-          <span className="text-muted-foreground">{next ? `${done} of ${stages.length} steps done` : end}</span>
+          <span className="font-semibold">Next: {next.title.replace(/^./, (c) => c.toLowerCase())}</span>{" "}
+          <span className="text-muted-foreground">
+            {done} of {stages.length} steps done
+          </span>
         </span>
         <span className="link inline-flex items-center gap-1">
           <span className="group-open:hidden">Show the steps</span>

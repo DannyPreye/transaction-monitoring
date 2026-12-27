@@ -12,11 +12,13 @@ export type Email = {
   sentAt: Date | null;
   html: boolean;
   body: string;
+  /** For a row from a table of transactions: its place in it, oldest first, or 0 when the table is in no order. */
+  row?: number;
 };
 /** An entry in the file that could not be opened as an email at all. */
 export type Broken = { position: number; why: string };
 export type MailFile = {
-  format: "mbox" | "csv" | "eml";
+  format: "mbox" | "csv" | "eml" | "table" | "pasted";
   emails: (Email & { position: number })[];
   broken: Broken[];
 };
@@ -88,7 +90,9 @@ const columnsIn = (header: string[]) =>
   Object.fromEntries(
     Object.entries(COLUMNS).map(([part, names]) => [part, header.findIndex((h) => names.includes(squash(h)))]),
   );
-const isExport = (header: string[]) => columnsIn(header).from >= 0 && columnsIn(header).body >= 0;
+const isHead = (header: string[]) => columnsIn(header).from >= 0 && columnsIn(header).body >= 0;
+/** Whether this is a table of raw emails. */
+export const isExport = (text: string) => isHead(Papa.parse<string[]>(text, { preview: 1 }).data[0] ?? []);
 
 function openCsv(text: string): MailFile {
   const { data } = Papa.parse<string[]>(text, { skipEmptyLines: "greedy" }),
@@ -133,9 +137,8 @@ export async function openFile(bytes: Uint8Array): Promise<MailFile> {
     messages = splitMbox(start);
     file.format = "mbox";
   } else {
-    const text = decode(bytes),
-      { data } = Papa.parse<string[]>(text, { preview: 1 });
-    if (data[0] && isExport(data[0])) {
+    const text = decode(bytes);
+    if (isExport(text)) {
       const csv = openCsv(text);
       if (!csv.emails.length && !csv.broken.length) throw new BadFile("That file has no emails in it.");
       if (csv.emails.length > MAX_EMAILS) throw new BadFile("That file has over 5,000 emails. Split it first.");
@@ -145,7 +148,7 @@ export async function openFile(bytes: Uint8Array): Promise<MailFile> {
   }
   if (!messages)
     throw new BadFile(
-      "That does not look like an email export. Choose an .mbox or .eml file, or a .csv with From and Body columns.",
+      "That is not a file of transactions. Choose bank emails (.mbox, .eml, or a .csv with From and Body columns), or a table of transactions (.csv with a date, an amount, and whether it came in or went out).",
     );
   if (messages.length > MAX_EMAILS) throw new BadFile("That file has over 5,000 emails. Split it first.");
   for (const [i, raw] of messages.entries()) {
@@ -232,7 +235,7 @@ const point = (n: number, otherwise: string) => (n > 0 && n <= 0x10ffff ? String
 export const readable = (e: Pick<Email, "html" | "body">) =>
   (e.html ? htmlToText(e.body) : e.body).replace(/\r\n?/g, "\n").trim();
 
-/** alerts@bank-a.example, from "Bank A Alerts <alerts@bank-a.example>". */
+/** alerts@bank.com, from "The Bank <alerts@bank.com>". */
 export function addressOf(from: string) {
   const m = /<([^<>]+)>\s*$/.exec(from.trim());
   return (m ? m[1] : from).trim().toLowerCase();

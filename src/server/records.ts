@@ -29,6 +29,7 @@ const emailColumns = {
   forwardedBy: s.emails.forwardedBy,
   result: s.emails.result,
   reason: s.emails.reason,
+  row: s.emails.row,
 };
 /** Every place an email turned up: the file, and its position in it. */
 const arrivals = async (emailId: string) =>
@@ -54,6 +55,7 @@ export type SourceEmail = {
   html: boolean;
   body: string;
   forwardedBy: string | null;
+  row: number | null;
   arrivals: Arrival[];
 };
 

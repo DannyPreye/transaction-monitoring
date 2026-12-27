@@ -1,22 +1,30 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { banksWith } from "@/lib/banks";
+import { banksFrom } from "@/lib/banks";
 import { bankOf } from "@/lib/banks/read";
 import type { Bank } from "@/lib/banks/types";
 import { sameName } from "@/lib/registry";
 import { Refused } from "./access";
 
-/** Every bank this institution knows: the ones built in, and the ones its people added. */
-export const banksFor = async (db: Db, institutionId: string): Promise<Bank[]> =>
-  banksWith(
-    await db
-      .select({ domain: s.banks.domain, bank: s.banks.bank })
+/** Every bank this portfolio knows: by the addresses it writes from, or because a company has an account there. */
+export async function banksFor(db: Db, institutionId: string): Promise<Bank[]> {
+  const rows = await db
+      .select({ domain: s.banks.domain, bank: s.banks.bank, noRefs: s.banks.noRefs })
       .from(s.banks)
       .where(eq(s.banks.institutionId, institutionId))
-      .orderBy(asc(s.banks.createdAt)),
+      .orderBy(asc(s.banks.createdAt), asc(s.banks.domain)),
+    named = await db
+      .selectDistinct({ bank: s.accounts.bank })
+      .from(s.accounts)
+      .where(eq(s.accounts.institutionId, institutionId))
+      .orderBy(asc(s.accounts.bank));
+  return banksFrom(
+    rows,
+    named.map((n) => n.bank),
   );
+}
 
 /** Anyone can open an address here, so an email from one can never prove that a bank sent it. */
 const ANYONES =
@@ -44,18 +52,25 @@ export const bankNameInput = z
   .min(2, "Enter the bank's name.")
   .max(80, "Use 80 characters or fewer.");
 
-/**
- * Says that a bank writes from this address, and gives back how the bank is known here. The name of a bank that is
- * here already, in any spelling, means that bank.
- */
-export async function addBank(tx: Db, house: { id: string; domain: string }, name: string, domain: string) {
+/** How a bank with this name is known here. The name of one that is here already, in any spelling, means that one. */
+export const nameHere = async (tx: Db, institutionId: string, name: string) =>
+  (await banksFor(tx, institutionId)).find((b) => sameName(b.name, name))?.name ?? name;
+
+/** Says that a bank writes from this address, and gives back how the bank is known here. */
+export async function addBank(
+  tx: Db,
+  house: { id: string; domain: string },
+  name: string,
+  domain: string,
+  /** None of its emails has a reference. */ noRefs = false,
+) {
   const wrong = notABank(domain, house.domain);
   if (wrong) throw new Refused(wrong);
   const banks = await banksFor(tx, house.id),
     owner = bankOf(`x@${domain}`, banks),
     named = banks.find((b) => sameName(b.name, name));
   if (owner && owner !== named) throw new Refused(`Emails from ${domain} already count as ${owner.name}'s.`);
-  const bank = named?.id ?? name;
-  if (!owner) await tx.insert(s.banks).values({ institutionId: house.id, domain, bank });
+  const bank = named?.name ?? name;
+  if (!owner) await tx.insert(s.banks).values({ institutionId: house.id, domain, bank, noRefs });
   return bank;
 }

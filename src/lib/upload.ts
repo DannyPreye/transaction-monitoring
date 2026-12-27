@@ -1,7 +1,8 @@
 import { unzipSync } from "fflate";
-import { BadFile, decode, MAX_EMAILS, openFile, type MailFile } from "./mail";
+import { BadFile, decode, isExport, MAX_EMAILS, openFile, type MailFile } from "./mail";
 import { readList, type Listed } from "./registry";
 import { MAX_BYTES } from "./size";
+import { isTable, openTable, type AccountHere } from "./table";
 
 export type Chosen = { name: string; bytes: Uint8Array };
 export type Opened = {
@@ -42,7 +43,14 @@ function unzip({ name, bytes }: Chosen): Chosen[] {
 }
 
 /** Opens one file. What is inside decides what it is, not its name. */
-async function openOne({ bytes }: Chosen): Promise<{ file?: MailFile; listed?: Listed[] }> {
+async function openOne({ bytes }: Chosen, here?: AccountHere): Promise<{ file?: MailFile; listed?: Listed[] }> {
+  if (bytes.length && bytes.length <= MAX_BYTES && !isZip(bytes)) {
+    const text = decode(bytes);
+    if (!isExport(text) && isTable(text)) {
+      const { listed, ...file } = openTable(text, here);
+      return { file, listed };
+    }
+  }
   try {
     return { file: await openFile(bytes) };
   } catch (e) {
@@ -68,17 +76,20 @@ function gather(mail: Opened["mail"], name?: string): Opened["mail"] {
   ];
 }
 
-const KIND = ["mbox", "eml", "csv"];
+const KIND = ["mbox", "eml", "csv", "table"];
 /**
- * Opens everything someone chose: mailboxes, tables of raw emails, single emails, a list of accounts, and ZIP files
- * with any of those in them. Nothing is imported unless every chosen file can be opened.
+ * Opens everything someone chose: mailboxes, tables of raw emails, single emails, tables of transactions, a list of
+ * accounts, and ZIP files with any of those in them. Nothing is imported unless every chosen file can be opened.
  */
-export async function openAll(chosen: Chosen[]): Promise<Opened> {
+export async function openAll(
+  chosen: Chosen[],
+  /** The account they are for, when they were loaded from its company's page. */ here?: AccountHere,
+): Promise<Opened> {
   const all: Opened = { mail: [], listed: [] };
   for (const c of chosen) {
     if (!isZip(c.bytes)) {
       try {
-        const { file, listed } = await openOne(c);
+        const { file, listed } = await openOne(c, here);
         if (file) all.mail.push({ name: c.name, size: c.bytes.length, file });
         all.listed.push(...(listed ?? []));
       } catch (e) {
@@ -93,7 +104,7 @@ export async function openAll(chosen: Chosen[]): Promise<Opened> {
     let listed = 0;
     for (const inner of unzip(c)) {
       try {
-        const opened = await openOne(inner);
+        const opened = await openOne(inner, here);
         if (opened.file) mail.push({ name: inner.name, size: inner.bytes.length, file: opened.file });
         all.listed.push(...(opened.listed ?? []));
         listed += opened.listed?.length ?? 0;
@@ -103,7 +114,7 @@ export async function openAll(chosen: Chosen[]): Promise<Opened> {
       }
     }
     if (!mail.length && !listed)
-      throw new BadFile(`There are no emails in ${c.name}. It should have an .mbox, .eml or .csv file in it.`);
+      throw new BadFile(`There are no transactions in ${c.name}. It should have an .mbox, .eml or .csv file in it.`);
     all.mail.push(...gather(mail, c.name));
   }
   all.mail = gather(all.mail).sort((a, b) => KIND.indexOf(a.file.format) - KIND.indexOf(b.file.format));

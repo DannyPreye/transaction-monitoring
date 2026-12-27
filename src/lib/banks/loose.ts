@@ -1,47 +1,44 @@
-import { parseAmount } from "../money";
-import { parseBankTime } from "../time";
+import { OTHER_CURRENCIES, parseAmount } from "../money";
+import { onlyADay, parseBankTime } from "../time";
+import { LABELS, type Part } from "./labels";
 import { direction, labelled, squash, type Line } from "./lines";
-import type { Bank } from "./types";
 
 /*
- * Reading the emails of a bank that a person added. Nobody has described its layout, so labels are looked for at the
- * start of lines first, then inside them, and last in ordinary sentences. Only what is clearly there is taken. What
- * is missing stays missing, and the email waits for a person.
+ * Reading an alert whose layout nobody has described. Labels are looked for at the start of lines first, then inside
+ * them, and last in ordinary sentences. Only what is clearly there is taken. What is missing stays missing, and the
+ * email waits for a person.
  */
-type Labels = Bank["labels"];
-type Part = keyof Labels;
-
+const ALL = Object.values(LABELS).flat(),
+  KNOWN: ReadonlyMap<string, Part> = new Map(
+    (Object.entries(LABELS) as [Part, string[]][]).flatMap(([part, names]) => names.map((n) => [squash(n), part])),
+  ),
+  NAMES = Object.fromEntries(Object.entries(LABELS).map(([part, names]) => [part, names.map(squash)])) as Record<
+    Part,
+    string[]
+  >;
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[ \\t]+");
-const splitters = new WeakMap<Labels, RegExp>();
 /** Finds a label and what is in front of it. Longer labels come first, so "Transaction Date" is not cut at "Date". */
-function splitter(labels: Labels) {
-  let r = splitters.get(labels);
-  if (!r) {
-    const names = [...new Set(Object.values(labels).flat())].sort((a, b) => b.length - a.length).map(escaped);
-    splitters.set(
-      labels,
-      (r = new RegExp(
-        `(^[ \\t>*•·|-]*|(?<![ \\t])(?:[ \\t]*[|;][ \\t]*|,?[ \\t]+))(?:${names.join("|")})[ \\t]*[:\\t]`,
-        "gim",
-      )),
-    );
-  }
-  return r;
-}
+const SPLITTER = new RegExp(
+  `(^[ \\t>*•·|-]*|(?<![ \\t])(?:[ \\t]*[|;][ \\t]*|,?[ \\t]+))(?:${[...ALL]
+    .sort((a, b) => b.length - a.length)
+    .map(escaped)
+    .join("|")})[ \\t]*:`,
+  "gim",
+);
 /**
  * Starts a new line in front of every label that comes after another one on the same line, or after a full stop.
  * "Beneficiary account: 1234" is left alone: that is somebody else's account. Lengths stay the same, so positions do.
  */
-const apart = (text: string, labels: Labels) =>
-  text.replace(splitter(labels), (all, gap: string, at: number) => {
+const apart = (text: string) =>
+  text.replace(SPLITTER, (all, gap: string, at: number) => {
     const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
     return line.trim() && (/[|;]/.test(gap) || /[:\t]|[.!?]$/.test(line))
       ? `\n${" ".repeat(gap.length - 1)}${all.slice(gap.length)}`
       : all;
   });
 
-const MONEY = String.raw`((?:[A-Z]{3}|=N=|[₦$€£N])\s?\d[\d,]*(?:\.\d{1,2})?)`,
-  DAY = String.raw`\d{1,2}[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/., ]+\d{4}|\d{4}-\d{2}-\d{2}`,
+const MONEY = String.raw`(?<![A-Za-z\d])((?:NGN|${OTHER_CURRENCIES}|=N=|[₦$€£N])\s?\d[\d,]*(?:\.\d{1,2})?)`,
+  DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?[-/. ](?:\d{1,2}|[A-Za-z]{3,9})[-/., ]+\d{4}|\d{1,2}-[A-Za-z]{3}-\d{2}|[A-Za-z]{3,9} \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{4}-\d{2}-\d{2}`,
   CLOCK = String.raw`\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?(?:\s?\(?(?:WAT|GMT|UTC)(?:[+-]\d{1,2}(?::?\d{2})?)?\)?)?`;
 const said = (pattern: string) => new RegExp(pattern, "gi");
 /** What a sentence says: "Your account ****1234 has been credited with NGN 5,000.00 on 27-Dec-2026 at 10:45 AM." */
@@ -91,8 +88,7 @@ const moved = (text: string) =>
     (x) => `${direction(x.word.value)} ${x.sum.value.replace(/\s/g, "")}`,
   );
 
-const onlyDay = new RegExp(`^(?:${DAY})$`, "i"),
-  onlyClock = new RegExp(`^${CLOCK}$`, "i");
+const onlyClock = new RegExp(`^${CLOCK}$`, "i");
 /** Where the sentence ends: "BC-00123. Your balance is NGN 5.00" gives "BC-00123". */
 const cut = (l: Line): Line => {
   const value = l.value.replace(/[.;](?:\s.*)?$/, "").trimEnd();
@@ -106,18 +102,18 @@ const tidy = (v: string) =>
 
 /** Alerts are short. Anything longer is only read line by line, so no email can keep the app busy. */
 const LONGEST = 10_000;
-export function commonLines(text: string, labels: Labels): Line[] {
+const NAMING: Part[] = ["about", "party", "payer", "payee"];
+export function linesOf(text: string): Line[] {
   if (text.length > LONGEST) return labelled(text).filter((l) => l.value.trim());
-  const abouts = (labels.about ?? []).map(squash),
-    lines = labelled(apart(text, labels))
+  const lines = labelled(apart(text), KNOWN)
       .filter((l) => l.value.trim())
       // A name may have a full stop in it.
-      .map((l) => (abouts.includes(l.label) ? l : cut(l))),
+      .map((l) => (NAMING.some((part) => NAMES[part].includes(l.label)) ? l : cut(l))),
     inside = (l: Line) => /[^\s>*•·|-]/.test(text.slice(text.lastIndexOf("\n", l.labelAt - 1) + 1, l.labelAt)),
     out: Line[] = [],
     /** Lines with one of these labels. At the start of a line beats inside one, and then the first label in the list. */
     under = (part: Part) => {
-      const names = (labels[part] ?? []).map(squash),
+      const names = NAMES[part],
         mine = lines.filter((l) => names.includes(l.label)),
         front = mine.filter((l) => !inside(l));
       return (front.length ? front : mine).sort((a, b) => names.indexOf(a.label) - names.indexOf(b.label));
@@ -132,7 +128,7 @@ export function commonLines(text: string, labels: Labels): Line[] {
     add = (part: Part, s: Said | null) =>
       s &&
       out.push({
-        label: squash(labels[part]![0]),
+        label: NAMES[part][0],
         labelAt: s.at,
         labelLength: s.length,
         value: tidy(s.value),
@@ -146,10 +142,12 @@ export function commonLines(text: string, labels: Labels): Line[] {
       const a = parseAmount(l.value);
       return a.ok || a.why !== "unreadable";
     },
+    /** "Deposit received: unavailable" names an amount, and says that nobody knows it. */
+    unknown = (l: Line) => !/\d/.test(l.value) && !/^(?:yes|no)$/i.test(l.value.trim()),
     way = keep("kind", (l) => direction(l.value) !== null),
-    into = !way && keep("moneyIn", money),
-    outward = !way && keep("moneyOut", money);
-  if (!into && !outward) {
+    given = !way && [keep("moneyIn", money), keep("moneyOut", money)].some(Boolean),
+    named = !way && !given && [keep("moneyIn", unknown), keep("moneyOut", unknown)].some(Boolean);
+  if (!given && !named) {
     const told = moved(text),
       amount = keep("amount") ? out.at(-1)! : null,
       mark = amount && /\b(?:CR|DR|credit|debit)\b\.?\)?$/i.exec(amount.value);
@@ -162,20 +160,26 @@ export function commonLines(text: string, labels: Labels): Line[] {
           : (told?.word ?? one(text, SAID.kind)),
       );
   }
+  keep("currency", (l) => /^[A-Za-z₦$£€ ]{1,20}$/.test(l.value));
 
   // The day and the clock are often on lines of their own.
   const times = under("time"),
     whole = times.find((l) => parseBankTime(tidy(l.value))),
-    day = times.find((l) => onlyDay.test(l.value)),
+    day = times.find((l) => onlyADay(l.value)),
     clock = times.find((l) => onlyClock.test(l.value));
   if (whole) out.push({ ...whole, value: tidy(whole.value), length: whole.value.length });
   else if (day && clock) out.push({ ...day, value: `${day.value} ${clock.value}`, length: day.value.length });
+  else if (day) out.push(day);
   else if (times.length) out.push(times[0]);
   else add("time", one(text, SAID.time));
 
   keep("about");
-  if (!keep("reference")) add("reference", one(text, SAID.reference));
+  for (const who of ["party", "payer", "payee"] as const) keep(who);
+  if (!keep("reference", (l) => !NO_REFERENCE.test(l.value))) add("reference", one(text, SAID.reference));
   if (!keep("balance")) add("balance", one(text, SAID.balance));
   keep("status");
+  keep("bank");
   return out;
 }
+/** What banks write when there is no reference. */
+const NO_REFERENCE = /^(?:0+|n\/?a|nil|none|null|-+)$/i;

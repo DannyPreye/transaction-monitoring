@@ -5,6 +5,7 @@ import { runBalances, type Entry, type Posted } from "@/lib/ledger";
 import { withDefaults, type Limits } from "@/lib/limits";
 import type { Kobo } from "@/lib/money";
 import { booksOf, type Books } from "@/lib/rules";
+import { dayOf } from "@/lib/time";
 import { visible, type Viewer } from "./access";
 
 export type Account = { id: string; bank: string; last4: string; opening: Kobo; openedOn: string };
@@ -67,7 +68,7 @@ async function load(db: Db, where: SQL | undefined): Promise<CompanyBooks[]> {
       accounts: own.map(({ id, bank, last4, opening, openedOn }) => ({ id, bank, last4, opening, openedOn })),
       ...booksOf({
         opening: own.reduce((a, x) => a + x.opening, 0),
-        openedOn: own.map((a) => a.openedOn).sort()[0] ?? "2026-12-21",
+        openedOn: own.map((a) => a.openedOn).sort()[0] ?? dayOf(new Date()),
         entries,
         refused: refused.filter((r) => r.companyId === c.id),
         limits: withDefaults(c.limits),

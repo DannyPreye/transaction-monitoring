@@ -17,7 +17,6 @@ import { auth, requireViewer, WORKSPACE } from "./auth";
 import type { FormState } from "./form-state";
 import { addAccount, completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
 import { importMail } from "./importing";
-import { restartPractice } from "./seed";
 import { keepList, missingFrom, nested, setUp } from "./setup";
 import { limitUse, startAttempt } from "./signin";
 import { siteUrl } from "./site";
@@ -102,7 +101,7 @@ export async function importEmails(_: FormState, f: FormData) {
     const done = [];
     for (const m of mail) done.push(await importMail(db, v, m));
     const recorded = done.reduce((a, d) => a + d.counts.posted + d.counts.failed, 0),
-      // The supplied ZIP has the same emails twice, in two formats. The result to show is the one with news in it.
+      // A ZIP may have the same emails in it twice, in two formats. The result to show is the one with news in it.
       news = done.filter((d) => d.counts.repeat < d.total);
     if (!recorded && (await missingFrom(db, v)).accounts.length) return { to: "/setup" };
     if (!done.length)
@@ -151,14 +150,6 @@ export async function removeWorkspace(id: string) {
     return { to: "/" };
   });
 }
-export async function startPracticeAgain(id: string) {
-  return act(async (db, v) => {
-    if (id !== v.institutionId) throw new Refused("Another portfolio is open now. Reload this page first.");
-    await restartPractice(db, v);
-    return { done: "The practice portfolio is empty again." };
-  });
-}
-
 /* ---- Emails that wait for a person ---- */
 export async function fillInHeld(id: string, _: FormState, f: FormData) {
   return act(async (db, v) => {

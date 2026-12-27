@@ -3,7 +3,6 @@ import { useState } from "react";
 import { saveAccount } from "@/server/actions";
 import { ActionForm, Pair, TextField } from "./form";
 
-export type KnownBank = { id: string; name: string };
 /** Tells the app about a bank account, for a company and a bank that are here or for new ones. */
 export function AccountForm({
   companies,
@@ -13,13 +12,13 @@ export function AccountForm({
   openedOn,
 }: {
   companies: { id: string; name: string }[];
-  banks: KnownBank[];
+  /** The banks this portfolio knows, by name. */ banks: string[];
   bank?: string | null;
   last4?: string | null;
   openedOn: string;
 }) {
   const [company, setCompany] = useState(companies.length ? "" : "new"),
-    [at, setAt] = useState(bank ?? "");
+    [at, setAt] = useState(bank ?? (banks.length ? "" : "new"));
   return (
     <ActionForm action={saveAccount.bind(null, null)} submit="Add the account" icon="plus">
       <TextField
@@ -46,8 +45,8 @@ export function AccountForm({
             Choose a bank
           </option>
           {banks.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
+            <option key={b} value={b}>
+              {b}
             </option>
           ))}
           <option value="new">Another bank</option>
@@ -70,7 +69,7 @@ export function AccountForm({
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            hint="Such as alerts@bank.com. Only emails from this address are trusted"
+            hint="Such as alerts@bank.com. Leave it empty if you only load tables from this bank"
           />
         </Pair>
       )}

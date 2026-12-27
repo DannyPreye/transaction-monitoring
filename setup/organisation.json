@@ -1,0 +1,13 @@
+{
+  "name": "BAS Finance",
+  "domain": "bas-finance.example",
+  "people": [
+    { "name": "Monitoring lead", "email": "lead@bas-finance.example", "role": "lead" },
+    {
+      "name": "Alpha analyst",
+      "email": "alpha@bas-finance.example",
+      "role": "analyst",
+      "companies": ["Alpha Commodities"]
+    }
+  ]
+}

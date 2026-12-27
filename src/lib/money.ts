@@ -2,8 +2,9 @@
 export type Kobo = number;
 export type Direction = "credit" | "debit";
 
-const FOREIGN =
-  /(?:^|[^A-Za-z])(?:USD|EUR|GBP|GHS|ZAR|KES|XOF|XAF|CNY|JPY|INR|AED|CAD|AUD|CHF|EGP|TZS|UGX|RWF)(?![A-Za-z])|[$€£¥₹₵]/i;
+/** The codes of other currencies that turn up in bank alerts. */
+export const OTHER_CURRENCIES = "USD|EUR|GBP|GHS|ZAR|KES|XOF|XAF|CNY|JPY|INR|AED|CAD|AUD|CHF|EGP|TZS|UGX|RWF";
+const FOREIGN = new RegExp(`(?:^|[^A-Za-z])(?:${OTHER_CURRENCIES})(?![A-Za-z])|[$€£¥₹₵]`, "i");
 const AMOUNT =
   /^([-−+]?) ?(?:NGN|₦|=N=|N)? ?([-−+]?) ?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?: ?(?:NGN|naira))?(?: ?(CR|DR))?$/i;
 

@@ -22,7 +22,6 @@ export async function viewerIn(db: Db, userId: string, wanted?: string): Promise
       off: s.user.disabledAt,
       institutionId: s.institutions.id,
       institution: s.institutions.name,
-      practice: s.institutions.practice,
     })
     .from(s.user)
     .innerJoin(s.institutions, eq(s.institutions.id, s.user.institutionId))
@@ -36,7 +35,7 @@ export async function viewerIn(db: Db, userId: string, wanted?: string): Promise
     .select({ id: s.institutions.id, name: s.institutions.name })
     .from(s.institutions)
     .where(and(eq(s.institutions.id, wanted), eq(s.institutions.ownerId, userId)));
-  return made ? { ...home, institutionId: made.id, institution: made.name, practice: true, own: true } : home;
+  return made ? { ...home, institutionId: made.id, institution: made.name, own: true } : home;
 }
 
 /** The workspaces this person can open: where they belong first, then the ones they made. */
@@ -77,7 +76,7 @@ export async function makeWorkspace(db: Db, v: Viewer, raw: unknown) {
     const [made] = await tx
       .insert(s.institutions)
       // Emails that its people forward come from the same addresses as at home.
-      .values({ name, domain: house.domain, practice: true, ownerId: v.userId })
+      .values({ name, domain: house.domain, ownerId: v.userId })
       .returning({ id: s.institutions.id });
     await record(tx, { ...v, institutionId: made.id }, "workspace", `Made the portfolio “${name}”`);
     return made.id;
@@ -100,7 +99,7 @@ export async function deleteWorkspace(db: Db, v: Viewer, id: unknown) {
 }
 
 /** Removes everything that was brought into a workspace. Companies take their transactions, alerts and notes along. */
-export async function forget(tx: Db, v: Viewer, institutionId: string) {
+async function forget(tx: Db, v: Viewer, institutionId: string) {
   // Questions belong to a person, so the ones about these companies are looked for by what they were about.
   const own = tx.select({ id: s.companies.id }).from(s.companies).where(eq(s.companies.institutionId, institutionId));
   await tx

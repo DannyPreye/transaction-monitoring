@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
-import { dateProblem, partyIn, type Parts, type Whole } from "@/lib/banks/read";
+import { dateProblem, partyIn, type HoldReason, type Parts, type Whole } from "@/lib/banks/read";
 import type { Entry } from "@/lib/ledger";
 import { limitsSchema } from "@/lib/limits";
 import { count, naira, parseAmount, type Kobo } from "@/lib/money";
@@ -11,7 +11,7 @@ import { pack, readStored, unpack } from "@/lib/stored";
 import { dayText, parseBankTime, startOf } from "@/lib/time";
 import { assertLead, companyFor, isId, NotFound, Refused, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
-import { addBank, bankNameInput, banksFor, domainInput } from "./banks";
+import { addBank, bankNameInput, banksFor, domainInput, nameHere } from "./banks";
 import { asFailed, asTransaction, differences, place, recordsFor } from "./importing";
 import { chunks, lock, record, together } from "./store";
 
@@ -56,7 +56,7 @@ export const openingInput = z
   .transform((said, ctx) => {
     const a = parseAmount(said === "0" ? "0.00" : said);
     if (a.ok || /^(?:₦|NGN)?\s*0+(?:\.0{1,2})?$/i.test(said)) return a.ok ? a.kobo : 0;
-    ctx.addIssue({ code: "custom", message: "Enter an amount in naira, such as 8,000,000." });
+    ctx.addIssue({ code: "custom", message: "Enter an amount in naira, such as 1,500,000." });
     return z.NEVER;
   });
 const reason = z
@@ -104,7 +104,8 @@ export const accountInput = z
     if (x.bank === "new")
       for (const [name, check] of [
         ["bankName", bankNameInput],
-        ["bankFrom", domainInput],
+        // A bank whose transactions come in tables sends no emails.
+        ...(x.bankFrom?.trim() ? [["bankFrom", domainInput] as const] : []),
       ] as const) {
         const wrong = check.safeParse(x[name]).error?.issues[0].message;
         if (wrong) ctx.addIssue({ code: "custom", path: [name], message: wrong });
@@ -140,8 +141,12 @@ export async function addAccount(db: Db, v: Viewer, raw: unknown) {
   return together(db, async (tx) => {
     const house = await lock(tx, v.institutionId);
     let bank = x.bank;
-    if (bank === "new") bank = await addBank(tx, house, bankNameInput.parse(x.bankName), domainInput.parse(x.bankFrom));
-    else if (!(await banksFor(tx, house.id)).some((b) => b.id === bank))
+    if (bank === "new") {
+      const name = bankNameInput.parse(x.bankName);
+      bank = x.bankFrom?.trim()
+        ? await addBank(tx, house, name, domainInput.parse(x.bankFrom))
+        : await nameHere(tx, house.id, name);
+    } else if (!(await banksFor(tx, house.id)).some((b) => b.name === bank))
       throw new z.ZodError([{ code: "custom", path: ["bank"], message: "Choose a bank.", input: bank }]);
     let company: { id: string; name: string };
     if (x.companyId === "new") {
@@ -183,7 +188,11 @@ export async function addAccount(db: Db, v: Viewer, raw: unknown) {
  * Reads the emails that wait because their bank or account was not known, again. They go through the same steps as
  * emails in a new file, so it makes no difference whether an account was added before or after its emails came in.
  */
-export async function readAgain(tx: Db, house: { id: string; domain: string }) {
+export async function readAgain(
+  tx: Db,
+  house: { id: string; domain: string },
+  /** Other reasons to wait that may be over now. */ more: HoldReason[] = [],
+) {
   const rows = await tx
     .select({
       id: s.emails.id,
@@ -193,13 +202,14 @@ export async function readAgain(tx: Db, house: { id: string; domain: string }) {
       html: s.emails.html,
       body: s.emails.body,
       sentAt: s.emails.sentAt,
+      row: s.emails.row,
     })
     .from(s.emails)
     .where(
       and(
         eq(s.emails.institutionId, house.id),
         eq(s.emails.result, "held"),
-        inArray(s.emails.reason, ["account", "sender"]),
+        inArray(s.emails.reason, ["account", "sender", ...more]),
       ),
     );
   if (!rows.length) return { read: 0, companies: [] };
@@ -254,9 +264,11 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
       throw new Refused("This email cannot be filled in. Use one of the other choices.");
     const x = completeInput.parse({
       ...(raw as object),
-      ...(said.kind && e.reason !== "details" ? { kind: said.kind } : {}),
+      ...(said.kind ? { kind: said.kind } : {}),
       ...(said.amount && e.reason !== "amount" ? { amount: naira(said.amount) } : {}),
-      ...(said.reference ? { reference: said.reference } : {}),
+      ...(said.occurredAt ? { occurredAt: said.occurredAt.toISOString() } : {}),
+      // One that the app made is no more than a stand-in, so a person's own is better.
+      ...(said.reference && !said.made ? { reference: said.reference } : {}),
     });
     const [a] = await tx
       .select()
@@ -264,9 +276,7 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
       .where(and(eq(s.accounts.id, x.accountId), eq(s.accounts.institutionId, v.institutionId)));
     if (!a) throw new NotFound("That account");
     if (said.last4 && said.bank && (a.last4 !== said.last4 || a.bank !== said.bank))
-      throw new Refused(
-        `This email is about the ${bankName(said.bank)} account ending ${said.last4}. Choose that one.`,
-      );
+      throw new Refused(`This is about the ${bankName(said.bank)} account ending ${said.last4}. Choose that one.`);
     if (x.occurredAt < startOf(a.openedOn))
       throw new z.ZodError([
         {
@@ -290,6 +300,7 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
         about,
         party: partyIn(about),
         balance: said.balance,
+        ...(said.place === undefined ? {} : { place: said.place }),
       };
     const reading = { result: "alert" as const, failed: false, forwardedBy: null, sender: e.sender, parts },
       o = (await recordsFor(tx, v.institutionId, house.domain, [reading])).decide(reading);

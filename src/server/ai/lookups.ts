@@ -66,11 +66,11 @@ export const toolsFor = (lead: boolean): Tool[] => [
       company: COMPANY,
       type: says("credit for money received, debit for money paid out", { enum: ["credit", "debit", null] }),
       category: says("What the payments were for", { enum: [...CATEGORY_NAMES, null] }),
-      from: says("First day, as 2026-12-27"),
-      to: says("Last day, as 2026-12-28"),
+      from: says("First day, as YYYY-MM-DD"),
+      to: says("Last day, as YYYY-MM-DD"),
       min_naira: { type: ["number", "null"], description: "Smallest amount in naira" },
       max_naira: { type: ["number", "null"], description: "Largest amount in naira" },
-      text: says("Part of a name, a description or a reference, such as Suppliers or TXN026"),
+      text: says("Part of a name, a description or a reference, such as salary or REF1"),
       order: says("Which come first in the list", { enum: ["newest", "oldest", "largest", "smallest", null] }),
       limit: { type: ["integer", "null"], description: "How many to list, up to 40. 15 if left out." },
     },
@@ -82,7 +82,7 @@ export const toolsFor = (lead: boolean): Tool[] => [
       company: { type: "string", description: "The company's name" },
       when: {
         type: "string",
-        description: "Day and time in West Africa Time, as 2026-12-26 15:00. A day alone means the end of it.",
+        description: "Day and time in West Africa Time, as YYYY-MM-DD HH:MM. A day alone means the end of it.",
       },
     },
   ),
@@ -216,7 +216,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
       const [b] = pick(company).filter((c) => c.entries.length);
       if (!b) return unknown(company);
       const at = parseBankTime(/\d:\d/.test(when) ? when : `${when.trim()} 23:59`);
-      if (!at) return nothing(`“${oneLine(when, 40)}” is not a day and time such as 2026-12-26 15:00.`);
+      if (!at) return nothing(`“${oneLine(when, 40)}” is not a day and time written as YYYY-MM-DD HH:MM.`);
       const i = b.entries.findLastIndex((e) => e.at <= at),
         near = b.entries.slice(Math.max(0, i - 3), i + 4),
         head = `Estimated balance of ${oneLine(b.name)} at ${momentShort(at)}: ${naira(i < 0 ? b.opening : b.entries[i].total)}. ${b.limits.floor ? `The minimum is ${naira(b.limits.floor)}.` : "No minimum is set."}`;

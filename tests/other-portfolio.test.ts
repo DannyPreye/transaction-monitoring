@@ -2,17 +2,17 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as s from "@/db/schema";
 import { bankCheck, totals } from "@/lib/ledger";
-import { otherPortfolio } from "@/lib/sample-portfolio";
 import { openAll } from "@/lib/upload";
 import { cashNow } from "@/lib/words";
 import { booksFor } from "@/server/books";
 import { importFile, importMail } from "@/server/importing";
 import { keepList, missingFrom, setUp } from "@/server/setup";
 import { makeWorkspace, viewerIn } from "@/server/workspaces";
+import { otherPortfolio } from "./made-up/portfolio";
 import { file, hasDataset, MBOX, snapshot, world } from "./world";
 
 /**
- * The second set of companies that the import page offers. The figures here come from scripts/check_portfolio.py, a
+ * A second set of companies, made up for this test only. The figures here come from scripts/check_portfolio.py, a
  * separate program in another language that shares no code with the app.
  */
 const KNOWN = [

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { fillInHeld, replaceWithThis, setHeldAside, undoHeld } from "@/server/actions";
 import type { Direction } from "@/lib/money";
-import { AccountForm, type KnownBank } from "./account-form";
+import { AccountForm } from "./account-form";
 import { ActionForm, Pair, TextField } from "./form";
 import { Icon, type IconName } from "./icons";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
@@ -101,7 +101,7 @@ export function Decide({
   known: Known;
   accounts: { id: string; label: string }[];
   companies: { id: string; name: string }[];
-  banks: KnownBank[];
+  banks: string[];
   /** For an account nobody has added yet. */ unknown: { bank: string | null; last4: string | null; openedOn: string };
 }) {
   const aside: Choice = {

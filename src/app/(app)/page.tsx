@@ -7,14 +7,14 @@ import { Entries } from "@/components/entries";
 import { InsightBrief } from "@/components/insight-card";
 import { Kpis } from "@/components/kpis";
 import { Deep, Page } from "@/components/page";
-import { DeepLink, LinkButton, Nothing, PageHead, Panel } from "@/components/parts";
+import { DeepLink, Nothing, PageHead, Panel } from "@/components/parts";
 import { StartHere } from "@/components/start-here";
 import { count } from "@/lib/money";
 import { momentShort } from "@/lib/time";
 import { latest, shortName } from "@/lib/words";
 import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
-import { stages } from "@/server/practice";
+import { stages } from "@/server/first-steps";
 import { allDays, chartOf, myAlerts, myBooks, register, totalChart, waiting } from "@/server/view";
 
 export const metadata = { title: "Dashboard" };
@@ -24,9 +24,10 @@ export default async function Dashboard() {
     [books, alerts, now] = await Promise.all([myBooks(v), myAlerts(v), waiting(v)]),
     entries = register(books),
     lead = v.role === "lead",
+    // The first steps: in a portfolio that has nothing in it yet, and in a new one until they are done.
     start =
-      v.practice && lead ? (
-        <StartHere name={v.institution} own={v.own} stages={await stages(v, alerts, now.held)} />
+      lead && (v.own || !entries.length) ? (
+        <StartHere name={v.institution} stages={await stages(v, books, alerts, now.held)} />
       ) : null;
 
   // For someone who watches one company, that company's dashboard is the dashboard.
@@ -37,18 +38,8 @@ export default async function Dashboard() {
         <PageHead title="Portfolio dashboard" sub={`${v.institution}: no transactions yet`} />
         {start ?? (
           <Panel>
-            <Nothing
-              icon="inbox"
-              title="Start with the bank’s transaction notifications"
-              action={
-                lead && (
-                  <LinkButton href="/import" icon="upload">
-                    Import notifications
-                  </LinkButton>
-                )
-              }
-            >
-              Balances, cash flow, risk alerts and insights appear here as soon as they are read.
+            <Nothing icon="inbox" title="Nothing to show yet">
+              Balances, cash flow, risk alerts and insights appear here once a monitoring lead has loaded transactions.
             </Nothing>
           </Panel>
         )}

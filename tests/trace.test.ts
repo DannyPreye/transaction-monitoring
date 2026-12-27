@@ -4,7 +4,7 @@ import { openFile, type Email } from "@/lib/mail";
 import { parseAmount, parseBalance } from "@/lib/money";
 import { parseBankTime } from "@/lib/time";
 import { traceOf, type Field } from "@/lib/trace";
-import { file, hasDataset, MBOX } from "./world";
+import { BANKS, file, hasDataset, MBOX } from "./world";
 
 let emails: Email[];
 beforeAll(async () => {
@@ -19,7 +19,7 @@ describe("showing where each value came from", () => {
   it.runIf(hasDataset)("marks exactly what was read, in all 200 emails", () => {
     let alerts = 0;
     for (const e of emails) {
-      const { parts, result } = readAlert(e),
+      const { parts, result } = readAlert(e, BANKS),
         m = marked(e);
       if (result === "notice") continue;
       alerts++;
@@ -39,9 +39,7 @@ describe("showing where each value came from", () => {
       time = marks.find((m) => m.field === "time")!;
     expect(text.slice(0, time.start)).toMatch(/subject:/i);
   });
-  it("marks nothing in an email from an unknown sender", () => {
-    expect(
-      traceOf({ from: "x@elsewhere.example", html: false, body: "Reference: TXN1\nAmount: NGN 5.00" }).marks,
-    ).toEqual([]);
+  it("marks nothing in an email that has none of it", () => {
+    expect(traceOf({ html: false, body: "Our branches close early on Friday." }).marks).toEqual([]);
   });
 });
