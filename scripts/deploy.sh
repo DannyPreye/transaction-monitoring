@@ -28,13 +28,13 @@ node scripts/check-build.mjs .open-next "$private"
 
 # The address is never used. OpenNext only wants to see that there is one.
 export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://nobody:nothing@localhost:5432/none"
-# Cloudflare sometimes answers "too many requests". Waiting a minute is enough.
-for attempt in 1 2 3; do
+# Cloudflare limits how often one internet address may ask. Asking again too soon only makes that last longer.
+for pause in 180 420 0; do
   if ./node_modules/.bin/wrangler deploy; then
     echo "Live."
     exit 0
   fi
-  [ "$attempt" = 3 ] || { echo "Upload $attempt did not go through. Trying again in a minute."; sleep 60; }
+  [ "$pause" = 0 ] || { echo "The upload did not go through. Trying again in $((pause / 60)) minutes."; sleep "$pause"; }
 done
 echo "Not live: the upload failed three times." >&2
 exit 1
