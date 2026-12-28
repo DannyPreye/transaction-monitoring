@@ -6,8 +6,11 @@
 // Reads the password of the shared logins from .env.live.local and never prints it. If AI is on, it asks one question,
 // for a small part of a cent. The supplied files must be in dataset/ for the import checks.
 import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
+import { extractText, getDocumentProxy } from "unpdf";
 
 // So that it works from any folder.
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
@@ -77,6 +80,19 @@ const openCompany = async (page, name) => {
   return new URL(page.url()).pathname;
 };
 
+/** Presses a button that saves a file, and gives back what is in it. */
+async function saved(page, button) {
+  const [file] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60_000 }),
+    page.getByRole("link", { name: button, exact: true }).click(),
+  ]);
+  return new Uint8Array(await readFile(await file.path()));
+}
+const wordsOf = async (pdf) =>
+  (await extractText(await getDocumentProxy(pdf), { mergePages: true })).text.replace(/\s+/g, " ");
+const partsOf = (workbook) =>
+  Object.fromEntries(Object.entries(unzipSync(workbook)).map(([name, bytes]) => [name, strFromU8(bytes)]));
+
 async function signedIn(who) {
   const page = await (await browser.newContext()).newPage();
   page.setDefaultTimeout(30_000);
@@ -95,7 +111,8 @@ await check("Nothing is shown to someone who is not signed in", async () => {
   const page = await (await browser.newContext()).newPage();
   await page.goto(`${site}/transactions`);
   is(new URL(page.url()).pathname, "/login");
-  is((await page.request.get(`${site}/transactions/export`)).status(), 401);
+  for (const path of ["/transactions/export", "/transactions/excel", "/report/pdf"])
+    is((await page.request.get(site + path)).status(), 401);
   // Only the app's own clock may set off the reading of mailboxes, and only a lead may look into one.
   is((await page.request.post(`${site}/api/mailbox/scheduled`)).status(), 404);
   is((await page.request.post(`${site}/api/mailbox/look`, { headers: { origin: site }, data: {} })).status(), 401);
@@ -131,6 +148,21 @@ if (lead) {
     "/settings",
   ])
     await check(`${path} answers`, async () => is((await lead.request.get(site + path)).status(), 200));
+
+  await check("The report on the portfolio is saved as a PDF with the right totals", async () => {
+    await lead.goto(`${site}/report`);
+    const words = await wordsOf(await saved(lead, "Download PDF"));
+    for (const part of ["Executive summary", "₦238,600,000", "₦244,065,000", "₦17,535,000"])
+      is(words.includes(part) ? part : "not there", part);
+    console.log(`  Its words were written by ${/Written by AI/.test(words) ? "AI" : "fixed rules"}.`);
+  });
+  await check("The transactions are saved as an Excel workbook with all 182 rows and the right totals", async () => {
+    await lead.goto(`${site}/transactions`);
+    const parts = partsOf(await saved(lead, "Export to Excel")),
+      list = parts["xl/worksheets/sheet2.xml"];
+    is(new Set(list.match(/\/transactions\/[0-9a-f-]{36}/g)).size, 182);
+    for (const total of ["238600000", "244065000"]) is(list.includes(`<v>${total}</v>`), true);
+  });
 
   const name = `Live check ${new Date().toISOString().slice(5, 16).replace("T", " ")}`;
   const made = await check("A new portfolio starts empty", async () => {
@@ -208,6 +240,15 @@ if (alpha && horizon)
     is((await alpha.request.get(site + horizon)).status(), 404);
     for (const path of ["/", "/transactions", "/alerts?show=all", "/insights", "/report", "/transactions/export"])
       is(/Horizon|HB0\d\d/.test(await (await alpha.request.get(site + path)).text()), false);
+    is(
+      /Horizon|HB0\d\d/.test(
+        await wordsOf(await (await alpha.request.get(`${site}/report/pdf`)).body().then((b) => new Uint8Array(b))),
+      ),
+      false,
+    );
+    const mine = partsOf(new Uint8Array(await (await alpha.request.get(`${site}/transactions/excel`)).body()));
+    is(/Horizon|HB0\d\d/.test(Object.values(mine).join("")), false);
+    is((await alpha.request.get(`${site}/report/pdf?company=${horizon.split("/").at(-1)}`)).status(), 404);
     await alpha.goto(`${site}/import`);
     is(new URL(alpha.url()).pathname === "/import", false);
   });

@@ -45,6 +45,11 @@ const said = (s: string) =>
   );
 /** Text inside a formula. */
 export const quoted = (s: string) => `"${s.replaceAll('"', '""')}"`;
+/** Text that opens a page of the app. Excel takes at most 255 characters for each part. */
+export const linked = (address: string, text: string): Value =>
+  /^https?:\/\//.test(address) && address.length < 250 && text.length < 250
+    ? { formula: `HYPERLINK(${quoted(address)},${quoted(text)})`, is: text }
+    : text;
 
 /** 1 is A, 27 is AA. */
 export function letters(n: number) {
@@ -203,7 +208,8 @@ export class Sheet {
       tab: string;
       /** Rows that stay in place while the rest scrolls. */ frozen?: number;
       footer: string;
-      /** On paper, everything on one page that stands upright. */ onePage?: boolean;
+      /** On paper, everything on one page. */ onePage?: boolean;
+      /** On paper that stands upright. */ upright?: boolean;
     },
     private readonly file: ReturnType<Zipped["add"]>,
   ) {
@@ -292,7 +298,7 @@ export class Sheet {
       );
     this.write(
       `<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.45" bottom="0.6" header="0.2" footer="0.3"/><pageSetup paperSize="9" orientation="${
-        this.look.onePage ? "portrait" : "landscape"
+        this.look.upright ? "portrait" : "landscape"
       }" fitToWidth="1" fitToHeight="${this.look.onePage ? 1 : 0}"/><headerFooter><oddFooter>${xml(
         // "&" starts a code in a footer, so a real one is written twice.
         `&L&8&K435D6A${this.look.footer.replaceAll("&", "&&").slice(0, 180)}&R&8&K435D6APage &P of &N`,

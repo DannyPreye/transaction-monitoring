@@ -122,6 +122,11 @@ function TableOf({ b, r }: { b: Extract<Block, { is: "table" }>; r: Report }) {
     <figure className="mt-6 first:mt-0">
       <figcaption className="mb-1.5 text-meta font-semibold">
         <Caption kind="Table" no={b.no} title={b.title} />
+        {b.columns.length > 4 && (
+          <span className="block text-xs font-normal text-muted-foreground sm:hidden">
+            Swipe the table to see all {b.columns.length} columns.
+          </span>
+        )}
       </figcaption>
       {/* The keyboard can scroll it too. */}
       <div role="region" aria-label={b.title} tabIndex={0} className="overflow-x-auto rounded-sm">

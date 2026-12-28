@@ -42,6 +42,25 @@ export const S = {
   sumRight: { bold: true, align: "right", line: { top: { style: "thin", color: C.strong } } },
 } satisfies Record<string, Style>;
 
+/** How figures are written. Naira without kobo is easier to read, so kobo are shown only when some amount has them. */
+export const formats = (kobo: boolean) => {
+  const figures = kobo ? "#,##0.00" : "#,##0";
+  return {
+    /** In a table: nothing is a dash. "_O" leaves room at the right as wide as that letter. */
+    table: `${figures}_O;"−"${figures}_O;"–"_O`,
+    balance: `${figures}_O;"−"${figures}_O;0_O`,
+    naira: `"₦"${figures};"−₦"${figures};"₦0"`,
+    change: `"+₦"${figures};"−₦"${figures};"₦0"`,
+    net: `"Net "${figures}_O;"Net −"${figures}_O;"Net 0"_O`,
+    share: "0.0%_O",
+    count: '#,##0_O;#,##0_O;"–"_O',
+    day: "d mmm yyyy",
+    weekday: "ddd d mmm yyyy",
+    month: "mmmm yyyy",
+  };
+};
+export type Formats = ReturnType<typeof formats>;
+
 /** The same look with something changed. Each is made once, so that ten thousand cells share it. */
 const variants = new Map<string, Style>();
 export function like(style: Style, change: Style): Style {

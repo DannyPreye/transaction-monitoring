@@ -169,14 +169,14 @@ the words of each section. The app makes everything else: the key figures, table
 transactions cited, and a last section that states the method, the thresholds and the limits. The page and the PDF are
 made from the same saved report, so they cannot differ.
 
-**The chat** (Haiku 5.5) is on every page. It answers with read-only look-ups, such as "find
-these transactions" or "balance at this moment", remembers the last four questions of the conversation, and knows which
-page is open, so "why was this alert raised?" works. Even its additions go through a calculator in the app.
+**The chat** (Haiku 5.5) is on every page. It answers with read-only look-ups, such as "find these transactions" or
+"balance at this moment", remembers the last four questions of the conversation, and knows which page is open, so "why
+was this alert raised?" works. Even its additions go through a calculator in the app.
 
 How a wrong answer is kept off the page:
 
 1. **It gets finished figures,** never raw messages to add up.
-2. **Insights have a fixed shape,** which is checked when they arrive.
+2. **Insights and reports have a fixed shape,** which is checked when they arrive.
 3. **Every reference must exist,** and every amount, percentage, date and count must be in the records. A figure that
    belongs to one transaction must cite that transaction.
 4. **What fails goes back once, with the reasons.** What still fails is taken out, and the page says so.
@@ -188,8 +188,9 @@ Insights and reports are kept with the figures they were written from, and marke
 same figures are never paid for twice. If AI is off, busy or over its budget, plain words from fixed rules take its
 place, the page and the PDF say so, and nothing else stops working.
 
-**Cost** is limited to $2.50 in total and $1 in 24 hours, with limits for each person. The real cost of every request is
-saved and shown under **Settings**. The provider is told not to keep or train on what is sent.
+**Cost** is limited to $2.50 in total and $1 in 24 hours, with limits for each person. An insight costs about 6 cents, a
+report about 12, and a question a small part of a cent. The real cost of every request is saved and shown under
+**Settings**. The provider is told not to keep or train on what is sent.
 
 These checks prove that a figure is real. They cannot prove that a sentence uses it wisely, so the page asks the reader
 to open the transactions before acting.
@@ -197,8 +198,8 @@ to open the transactions before acting.
 ## 5. Access and security
 
 - **Who sees what is one rule,** in `src/server/access.ts`, used by every query. Leads see every company of their
-  organisation. Analysts see only the companies given to them. This covers pages, search,
-  files to save, alerts, notes and AI.
+  organisation. Analysts see only the companies given to them. This covers pages, search, files
+  to save, alerts, notes and AI.
 - **Another company's address says "not found",** the same as one that does not exist.
 - **Portfolios are apart in the database as well.** A transaction cannot belong to a company of another portfolio. A lead
   can make portfolios of their own, which nobody else can open.
@@ -267,12 +268,13 @@ seconds, and every total was right. A workbook with 10,000 transactions is made 
   program gives the same totals.
 - **The mailbox** is tested against a small mail server made for the tests, which writes down every command it gets. The
   200 emails were also read from a real one (Dovecot): the same figures as from the file, and all 200 still unread.
-- **The report** is read back out of its PDF: every figure, page number and link, for one transaction and for 10,000.
-- **The workbook** is read back too and compared with the records row by row. Microsoft's own validator finds no fault in
-  it, and LibreOffice worked out every formula again with the same results.
-- **Browser tests** go through the brief's workflow, sign-in, people and passwords, a mailbox, the chat, and both files. They check that every
-  page is accessible and fits a computer, a tablet and a phone, and try to reach another company's data. They were also
-  run on the Cloudflare build itself with a full Postgres.
+- **The report** is read back out of its PDF, and its figures, page numbers and links are compared with what they should
+  be. It is also made for a company with one transaction and one with 10,000.
+- **The workbook** is read back too, and compared with the records row by row. Microsoft's own validator found no fault
+  in it, and LibreOffice worked out every formula again with the same results.
+- **Browser tests** go through the brief's workflow, sign-in, people and passwords, a mailbox, the chat, and both files.
+  They check that every page is accessible and fits a computer, a tablet and a phone, and try to reach another company's
+  data. They were also run on the Cloudflare build itself with a full Postgres.
 - **A second program** in Python, `scripts/second_opinion.py`, works out the figures of the supplied emails with none of
   the app's code.
 - **AI** is asked questions with known answers by `scripts/try-ai.ts`.
