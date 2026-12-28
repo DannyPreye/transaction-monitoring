@@ -63,6 +63,22 @@ pnpm dev                     # http://localhost:3300
 
 The AI parts need an `OPENROUTER_API_KEY`. Without one everything else works, and insights come from fixed rules.
 
+## Put it on Cloudflare
+
+You need a Postgres database, and a Cloudflare account on the paid Workers plan.
+
+1. Make a connection to the database and a small store: `wrangler hyperdrive create` and `wrangler kv namespace create`.
+   Put their two ids, your account id and your address in `wrangler.jsonc`, empty `SHARED_LOGINS`, and set `placement`
+   to where your database is. The store holds one note, so that the clock wakes the database only when a mailbox is
+   connected.
+2. Write a file like `.env.local` with the values for the live app, and keep it out of the repository.
+   `pnpm run setup <that file>` makes the tables and the first logins.
+3. Give the app its two secrets: `wrangler secret put BETTER_AUTH_SECRET`, and the same for `OPENROUTER_API_KEY`.
+4. In a clean clone, run `bash scripts/deploy.sh <that file>`. It builds the app, stops if any of those private values is
+   in the build, and puts it live with its half-hourly clock.
+
+Run step 2 again before step 4 whenever the tables have changed. It leaves everything that people recorded alone.
+
 ## Checks
 
 ```bash
