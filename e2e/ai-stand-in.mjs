@@ -172,7 +172,9 @@ createServer((req, res) => {
     else if (last.role === "tool")
       message.content = last.content.includes("can see no company")
         ? "I can only see Alpha Commodities, so I cannot say anything about another company."
-        : "Alpha fell below its minimum because it paid out more than came in for 3 days in a row.\n- The lowest point was ₦395,000 on 26 December [TXN026].\n- It paid ₦987,654 that nobody has a record of.\n- It came back above ₦2,000,000 later [TXN031].";
+        : /came into horizon/i.test(question)
+          ? "In total ₦164,300,000 came into Horizon Trading."
+          : "Alpha fell below its minimum because it paid out more than came in for 3 days in a row.\n- The lowest point was ₦395,000 on 26 December [TXN026].\n- It paid ₦987,654 that nobody has a record of.\n- It came back above ₦2,000,000 later [TXN031].";
     else
       message.tool_calls = [
         {
