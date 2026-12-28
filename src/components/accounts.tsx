@@ -8,7 +8,7 @@ import type { CompanyBooks } from "@/server/books";
 import type { AlertRow } from "@/server/view";
 import { Gauge } from "./gauge";
 import { Icon } from "./icons";
-import { LinkButton, Panel, TIGHT } from "./parts";
+import { Panel, TIGHT } from "./parts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 type Account = CompanyBooks["accounts"][number];
@@ -75,13 +75,13 @@ export function Accounts({
   alerts,
   title,
   own,
-  adds,
+  action,
 }: {
   books: CompanyBooks[];
   alerts: AlertRow[];
   title: string;
   /** On a company's own page, where its name and alerts are there already. */ own?: boolean;
-  /** Shows the way to add another company, for someone who may. */ adds?: boolean;
+  /** What someone who may can add here. */ action?: React.ReactNode;
 }) {
   const outstanding = (b: CompanyBooks) => alerts.filter((a) => a.companyId === b.id && a.status !== "resolved").length;
   return (
@@ -91,13 +91,7 @@ export function Accounts({
       note="Estimated balances are worked out from the transactions. Bank-reported ones are what the bank wrote."
       flush
       under
-      action={
-        adds && (
-          <LinkButton href="/companies/new" icon="plus" variant="outline">
-            Add a company
-          </LinkButton>
-        )
-      }
+      action={action}
     >
       <div className="@max-5xl:hidden">
         <Table className={TIGHT}>

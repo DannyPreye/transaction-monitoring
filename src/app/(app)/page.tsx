@@ -113,7 +113,18 @@ export default async function Dashboard() {
           />
         </div>
         <div className="mt-4 grid grid-cols-1 gap-4">
-          <Accounts books={books} alerts={alerts} title="Company accounts" adds={lead} />
+          <Accounts
+            books={books}
+            alerts={alerts}
+            title="Company accounts"
+            action={
+              lead && (
+                <LinkButton href="/companies/new" icon="plus" variant="outline">
+                  Add a company
+                </LinkButton>
+              )
+            }
+          />
           {insight && <InsightBrief x={insight} companyId={about} />}
           <Panel
             title="Recent transactions"

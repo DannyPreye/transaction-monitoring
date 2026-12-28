@@ -13,7 +13,15 @@ import { count } from "@/lib/money";
 import { openAll } from "@/lib/upload";
 import { openPasted } from "@/lib/paste";
 import { assertLead, Refused, type Viewer } from "./access";
-import { accountHere, addAccount, changeAccount, removeAccount, removeCompany, renameCompany } from "./accounts";
+import {
+  accountHere,
+  addAccount,
+  addCompany,
+  changeAccount,
+  removeAccount,
+  removeCompany,
+  renameCompany,
+} from "./accounts";
 import { addNote, moveAlerts, setLimits, toggleAction } from "./alerts";
 import { auth, requireViewer, signedIn, WORKSPACE } from "./auth";
 import type { FormState } from "./form-state";
@@ -317,13 +325,19 @@ export async function undoHeld(id: string) {
 }
 
 /* ---- Companies, accounts and limits ---- */
-export async function saveAccount(back: string | null, _: FormState, f: FormData) {
+export async function saveCompany(_: FormState, f: FormData) {
   return act(async (db, v) => {
     sameWorkspace(v, f);
-    const { companyId, company, read } = await addAccount(db, v, plain(f));
-    return back === "company"
-      ? { to: `/companies/${companyId}` }
-      : { done: `Account added to ${company}.${read ? ` ${count(read, "notification")} read again.` : ""}` };
+    const said = plain(f),
+      { companyId } = await addCompany(db, v, { ...said, accounts: nested(said).accounts });
+    return { to: `/companies/${companyId}` };
+  });
+}
+export async function saveAccount(_: FormState, f: FormData) {
+  return act(async (db, v) => {
+    sameWorkspace(v, f);
+    const { company, read } = await addAccount(db, v, plain(f));
+    return { done: `Account added to ${company}.${read ? ` ${count(read, "notification")} read again.` : ""}` };
   });
 }
 export async function saveCompanyName(id: string, _: FormState, f: FormData) {

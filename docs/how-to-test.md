@@ -59,8 +59,11 @@ Together: ₦17,535,000 estimated balance, ₦238,600,000 in, ₦244,065,000 out
 
 ## Another company, or other banks
 
-**Dashboard**, **Add a company** asks for its name, bank, last four digits, opening balance and thresholds. Its page then
-opens with a box for the bank's files. The app also accepts:
+**Dashboard**, **Add a company** asks for its name, its bank account and its thresholds. If it has more accounts, at the
+same bank or at others, press **Add another bank account** in the same form, or later under **Account balances** on its
+page. The company's balance, alerts and AI cover all of them together, and each account is shown with its own balance.
+
+Its page then opens with a box for the bank's files. The app also accepts:
 
 - **Emails from any bank** as `.mbox`, `.eml`, a ZIP of them, or a `.csv` with From and Body columns. The words banks
   use for account, amount, type, date, narration, reference and balance are recognised in many layouts, and in sentences.

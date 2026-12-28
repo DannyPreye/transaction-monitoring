@@ -23,7 +23,7 @@ export async function stages(v: Viewer, books: CompanyBooks[], alerts: AlertRow[
   return [
     {
       title: "Add a company",
-      text: "Its name, its bank account and its risk thresholds. You can also skip this and load the bank’s emails first. The app then lists the accounts it finds in them.",
+      text: "Its name, its bank accounts and its risk thresholds. You can also skip this and load the bank’s emails first. The app then lists the accounts it finds in them.",
       href: "/companies/new",
       go: "Add a company",
       done: books.length > 0,

@@ -4,7 +4,15 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { openAll } from "@/lib/upload";
 import { NotFound, Refused, type Viewer } from "@/server/access";
-import { accountHere, addAccount, changeAccount, removeAccount, removeCompany, renameCompany } from "@/server/accounts";
+import {
+  accountHere,
+  addAccount,
+  addCompany,
+  changeAccount,
+  removeAccount,
+  removeCompany,
+  renameCompany,
+} from "@/server/accounts";
 import { addNote } from "@/server/alerts";
 import { booksFor } from "@/server/books";
 import { importFile, importMail } from "@/server/importing";
@@ -104,6 +112,97 @@ describe("adding a company, then loading its data", () => {
     await expect(accountHere(db, other, mine)).rejects.toThrow(NotFound);
     await expect(accountHere(db, analyst, mine)).rejects.toThrow(LEADS);
     await expect(accountHere(db, lead, "not-an-id")).rejects.toThrow(NotFound);
+  });
+});
+
+describe("a company with accounts at two banks", () => {
+  const { companyName, floor, large, companyId, ...first } = NEW,
+    second = { ...first, bankName: "Harbour Bank", last4: "7710", opening: "1,500,000", openedOn: "2027-01-03" },
+    TWO = { companyName, floor, large, accounts: { 0: first, 3: second } };
+  void companyId;
+
+  it("is added in one step, and its balances are added up", async () => {
+    const { companyId: id, company } = await addCompany(db, lead, TWO);
+    expect(company).toBe("Cedar Mills");
+    const empty = await book("Cedar");
+    expect([empty.id, empty.opening / 100, empty.openedOn]).toEqual([id, 6_500_000, "2027-01-01"]);
+    expect(empty.accounts.map((a) => [a.bank, a.last4, a.opening / 100, a.openedOn])).toEqual([
+      ["Meridian Bank", "4821", 5_000_000, "2027-01-01"],
+      ["Harbour Bank", "7710", 1_500_000, "2027-01-03"],
+    ]);
+    const of = (last4: string) => empty.accounts.find((a) => a.last4 === last4)!.id;
+    await load("one.csv", 'Date,Description,Money in,Money out\n02/01/2027,Diesel,,"4,500,000.00"', of("4821"));
+    await load("two.csv", 'Date,Description,Money in,Money out\n04/01/2027,Wages,,"1,200,000.00"', of("7710"));
+    const full = await book("Cedar");
+    // Each payment stays with its own account. The company has what is in both.
+    expect(full.entries.map((e) => [e.about, e.accountId === of("4821"), e.estimate / 100, e.total / 100])).toEqual([
+      ["Diesel", true, 500_000, 2_000_000],
+      ["Wages", false, 300_000, 800_000],
+    ]);
+    // ₦500,000 in one account is no alert while there is ₦2,000,000 in both. ₦800,000 in both is.
+    const low = (await live()).filter((a) => a.companyId === id && a.rule === "low-balance");
+    expect(low).toHaveLength(1);
+    expect(`${low[0].title} ${low[0].why}`).toContain("₦800,000");
+    const said = await db.select({ said: s.activity.summary }).from(s.activity).where(eq(s.activity.companyId, id));
+    expect(said.map((x) => x.said)).toContain(
+      "Added Cedar Mills's Meridian Bank account ending 4821, opening at ₦5,000,000, and Harbour Bank account ending 7710, opening at ₦1,500,000",
+    );
+  });
+
+  it("says beside the right account what is wrong, and then saves none of it", async () => {
+    const wrong = async (raw: unknown) => {
+      const e = await addCompany(db, lead, raw).then(
+        () => null,
+        (x) => x,
+      );
+      return e?.issues?.map((i: { path: string[]; message: string }) => [i.path.join("."), i.message]) ?? e;
+    };
+    const with2 = (change: object) => ({ ...TWO, accounts: { 0: first, 3: { ...second, ...change } } });
+    expect(await wrong(with2({ last4: "77" }))).toEqual([["accounts.3.last4", "Enter the last four digits."]]);
+    expect(await wrong(with2({ bankName: "" }))).toEqual([["accounts.3.bankName", "Enter the bank's name."]]);
+    expect(await wrong(with2({ bank: "Nobody's bank" }))).toEqual([["accounts.3.bank", "Choose a bank."]]);
+    // The same account again, at a bank whose name is written in other capitals.
+    expect(await wrong(with2({ bankName: "MERIDIAN bank", last4: "4821" }))).toEqual([
+      ["accounts.3.last4", "The Meridian Bank account ending 4821 is in this form twice."],
+    ]);
+    expect(await wrong(with2({ bank: "Bank A", last4: "1234" }))).toEqual([
+      ["accounts.3.last4", "The Bank A account ending 1234 already belongs to Alpha Commodities."],
+    ]);
+    expect(await wrong({ ...TWO, companyName: "horizon trading" })).toEqual([
+      ["companyName", "horizon trading is already here. Open it to add another bank account."],
+    ]);
+    expect(await wrong({ ...TWO, accounts: {} })).toEqual([["accounts", "Add its bank account."]]);
+    await expect(addCompany(db, analyst, TWO)).rejects.toThrow(LEADS);
+    // Not even the first account, or its bank.
+    expect((await booksFor(db, lead)).map((b) => b.name)).toEqual(["Alpha Commodities", "Horizon Trading"]);
+    expect(await db.select().from(s.accounts).where(eq(s.accounts.bank, "Meridian Bank"))).toEqual([]);
+  });
+
+  it("reads the notifications that were waiting for either account", async () => {
+    for (const name of ["Alpha", "Horizon"]) await removeCompany(db, lead, (await book(name)).id);
+    expect((await send(...FOUR)).counts).toMatchObject({ posted: 0, held: 4 });
+    const { read } = await addCompany(db, lead, {
+      ...TWO,
+      companyName: "Alpha Group",
+      accounts: {
+        0: { ...first, bank: "Bank A", last4: "1234", opening: "8,000,000", openedOn: "2026-12-21" },
+        1: { ...second, bank: "Bank B", last4: "5678", opening: "15,000,000", openedOn: "2026-12-21" },
+      },
+    });
+    expect(read).toBe(4);
+    const group = await book("Alpha Group");
+    expect(group.entries.map((e) => [e.reference, e.total / 100])).toEqual([
+      ["TXN201", 16_500_000],
+      ["HB201", 16_250_000],
+      ["TXN202", 17_250_000],
+    ]);
+  });
+
+  it("never guesses which account a statement is for", async () => {
+    await addCompany(db, lead, TWO);
+    await expect(load("which.csv", "Date,Description,Money in,Money out\n02/01/2027,Diesel,,100")).rejects.toThrow(
+      "This table does not say which account or which bank its transactions are at. Add a column called Account and one called Bank, or choose its account on the page of its company.",
+    );
   });
 });
 

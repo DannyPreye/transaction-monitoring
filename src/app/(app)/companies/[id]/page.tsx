@@ -1,5 +1,6 @@
 import Link from "@/components/link";
 import { Accounts } from "@/components/accounts";
+import { AddAccount } from "@/components/add-account";
 import { Attention } from "@/components/attention";
 import { CashFlow } from "@/components/cash-flow";
 import { Entries } from "@/components/entries";
@@ -148,7 +149,13 @@ export default async function Company({ params }: { params: Promise<{ id: string
               </div>
               <Attention alerts={mine} company={id} most={5} />
             </div>
-            <Accounts books={[b]} alerts={mine} title="Account balances" own />
+            <Accounts
+              books={[b]}
+              alerts={mine}
+              title="Account balances"
+              own
+              action={lead && <AddAccount to={b} banks={banks} label="Add a bank account" />}
+            />
             <Panel
               title="Liquidity"
               action={

@@ -8,7 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
 /** One notification, as an email or a text message. Its bank only has to be chosen when it does not say who sent it. */
 function PasteForm({ accounts, banks, stay }: { accounts: AccountChoice[]; banks: string[]; stay?: boolean }) {
-  const own = stay ? accounts[0] : undefined,
+  // A company with several accounts is asked which one it is, when the message does not say.
+  const own = stay && accounts.length === 1 ? accounts[0] : undefined,
     [bank, setBank] = useState(own?.bank ?? "");
   return (
     <ActionForm action={pasteNotification} submit="Read it" icon="check" reset>
@@ -21,6 +22,23 @@ function PasteForm({ accounts, banks, stay }: { accounts: AccountChoice[]; banks
         spellCheck={false}
         hint="The whole email with its From line, or the text message just as it came"
       />
+      {stay && accounts.length > 1 && (
+        <TextField
+          as="select"
+          label="Bank account"
+          name="account"
+          defaultValue=""
+          onChange={(e) => setBank(accounts.find((a) => a.id === e.target.value)?.bank ?? bank)}
+          hint="Only needed when the message gives no account number"
+        >
+          <option value="">The message says which one</option>
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.label}
+            </option>
+          ))}
+        </TextField>
+      )}
       <TextField
         as="select"
         label="Bank"

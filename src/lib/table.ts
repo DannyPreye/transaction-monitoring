@@ -149,7 +149,7 @@ export function openTable(text: string, here?: AccountHere): MailFile & { listed
     lacks = (["account", "bank"] as const).filter((c) => !all_(c).length && !top[c]);
   if (lacks.length)
     throw new BadFile(
-      `This table does not say ${lacks.map((c) => (c === "bank" ? "which bank" : "which account")).join(" or ")} its transactions are at. Add a column called ${lacks.map((c) => (c === "bank" ? "Bank" : "Account")).join(" and one called ")}, or load it from the company’s own page.`,
+      `This table does not say ${lacks.map((c) => (c === "bank" ? "which bank" : "which account")).join(" or ")} its transactions are at. Add a column called ${lacks.map((c) => (c === "bank" ? "Bank" : "Account")).join(" and one called ")}, or choose its account on the page of its company.`,
     );
 
   const signed = !all_("kind").length && !all_("moneyIn").length && !all_("moneyOut").length,

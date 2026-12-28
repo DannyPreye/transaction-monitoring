@@ -220,6 +220,8 @@ to open the transactions before acting.
 
 - An opening balance is for the start of its day. A transaction from before that waits for a person.
 - "Below" and "above" are strict. A figure exactly on the threshold raises nothing.
+- A company can have accounts at several banks. Its balance, thresholds, alerts and AI cover all of them together, and
+  each account is also shown with its own balance. The app never guesses which one a statement is for.
 - One bank reference on one account is one payment. The same reference on two accounts is two.
 - The bank's own email counts for more than a forwarded copy, even if the copy arrives first.
 - "Warehouse rent" is a purpose and not a name. The app says so, and does not invent a counterparty.

@@ -70,6 +70,8 @@ export default async function Import({ searchParams }: { searchParams: Promise<Q
     ]),
     // Accounts that a sender who can never be a bank writes about are for the review page.
     refused = new Set(missing.senders.filter((s) => s.refused).map((s) => s.domain)),
+    // Which account a statement is for is only clear when the company has one.
+    theirs = books.find((b) => b.id === company)?.accounts ?? [],
     fresh = missing.accounts.filter((a) => a.bank || (a.domain && !refused.has(a.domain))).length;
   return (
     <Page>
@@ -88,7 +90,7 @@ export default async function Import({ searchParams }: { searchParams: Promise<Q
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <Loader
             banks={banks.map((b) => b.name)}
-            chosen={books.find((b) => b.id === company)?.accounts[0]?.id}
+            chosen={theirs.length === 1 ? theirs[0].id : undefined}
             accounts={books.flatMap((b) =>
               b.accounts.map((a) => ({
                 id: a.id,

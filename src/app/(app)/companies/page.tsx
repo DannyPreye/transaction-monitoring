@@ -61,8 +61,8 @@ export default async function Companies() {
               )
             }
           >
-            Add one with its bank account and thresholds. Or load the bank’s files first, and the app lists the accounts
-            it finds in them for you to confirm.
+            Add one with its bank accounts and thresholds. Or load the bank’s files first, and the app lists the
+            accounts it finds in them for you to confirm.
           </Nothing>
         </Panel>
       )}

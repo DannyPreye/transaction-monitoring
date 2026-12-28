@@ -99,6 +99,61 @@ test("what was set up wrongly can be corrected", async () => {
   ).toBeVisible();
 });
 
+test("a company with accounts at two banks is added in one step", async () => {
+  await newPortfolio(page, "Two banks");
+  await menu(page).getByRole("link", { name: "Add a company" }).click();
+  await page.getByLabel("Company name").fill("Baobab Foods");
+  await page.getByLabel("Bank", { exact: true }).fill("Meridian Bank");
+  await page.getByLabel("Last four digits of the account").fill("4821");
+  await page.getByLabel("Opening balance").fill("5,000,000");
+  await page.getByLabel("At the start of").fill("2027-01-01");
+  await page.getByLabel("Minimum liquidity threshold").fill("1,000,000");
+  const another = page.getByRole("button", { name: "Add another bank account" }),
+    account = (n: number) => page.getByRole("group", { name: `Bank account ${n}` });
+  await another.click();
+  await another.click();
+  await expect(account(3).getByLabel("Bank", { exact: true })).toBeFocused();
+  await account(3).getByLabel("Last four digits of the account").fill("7710");
+  // What was typed for the third stays with it when the second is taken out.
+  await page.getByRole("button", { name: "Take out bank account 2" }).click();
+  await expect(account(3)).toHaveCount(0);
+  await expect(account(1).getByLabel("Last four digits of the account")).toHaveValue("4821");
+  await expect(account(2).getByLabel("Last four digits of the account")).toHaveValue("7710");
+  await expect(account(2).getByLabel("At the start of")).toHaveValue("2027-01-01");
+  await account(2).getByLabel("Opening balance").fill("1,500,000");
+  await page.getByRole("button", { name: "Add the company" }).click();
+  await expect(page.getByText("Check the answer marked in red.")).toBeVisible();
+  await expect(account(2).getByText("Enter the bank's name.")).toBeVisible();
+  await account(2).getByLabel("Bank", { exact: true }).fill("Harbour Bank");
+  await page.getByRole("button", { name: "Add the company" }).click();
+  await expect(heading("Baobab Foods")).toBeVisible();
+  await expect(page.getByText("It starts with ₦6,500,000 on 1 Jan 2027.")).toBeVisible();
+
+  // A statement that names no account is only counted once somebody says which one it is for.
+  const wages = csv("harbour.csv", "Date,Description,Money in,Money out", '04/01/2027,Wages,,"1,200,000.00"'),
+    files = page.getByLabel("Choose files to import");
+  await files.setInputFiles(wages);
+  await expect(page.getByText(/^This table does not say which account or which bank/)).toBeVisible();
+  await page.getByLabel("For a statement that does not name its account").selectOption("Harbour Bank ••7710");
+  await files.setInputFiles([]);
+  await files.setInputFiles(wages);
+  await expect(figure(page, "Estimated balance")).toHaveText("₦5,300,000");
+  // Each account keeps its own balance, in the order they were typed in.
+  const balances = page.locator("#accounts li");
+  await expect(balances).toContainText(/Meridian Bank ••4821\s*₦5,000,000[\s\S]*Harbour Bank ••7710\s*₦300,000/);
+
+  // One more is added where its balances are.
+  await page.locator("#accounts").getByRole("button", { name: "Add a bank account" }).click();
+  const panel = page.getByRole("dialog", { name: "Add a bank account to Baobab Foods" });
+  await panel.getByLabel("Bank", { exact: true }).selectOption("Meridian Bank");
+  await panel.getByLabel("Last four digits of the account").fill("9034");
+  await panel.getByLabel("Opening balance").fill("700,000");
+  await panel.getByRole("button", { name: "Add the account" }).click();
+  await expect(page.getByText("Account added to Baobab Foods.")).toBeVisible();
+  await expect(figure(page, "Estimated balance")).toHaveText("₦6,000,000");
+  await expect(balances).toContainText(/Harbour Bank ••7710\s*₦300,000[\s\S]*Meridian Bank ••9034\s*₦700,000/);
+});
+
 test("a portfolio of three other companies loads from one ZIP, with the totals a separate program gives", async () => {
   await newPortfolio(page, "Three other companies");
   await page.goto("/import");

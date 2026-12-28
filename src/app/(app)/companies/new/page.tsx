@@ -9,7 +9,7 @@ import { myBanks } from "@/server/view";
 export const metadata = { title: "Add a company" };
 
 const NEXT = [
-  ["Add the company", "Its name, where it banks and when to raise an alert."],
+  ["Add the company", "Its name, its bank accounts and when to raise an alert."],
   ["Load its transactions", "Its page opens with a box for the bank’s emails or a statement."],
   ["See where it stands", "Balances, cash flow, risk alerts and AI insights fill in from that file."],
 ];

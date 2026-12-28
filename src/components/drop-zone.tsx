@@ -85,12 +85,8 @@ export function DropZone({
         accounts.length > 0 && (
           <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-meta text-muted-foreground">
             For a statement that does not name its account:
-            <NativeSelect
-              name="account"
-              defaultValue={chosen ?? (stay ? accounts[0].id : "")}
-              className="w-auto max-w-full"
-            >
-              {!stay && <option value="">Choose the account</option>}
+            <NativeSelect name="account" defaultValue={chosen ?? ""} className="w-auto max-w-full">
+              <option value="">Choose the account</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}

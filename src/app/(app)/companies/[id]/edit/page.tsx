@@ -1,9 +1,8 @@
-import { AccountForm } from "@/components/account-form";
+import { AddAccount } from "@/components/add-account";
 import { NameForm, RemoveAccount, RemoveCompany, StartForm } from "@/components/company-edit";
 import { LimitsForm } from "@/components/limits-form";
 import { Page } from "@/components/page";
 import { PageHead, Panel } from "@/components/parts";
-import { SidePanel } from "@/components/side-panel";
 import { bankName } from "@/lib/banks";
 import { count } from "@/lib/money";
 import { requireLead } from "@/server/auth";
@@ -22,16 +21,7 @@ export default async function EditCompany({ params }: { params: Promise<{ id: st
       <PageHead
         title={`Edit ${b.name}`}
         back={{ href: `/companies/${id}`, label: b.name }}
-        actions={
-          <SidePanel
-            label="Add another bank account"
-            icon="plus"
-            title={`Add a bank account to ${b.name}`}
-            intro="Notifications that were waiting for this account are read as soon as it is added."
-          >
-            <AccountForm companies={[]} company={id} banks={banks.map((x) => x.name)} openedOn={b.openedOn} />
-          </SidePanel>
-        }
+        actions={<AddAccount to={b} banks={banks} label="Add another bank account" variant="default" />}
       />
       <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="grid grid-cols-1 gap-4">

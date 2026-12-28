@@ -19,37 +19,53 @@ const companyName = z
   .trim()
   .min(1, "Enter the company's name.")
   .max(120, "Use 120 characters or fewer.");
-export const accountInput = z
-  .object({
+/** One bank account, as a form gives it. */
+const bankAccount = z.object({
+  /** A bank that is here, or "new". */ bank: z.string("Choose a bank.").min(1, "Choose a bank."),
+  bankName: z.string().optional(),
+  bankFrom: z.string().optional(),
+  last4: z
+    .string("Enter four digits.")
+    .trim()
+    .regex(/^\d{4}$/, "Enter the last four digits."),
+  opening: openingInput,
+  openedOn: z.iso.date("Choose a date."),
+});
+type BankAccount = z.infer<typeof bankAccount>;
+function checkBank(x: BankAccount, ctx: z.RefinementCtx) {
+  if (x.bank !== "new") return;
+  for (const [name, check] of [
+    ["bankName", bankNameInput],
+    // Nobody has to know it. The app asks when the first email comes in, and tables need none.
+    ...(x.bankFrom?.trim() ? [["bankFrom", domainInput] as const] : []),
+  ] as const) {
+    const wrong = check.safeParse(x[name]).error?.issues[0].message;
+    if (wrong) ctx.addIssue({ code: "custom", path: [name], message: wrong });
+  }
+}
+export const accountInput = bankAccount
+  .extend({
     /** An existing company, or "new". */ companyId: z.string("Choose a company."),
     companyName: z.string().trim().max(120, "Use 120 characters or fewer.").optional(),
-    /** A bank that is here, or "new". */ bank: z.string("Choose a bank.").min(1, "Choose a bank."),
-    bankName: z.string().optional(),
-    bankFrom: z.string().optional(),
-    last4: z
-      .string("Enter four digits.")
-      .trim()
-      .regex(/^\d{4}$/, "Enter the last four digits."),
-    opening: openingInput,
-    openedOn: z.iso.date("Choose a date."),
     floor: limitInput,
     large: limitInput,
   })
   .superRefine((x, ctx) => {
-    if (x.bank === "new")
-      for (const [name, check] of [
-        ["bankName", bankNameInput],
-        // Nobody has to know it. The app asks when the first email comes in, and tables need none.
-        ...(x.bankFrom?.trim() ? [["bankFrom", domainInput] as const] : []),
-      ] as const) {
-        const wrong = check.safeParse(x[name]).error?.issues[0].message;
-        if (wrong) ctx.addIssue({ code: "custom", path: [name], message: wrong });
-      }
+    checkBank(x, ctx);
     if (x.companyId !== "new") {
       if (!isId(x.companyId)) ctx.addIssue({ code: "custom", path: ["companyId"], message: "Choose a company." });
     } else if (!x.companyName)
       ctx.addIssue({ code: "custom", path: ["companyName"], message: "Enter the company's name." });
   });
+export const companyInput = z.object({
+  companyName,
+  /** By their place in the form, so that what is wrong shows beside the right one. */
+  accounts: z
+    .record(z.string(), bankAccount.superRefine(checkBank))
+    .refine((all) => Object.keys(all).length > 0, "Add its bank account."),
+  floor: limitInput,
+  large: limitInput,
+});
 
 /** The company with this name, in any capitals. */
 export async function companyNamed(tx: Db, institutionId: string, name: string) {
@@ -68,56 +84,97 @@ export async function ownerOf(tx: Db, institutionId: string, bank: string, last4
     .where(and(eq(s.accounts.institutionId, institutionId), eq(s.accounts.bank, bank), eq(s.accounts.last4, last4)));
   return taken ?? null;
 }
-const wrong = (field: string, message: string) =>
-  new z.ZodError([{ code: "custom", path: [field], message, input: undefined }]);
+const wrong = (field: string | string[], message: string) =>
+  new z.ZodError([{ code: "custom", path: [field].flat(), message, input: undefined }]);
 
-/** Adds a bank account, with a new company or bank if needed, then reads the emails that were waiting for it again. */
-export async function addAccount(db: Db, v: Viewer, raw: unknown) {
-  assertLead(v);
-  const x = accountInput.parse(raw);
-  return together(db, async (tx) => {
-    const house = await lock(tx, v.institutionId);
-    let bank = x.bank;
-    if (bank === "new") {
-      const name = bankNameInput.parse(x.bankName);
-      bank = x.bankFrom?.trim()
-        ? await addBank(tx, house, name, domainInput.parse(x.bankFrom))
-        : await nameHere(tx, house.id, name);
-    } else if (!(await banksFor(tx, house.id)).some((b) => b.name === bank)) throw wrong("bank", "Choose a bank.");
-    const taken = await ownerOf(tx, v.institutionId, bank, x.last4);
+type House = Awaited<ReturnType<typeof lock>>;
+/** Which bank an account is at. One that is new here is remembered, with its address if that was given. */
+async function bankFor(tx: Db, house: House, x: BankAccount, at: string[]) {
+  if (x.bank === "new") {
+    const name = bankNameInput.parse(x.bankName);
+    return x.bankFrom?.trim() ? addBank(tx, house, name, domainInput.parse(x.bankFrom)) : nameHere(tx, house.id, name);
+  }
+  if (!(await banksFor(tx, house.id)).some((b) => b.name === x.bank)) throw wrong([...at, "bank"], "Choose a bank.");
+  return x.bank;
+}
+async function newCompany(tx: Db, house: House, name: string, { floor, large }: { floor: unknown; large: unknown }) {
+  if (await companyNamed(tx, house.id, name))
+    throw wrong("companyName", `${name} is already here. Open it to add another bank account.`);
+  const [made] = await tx
+    .insert(s.companies)
+    .values({ institutionId: house.id, name, limits: limitsSchema.parse({ floor, large }) })
+    .returning({ id: s.companies.id, name: s.companies.name });
+  return made;
+}
+/**
+ * Gives a company its bank accounts, then reads the emails that were waiting for them again. `at` is where each one is
+ * in the form, so that a problem shows beside it.
+ */
+async function giveAccounts(
+  tx: Db,
+  v: Viewer,
+  house: House,
+  company: { id: string; name: string },
+  accounts: { x: BankAccount; at: string[] }[],
+) {
+  const added = new Map<string, string>();
+  for (const [i, { x, at }] of accounts.entries()) {
+    const bank = await bankFor(tx, house, x, at),
+      name = `${bankName(bank)} account ending ${x.last4}`,
+      taken = await ownerOf(tx, house.id, bank, x.last4);
     if (taken)
-      throw wrong("last4", `The ${bankName(bank)} account ending ${x.last4} already belongs to ${taken.name}.`);
-    let company: { id: string; name: string };
-    if (x.companyId === "new") {
-      if (await companyNamed(tx, v.institutionId, x.companyName!))
-        throw wrong("companyName", `${x.companyName} is already here. Open it to add another bank account.`);
-      [company] = await tx
-        .insert(s.companies)
-        .values({
-          institutionId: v.institutionId,
-          name: x.companyName!,
-          limits: limitsSchema.parse({ floor: x.floor, large: x.large }),
-        })
-        .returning({ id: s.companies.id, name: s.companies.name });
-    } else company = await companyFor(tx, v, x.companyId);
+      throw wrong(
+        [...at, "last4"],
+        added.has(name) ? `The ${name} is in this form twice.` : `The ${name} already belongs to ${taken.name}.`,
+      );
     await tx.insert(s.accounts).values({
-      institutionId: v.institutionId,
+      institutionId: house.id,
       companyId: company.id,
       bank,
       last4: x.last4,
       opening: x.opening,
       openedOn: x.openedOn,
+      // Pages list them in the order they were typed in.
+      createdAt: sql`now() + ${i}::int * interval '1 millisecond'`,
     });
-    const { read, companies } = await readAgain(tx, house);
-    await refreshAlerts(tx, [...new Set([company.id, ...companies])]);
-    await record(
+    added.set(name, `${name}, opening at ${naira(x.opening)}`);
+  }
+  const { read, companies } = await readAgain(tx, house);
+  await refreshAlerts(tx, [...new Set([company.id, ...companies])]);
+  await record(
+    tx,
+    v,
+    "account",
+    `Added ${company.name}'s ${[...added.values()].join(", and ")}${read ? `. ${many(read, "notification")} read again` : ""}`,
+    company.id,
+  );
+  return { companyId: company.id, company: company.name, read };
+}
+
+/** Adds a bank account, for a company that is here or for a new one. */
+export async function addAccount(db: Db, v: Viewer, raw: unknown) {
+  assertLead(v);
+  const x = accountInput.parse(raw);
+  return together(db, async (tx) => {
+    const house = await lock(tx, v.institutionId),
+      company =
+        x.companyId === "new" ? await newCompany(tx, house, x.companyName!, x) : await companyFor(tx, v, x.companyId);
+    return giveAccounts(tx, v, house, company, [{ x, at: [] }]);
+  });
+}
+/** Adds a company with every bank account it has, at one bank or at several. All of it is saved, or none of it is. */
+export async function addCompany(db: Db, v: Viewer, raw: unknown) {
+  assertLead(v);
+  const x = companyInput.parse(raw);
+  return together(db, async (tx) => {
+    const house = await lock(tx, v.institutionId);
+    return giveAccounts(
       tx,
       v,
-      "account",
-      `Added ${company.name}'s ${bankName(bank)} account ending ${x.last4}, opening at ${naira(x.opening)}${read ? `. ${many(read, "notification")} read again` : ""}`,
-      company.id,
+      house,
+      await newCompany(tx, house, x.companyName, x),
+      Object.entries(x.accounts).map(([n, account]) => ({ x: account, at: ["accounts", n] })),
     );
-    return { companyId: company.id, company: company.name, read };
   });
 }
 

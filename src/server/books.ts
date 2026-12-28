@@ -24,7 +24,8 @@ async function load(db: Db, where: SQL | undefined): Promise<CompanyBooks[]> {
       .select()
       .from(s.accounts)
       .where(inArray(s.accounts.companyId, ids))
-      .orderBy(asc(s.accounts.createdAt)),
+      // Several that were found in the emails can be added in one step, and then have one time.
+      .orderBy(asc(s.accounts.createdAt), asc(s.accounts.bank), asc(s.accounts.last4)),
     rows = await db
       .select({
         id: s.transactions.id,
