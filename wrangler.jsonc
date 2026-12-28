@@ -14,6 +14,8 @@
   "limits": { "cpu_ms": 60000 },
   // Has connected mailboxes read every half hour, also when nobody has the app open.
   "triggers": { "crons": ["*/30 * * * *"] },
+  // Holds one note: that there are mailboxes to read. Without it the clock lets the database sleep. See src/lib/clock.ts.
+  "kv_namespaces": [{ "binding": "NOTES", "id": "3c1b1503afba45aab659f89eae8daba8" }],
   "observability": { "enabled": true },
   // Each version would otherwise get an address of its own, where old code keeps running on today's records.
   "preview_urls": false,
@@ -21,6 +23,6 @@
   "vars": {
     "BETTER_AUTH_URL": "https://transaction-monitoring.olawoyindaniel15.workers.dev",
     // Logins that were given to several people. Nobody can change their password or remove a company with them.
-    "SHARED_LOGINS": "lead@bas-finance.example,alpha@bas-finance.example"
-  }
+    "SHARED_LOGINS": "lead@bas-finance.example,alpha@bas-finance.example",
+  },
 }

@@ -1,7 +1,13 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 type Here = {
-  env: { HYPERDRIVE?: { connectionString: string } };
+  env: {
+    HYPERDRIVE?: { connectionString: string };
+    /** Cloudflare's own small store. */ NOTES?: {
+      put(name: string, text: string): Promise<void>;
+      delete(name: string): Promise<void>;
+    };
+  };
   ctx: { waitUntil(work: Promise<unknown>): void };
 };
 /** What Cloudflare gives the app for the request it is answering. Nothing when the app runs anywhere else. */

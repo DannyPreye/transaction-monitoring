@@ -1,4 +1,10 @@
 /**
+ * There is a note with this name for as long as there may be mailboxes to read. The clock looks for it before it asks the
+ * database, which then stays asleep, and costs nothing, while no mailbox is connected.
+ */
+export const NOTE = "mailboxes to read";
+
+/**
  * What the app's own clock shows to be let in. It is made from the app's secret, so only the app can make it, and the
  * secret cannot be worked out from it.
  */

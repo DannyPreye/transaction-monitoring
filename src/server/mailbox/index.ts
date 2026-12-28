@@ -22,6 +22,7 @@ import { assertLead, isId, NotFound, Refused, type Viewer } from "../access";
 import { banksFor, notABank } from "../banks";
 import { needsAccounts, noCounts, summed, takeIn, type Counts } from "../importing";
 import { chunks, lock, record, together, type Actor } from "../store";
+import { tellClock } from "./clock";
 import { seal, unseal } from "./seal";
 import { dial } from "./wire";
 
@@ -271,7 +272,7 @@ export async function connectMailbox(db: Db, v: Viewer, raw: unknown) {
     connectedBy: v.userId,
     connectedAt: new Date(),
   };
-  return together(db, async (tx) => {
+  const id = await together(db, async (tx) => {
     await lock(tx, v.institutionId);
     const here = await tx
         .select({ id: s.mailboxes.id, address: s.mailboxes.address, folder: s.mailboxes.folder })
@@ -287,6 +288,8 @@ export async function connectMailbox(db: Db, v: Viewer, raw: unknown) {
     await record(tx, v, "mailbox", `Connected the mailbox ${t.address}: ${whatItReads(values)}`);
     return id;
   });
+  await tellClock(true);
+  return id;
 }
 
 /* ---- Reading ---- */
@@ -461,11 +464,14 @@ export async function newsOf(db: Db, v: Viewer, r: Read): Promise<MailNews> {
   };
 }
 
+/** Not the ones that somebody paused, or that have to be connected again first. */
+const readable = and(isNull(s.mailboxes.pausedAt), eq(s.mailboxes.stopped, false));
+export const anyToRead = async (db: Db) =>
+  (await db.select({ id: s.mailboxes.id }).from(s.mailboxes).where(readable).limit(1)).length > 0;
 /** Mailboxes to read now, the ones that have waited longest first. */
 const due = (since: Date, institutionId?: string) =>
   and(
-    isNull(s.mailboxes.pausedAt),
-    eq(s.mailboxes.stopped, false),
+    readable,
     or(isNull(s.mailboxes.checkedAt), lt(s.mailboxes.checkedAt, since)),
     institutionId ? eq(s.mailboxes.institutionId, institutionId) : undefined,
   );
@@ -541,7 +547,7 @@ async function mailboxHere(tx: Db, v: Viewer, id: unknown) {
 }
 /** Stops reading a mailbox for now, or goes on with it. */
 export async function pauseMailbox(db: Db, v: Viewer, id: unknown, on: boolean) {
-  return together(db, async (tx) => {
+  const address = await together(db, async (tx) => {
     const m = await mailboxHere(tx, v, id);
     await tx
       .update(s.mailboxes)
@@ -550,6 +556,8 @@ export async function pauseMailbox(db: Db, v: Viewer, id: unknown, on: boolean) 
     await record(tx, v, "mailbox", `${on ? "Paused" : "Went on with"} the mailbox ${m.address}`);
     return m.address;
   });
+  if (!on) await tellClock(true);
+  return address;
 }
 /** Forgets a mailbox and its password. What was read from it stays, because the figures rest on it. */
 export async function disconnectMailbox(db: Db, v: Viewer, id: unknown) {

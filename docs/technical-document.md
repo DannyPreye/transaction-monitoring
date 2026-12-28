@@ -93,6 +93,7 @@ transaction shows the message it came from, with the words that were read marked
 **From a mailbox.** A lead connects one with its address and an app password, sees who writes there, and ticks the
 senders that may be read. Its emails then go through the seven steps above, so the same email from a file and from the
 mailbox counts once. A clock on Cloudflare has new ones read every half hour, and an open page does every ten minutes.
+While no mailbox is connected, the clock leaves the database asleep.
 
 - The app speaks IMAP, the common language of mail servers, so it works with Gmail, Yahoo, iCloud and most company mail.
   It opens folders for reading only and has no command that could change, move, delete or send anything.

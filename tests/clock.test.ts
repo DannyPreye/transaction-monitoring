@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as s from "@/db/schema";
-import { clockKey } from "@/lib/clock-key";
-import { connectMailbox, lookInside } from "@/server/mailbox";
+import { clockKey, NOTE } from "@/lib/clock";
+import { connectMailbox, disconnectMailbox, lookInside, pauseMailbox } from "@/server/mailbox";
 import { letters, mailServer, type MailServer } from "./mail-server";
 import { alertA, mailbox, world } from "./world";
 
 vi.mock("server-only", () => ({}));
+/** Cloudflare's small store, where a test puts one. */
+const here = vi.hoisted(() => ({ notes: null as { put: unknown; delete: unknown } | null }));
+vi.mock("@/lib/cloudflare", async (real) => ({
+  ...(await real<typeof import("@/lib/cloudflare")>()),
+  cloudflare: () => here.notes && { env: { NOTES: here.notes }, ctx: { waitUntil() {} } },
+}));
 const SECRET = "a secret for the tests only, long enough to be one",
   ADDRESS = "alerts@company.example",
   ask = async (authorization?: string) => {
@@ -17,21 +23,24 @@ const SECRET = "a secret for the tests only, long enough to be one",
       }),
     );
   };
-let server: MailServer, db: Awaited<ReturnType<typeof world>>["db"];
+let server: MailServer, id: string, connect: () => Promise<string>;
+let db: Awaited<ReturnType<typeof world>>["db"], lead: Awaited<ReturnType<typeof world>>["lead"];
 beforeEach(async () => {
-  const made = await world();
-  db = made.db;
+  ({ db, lead } = await world());
   server = await mailServer({ address: ADDRESS, password: "right" });
   vi.stubEnv("MAILBOX_TEST_SERVER", `mail.company.example 127.0.0.1 ${server.port}`);
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
   vi.stubGlobal("__waterlineDb", Promise.resolve(db));
-  const { ticket } = await lookInside(db, made.lead, {
-    address: ADDRESS,
-    password: "right",
-    provider: "other",
-    server: "mail.company.example",
-  });
-  await connectMailbox(db, made.lead, { ticket, everyone: true, senders: [] });
+  connect = async () => {
+    const { ticket } = await lookInside(db, lead, {
+      address: ADDRESS,
+      password: "right",
+      provider: "other",
+      server: "mail.company.example",
+    });
+    return connectMailbox(db, lead, { ticket, everyone: true, senders: [] });
+  };
+  id = await connect();
   server.deliver(
     letters(
       mailbox({
@@ -44,8 +53,10 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await server.close();
+  here.notes = null;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("the app's own clock", () => {
@@ -79,6 +90,46 @@ describe("the app's own clock", () => {
     ]);
     // Read a moment ago, so not again.
     expect(await (await ask(`Bearer ${key}`)).json()).toEqual({ mailboxes: 0, emails: 0, failed: 0 });
+  });
+  it("finds a note for as long as there is a mailbox to read, so the database can sleep without one", async () => {
+    const notes = new Map<string, string>(),
+      asked = async () => (await ask(`Bearer ${await clockKey(SECRET)}`)).status;
+    here.notes = {
+      put: async (name: string, text: string) => void notes.set(name, text),
+      delete: async (name: string) => void notes.delete(name),
+    };
+    await connect();
+    expect([...notes.keys()]).toEqual([NOTE]);
+    expect(await asked()).toBe(200);
+    expect(notes.size).toBe(1);
+    // Paused, disconnected, or with a password that is wrong: nothing to come back for.
+    await pauseMailbox(db, lead, id, true);
+    expect(await asked()).toBe(200);
+    expect(notes.size).toBe(0);
+    await pauseMailbox(db, lead, id, false);
+    expect(notes.size).toBe(1);
+    server.password = "changed";
+    await db.update(s.mailboxes).set({ checkedAt: null });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await asked()).toBe(200);
+    expect(notes.size).toBe(0);
+    server.password = "right";
+    await connect();
+    expect(notes.size).toBe(1);
+    await disconnectMailbox(db, lead, id);
+    expect(await asked()).toBe(200);
+    expect(notes.size).toBe(0);
+  });
+  it("is no reason for a mailbox not to be connected when the note cannot be left", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    here.notes = {
+      put: async () => {
+        throw new Error("the store is down");
+      },
+      delete: async () => {},
+    };
+    expect(await connect()).toBe(id);
+    expect(log).toHaveBeenCalledTimes(1);
   });
   it("lets nobody in when the app has no secret", async () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "");
