@@ -10,7 +10,7 @@ import type { Entry } from "@/lib/ledger";
 import { count, naira, nairaShort, parseAmount, percent, type Kobo } from "@/lib/money";
 import { who } from "@/lib/rules";
 import { dayOf, dayShort, momentShort, parseBankTime } from "@/lib/time";
-import { cashNow, shortName, STATUS } from "@/lib/words";
+import { cashNow, LEVEL, shortName, STATUS } from "@/lib/words";
 import type { CompanyBooks } from "../books";
 import type { AlertRow } from "../view";
 import type { Tool } from "./openrouter";
@@ -148,7 +148,10 @@ export function lookups(books: CompanyBooks[], waiting: Waiting, alerts: Handled
         return company && !pick(company).length ? unknown(company) : nothing("There are no transactions yet.");
       const all = list.map((b) => companyFacts(b, names, true));
       return {
-        text: all.map((x) => x.text).join("\n\n=====\n\n"),
+        text: all
+          .map((x) => x.text)
+          .join("\n\n=====\n\n")
+          .replaceAll("[critical]", `[${LEVEL.critical.toLowerCase()}]`),
         known: merge(...all.map((x) => x.known)),
         step: {
           say: `Read the figures of ${list.map((b) => shortName(b.name)).join(" and ")}`,
@@ -278,7 +281,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting, alerts: Handled
           ...shown.map((a) => {
             const refs = behind(a).map(([name]) => name);
             return [
-              `- [${a.severity}, ${STATUS[a.status].toLowerCase()}] ${oneLine(list.find((b) => b.id === a.companyId)!.name)}, ${momentShort(a.startedAt)}: ${oneLine(a.title)}. ${oneLine(a.why, 300)}${refs.length ? ` Transactions: ${refs.slice(0, 6).join(", ")}${refs.length > 6 ? ` and ${refs.length - 6} more` : ""}` : ""}`,
+              `- [${LEVEL[a.severity].toLowerCase()}, ${STATUS[a.status].toLowerCase()}] ${oneLine(list.find((b) => b.id === a.companyId)!.name)}, ${momentShort(a.startedAt)}: ${oneLine(a.title)}. ${oneLine(a.why, 300)}${refs.length ? ` Transactions: ${refs.slice(0, 6).join(", ")}${refs.length > 6 ? ` and ${refs.length - 6} more` : ""}` : ""}`,
               ...a.notes
                 .slice(0, 3)
                 .map(

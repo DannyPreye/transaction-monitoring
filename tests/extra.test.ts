@@ -232,10 +232,12 @@ describe("held emails", () => {
     const [e] = await held(),
       b = await book(),
       account = b.accounts[0].id;
-    expect(evidence(b.entries, account, new Date(e.parts.occurredAt!), "debit")).toMatchObject({
-      say: "moved",
-      amount: 30_000_000,
-    });
+    const says = (amount: number | null) =>
+      evidence(b.entries, account, new Date(e.parts.occurredAt!), { kind: "debit", amount });
+    expect(says(null)).toMatchObject({ say: "moved", amount: 30_000_000 });
+    expect(says(30_000_000)).toMatchObject({ say: "moved" });
+    // The bank did give a balance, but it bears out neither answer.
+    expect(says(25_000_000)).toMatchObject({ say: "neither", next: { reference: "TXN302" } });
     const good = {
       accountId: account,
       kind: "debit",
@@ -319,9 +321,9 @@ describe("held emails", () => {
       },
     );
     const b = await book();
-    expect(evidence(b.entries, b.accounts[0].id, new Date("2027-01-02T08:00:00Z"), "debit")).toMatchObject({
-      say: "no-movement",
-    });
+    expect(
+      evidence(b.entries, b.accounts[0].id, new Date("2027-01-02T08:00:00Z"), { kind: "debit", amount: null }),
+    ).toMatchObject({ say: "no-movement" });
     const [e] = await held();
     await dismissHeld(db, lead, e.id, { why: "The next balance matches" });
     expect(await held()).toEqual([]);

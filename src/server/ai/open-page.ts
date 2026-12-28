@@ -1,7 +1,7 @@
 import type { Known } from "@/lib/ai-check";
 import { behindAlerts, entryLine, oneLine, own, type Names } from "@/lib/facts";
 import { figuresIn } from "@/lib/figures";
-import { STATUS } from "@/lib/words";
+import { LEVEL, STATUS } from "@/lib/words";
 import type { CompanyBooks } from "../books";
 import type { AlertRow } from "../view";
 
@@ -19,7 +19,7 @@ export function openPage(path: string, books: CompanyBooks[], alerts: AlertRow[]
       b = books.find((x) => x.id === a?.companyId);
     if (!a || !b) return null;
     const behind = behindAlerts(b, names)(a.key),
-      head = `A risk alert of ${oneLine(b.name)}, which is what "this alert" and "this company" mean: [${a.severity}] ${oneLine(a.title)}. ${oneLine(a.why, 400)} (${a.facts.map((f) => `${f.label}: ${f.value}`).join("; ")}) Status: ${STATUS[a.status]}.`;
+      head = `A risk alert of ${oneLine(b.name)}, which is what "this alert" and "this company" mean: [${LEVEL[a.severity].toLowerCase()}] ${oneLine(a.title)}. ${oneLine(a.why, 400)} (${a.facts.map((f) => `${f.label}: ${f.value}`).join("; ")}) Status: ${STATUS[a.status]}.`;
     return {
       text: [
         head,

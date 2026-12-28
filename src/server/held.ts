@@ -406,8 +406,15 @@ export async function undoSettled(db: Db, v: Viewer, id: unknown) {
 export type Evidence =
   | { say: "no-movement"; next: Entry }
   | { say: "moved"; next: Entry; amount: Kobo; kind: "credit" | "debit" }
+  /** The next balance is off by something else. */
+  | { say: "neither"; next: Entry }
   | { say: "unknown" };
-export function evidence(entries: Entry[], accountId: string, at: Date, kind: Parts["kind"]): Evidence {
+export function evidence(
+  entries: Entry[],
+  accountId: string,
+  at: Date,
+  /** What the email does say clearly. */ { kind, amount }: Pick<Parts, "kind" | "amount">,
+): Evidence {
   const given = entries.filter((e) => e.accountId === accountId && e.reported !== null),
     next = given.find((e) => e.at > at),
     before = given.findLast((e) => e.at <= at);
@@ -415,7 +422,9 @@ export function evidence(entries: Entry[], accountId: string, at: Date, kind: Pa
   const change = next.reported! - next.estimate - (before ? before.reported! - before.estimate : 0);
   if (!change) return { say: "no-movement", next };
   const went = change > 0 ? "credit" : "debit";
-  return kind && kind !== went ? { say: "unknown" } : { say: "moved", next, amount: Math.abs(change), kind: went };
+  return (kind && kind !== went) || (amount && amount !== Math.abs(change))
+    ? { say: "neither", next }
+    : { say: "moved", next, amount: Math.abs(change), kind: went };
 }
 
 /**

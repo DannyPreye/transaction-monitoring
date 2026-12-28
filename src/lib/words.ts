@@ -1,4 +1,4 @@
-import type { Books } from "./rules";
+import type { Books, Severity } from "./rules";
 import { count, naira, nairaChange, type Kobo } from "./money";
 
 /** What is left now, going by the newest transaction. */
@@ -52,5 +52,7 @@ export const latest = (books: Pick<Books, "entries">[]) =>
     return at && (!a || at > a) ? at : a;
   }, null);
 
+/** What a person reads for how serious an alert is. */
+export const LEVEL: Record<Severity, string> = { watch: "Watch", high: "High", critical: "Urgent" };
 /** What an alert's status is called, everywhere. */
 export const STATUS = { open: "Open", looking: "Under review", resolved: "Resolved" } as const;

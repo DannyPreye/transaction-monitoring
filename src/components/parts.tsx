@@ -1,22 +1,18 @@
 import Link from "./link";
 import { naira, nairaShort, type Direction, type Kobo } from "@/lib/money";
 import type { Severity } from "@/lib/rules";
+import { LEVEL } from "@/lib/words";
 import { Icon, type IconName } from "./icons";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty";
 
-const LEVELS: Record<Severity, { label: string; icon: IconName }> = {
-  watch: { label: "Watch", icon: "eye" },
-  high: { label: "High", icon: "alert" },
-  critical: { label: "Urgent", icon: "alert" },
-};
 /** How serious an alert is, in words and a picture as well as a colour. */
 export const Level = ({ of }: { of: Severity }) => (
   <Badge variant={of}>
-    <Icon name={LEVELS[of].icon} />
-    {LEVELS[of].label}
+    <Icon name={of === "watch" ? "eye" : "alert"} />
+    {LEVEL[of]}
   </Badge>
 );
 

@@ -29,9 +29,11 @@ function Hint({ of, name }: { of: Evidence; name: string }) {
       ? `The next bank-reported balance, with ${of.next.reference} on ${momentShort(of.next.at)}, matches the estimate without this payment. It looks as if no money moved.`
       : of.say === "moved"
         ? `The next bank-reported balance, with ${of.next.reference} on ${momentShort(of.next.at)}, is ${naira(of.amount)} ${of.kind === "credit" ? "more" : "less"} than the estimate. That fits a ${of.kind} of ${naira(of.amount)}.`
-        : `The bank has given no balance for ${name} since then, so the figures cannot settle it.`;
+        : of.say === "neither"
+          ? `The next bank-reported balance, with ${of.next.reference} on ${momentShort(of.next.at)}, does not fit with this payment or without it, so the figures cannot settle it.`
+          : `The bank has given no balance for ${name} since then, so the figures cannot settle it.`;
   return (
-    <Alert variant={of.say === "unknown" ? "default" : "good"} className="mb-5">
+    <Alert variant={of.say === "unknown" || of.say === "neither" ? "default" : "good"} className="mb-5">
       <Icon name="scale" />
       <AlertTitle>What the balances suggest</AlertTitle>
       <AlertDescription>{says}</AlertDescription>
@@ -75,7 +77,10 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
     old = had ?? refused,
     hint =
       held && book && account && said.occurredAt && e.reason !== "conflict" && e.reason !== "early"
-        ? evidence(book.entries, account.id, said.occurredAt, said.kind)
+        ? evidence(book.entries, account.id, said.occurredAt, {
+            kind: said.kind,
+            amount: e.reason === "amount" ? null : said.amount,
+          })
         : null;
   const way = (kind: string) => (kind === "credit" ? "Credit" : "Debit"),
     went = (through: boolean) => (through ? "Went through" : "Failed"),
