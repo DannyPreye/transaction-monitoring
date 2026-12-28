@@ -296,6 +296,24 @@ export async function place(tx: Db, house: { id: string; domain: string }, items
   };
 }
 
+/**
+ * Whether the next thing to do with what was just imported is to say whose accounts it is about. The same file again is
+ * simply nothing new, even if a few of its emails still wait for that, unless none of it was ever recorded.
+ */
+export async function needsAccounts(db: Db, v: Viewer, importIds: string[]) {
+  if (!importIds.length) return false;
+  const lines = await db
+      .selectDistinct({ came: s.importLines.result, now: s.emails.result, reason: s.emails.reason })
+      .from(s.importLines)
+      .innerJoin(s.emails, eq(s.emails.id, s.importLines.emailId))
+      .where(and(eq(s.emails.institutionId, v.institutionId), inArray(s.importLines.importId, importIds))),
+    waits = lines.filter((l) => l.now === "held" && (l.reason === "account" || l.reason === "sender"));
+  return (
+    waits.some((l) => l.came !== "repeat") ||
+    (waits.length > 0 && !lines.some((l) => l.now === "posted" || l.now === "copy" || l.now === "failed"))
+  );
+}
+
 /** Imports one file. */
 export const importFile = async (db: Db, v: Viewer, fileName: string, bytes: Uint8Array) =>
   importMail(db, v, { name: fileName, size: bytes.length, file: await openFile(bytes) });

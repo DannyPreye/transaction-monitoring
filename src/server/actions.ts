@@ -19,7 +19,7 @@ import { auth, requireViewer, signedIn, WORKSPACE } from "./auth";
 import type { FormState } from "./form-state";
 import { completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
 import { bankNameInput, nameHere } from "./banks";
-import { importMail, linesIn } from "./importing";
+import { importMail, linesIn, needsAccounts } from "./importing";
 import { addPerson, changePassword, changePerson, givePassword, leaveOthers, setAccess } from "./people";
 import { addAddress, changeBank, changePortfolio, removeAddress } from "./settings";
 import { isShared } from "./shared";
@@ -193,7 +193,12 @@ export async function importEmails(_: FormState, f: FormData) {
       held = done.reduce((a, d) => a + d.counts.held, 0),
       // A ZIP may have the same emails in it twice, in two formats. The result to show is the one with news in it.
       news = done.filter((d) => d.counts.repeat < d.total);
-    if (!recorded && (await missingFrom(db, v)).accounts.length) return { to: "/setup" };
+    if (!recorded) {
+      const { accounts } = await missingFrom(db, v),
+        onList = listed.length > 0 && accounts.some((a) => a.listed),
+        ids = done.map((d) => d.importId);
+      if (accounts.length && (onList || (await needsAccounts(db, v, ids)))) return { to: "/setup" };
+    }
     if (!done.length)
       return { done: `That list has ${count(listed.length, "account")}, and they are all here already.` };
     // On a company's own page, that page fills in and stays open.

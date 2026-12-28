@@ -175,23 +175,25 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
               </SidebarGroup>
               {(companies.length > 0 || lead) && (
                 <SidebarGroup className="border-t border-white/10">
-                  <SidebarGroupLabel className="justify-between">
-                    Company profiles
-                    {lead && !folded && (
-                      <Link
-                        href="/companies/new"
-                        onClick={close}
-                        aria-label="Add a company"
-                        aria-current={path === "/companies/new" ? "page" : undefined}
-                        className="-mr-1 flex min-h-8 items-center gap-1 rounded-md px-2 text-meta font-semibold text-white hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current]:bg-sidebar-accent pointer-coarse:min-h-11"
-                      >
-                        <Icon name="plus" size={15} />
-                        Add
-                      </Link>
-                    )}
-                  </SidebarGroupLabel>
+                  <SidebarGroupLabel>Company profiles</SidebarGroupLabel>
                   <SidebarGroupContent>
                     <SidebarMenu className="gap-0.5">
+                      {/* First, so that it is in sight however many companies there are and however low the window is. */}
+                      {lead && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton asChild isActive={path === "/companies/new"} tooltip="Add a company">
+                            <Link
+                              href="/companies/new"
+                              onClick={close}
+                              aria-label="Add a company"
+                              aria-current={path === "/companies/new" ? "page" : undefined}
+                            >
+                              <Icon name="plus" />
+                              <span className={folds}>Add a company</span>
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
                       {companies.map((c) => {
                         const here = path === `/companies/${c.id}`,
                           low = c.total < c.floor;
@@ -221,15 +223,6 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
                           </SidebarMenuItem>
                         );
                       })}
-                      {lead && folded && (
-                        <SidebarMenuItem>
-                          <SidebarMenuButton asChild isActive={path === "/companies/new"} tooltip="Add a company">
-                            <Link href="/companies/new" aria-label="Add a company">
-                              <Icon name="plus" />
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )}
                       {all > companies.length && (
                         <SidebarMenuItem className={folds}>
                           <SidebarMenuButton asChild>

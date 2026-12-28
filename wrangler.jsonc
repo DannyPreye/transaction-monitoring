@@ -14,5 +14,9 @@
   "limits": { "cpu_ms": 60000 },
   "observability": { "enabled": true },
   // BETTER_AUTH_SECRET and OPENROUTER_API_KEY are secrets, set with `wrangler secret put`.
-  "vars": { "BETTER_AUTH_URL": "https://transaction-monitoring.olawoyindaniel15.workers.dev" }
+  "vars": {
+    "BETTER_AUTH_URL": "https://transaction-monitoring.olawoyindaniel15.workers.dev",
+    // Logins that were given to several people. Nobody can change their password or remove a company with them.
+    "SHARED_LOGINS": "lead@bas-finance.example,alpha@bas-finance.example"
+  }
 }

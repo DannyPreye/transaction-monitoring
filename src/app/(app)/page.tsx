@@ -7,7 +7,7 @@ import { Entries } from "@/components/entries";
 import { InsightBrief } from "@/components/insight-card";
 import { Kpis } from "@/components/kpis";
 import { Deep, Page } from "@/components/page";
-import { DeepLink, Nothing, PageHead, Panel } from "@/components/parts";
+import { DeepLink, LinkButton, Nothing, PageHead, Panel } from "@/components/parts";
 import { StartHere } from "@/components/start-here";
 import { count } from "@/lib/money";
 import { momentShort } from "@/lib/time";
@@ -35,7 +35,17 @@ export default async function Dashboard() {
   if (!entries.length)
     return (
       <Page>
-        <PageHead title="Portfolio dashboard" sub={`${v.institution}: no transactions yet`} />
+        <PageHead
+          title="Portfolio dashboard"
+          sub={`${v.institution}: no transactions yet`}
+          actions={
+            lead && (
+              <LinkButton href="/companies/new" icon="plus" variant="outline">
+                Add a company
+              </LinkButton>
+            )
+          }
+        />
         {start ?? (
           <Panel>
             <Nothing icon="inbox" title="Nothing to show yet">
@@ -68,11 +78,17 @@ export default async function Dashboard() {
               <span className="num">{momentShort(upTo)}</span>
             </p>
           </div>
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2.5 max-sm:gap-2">
             {lead && (
-              <DeepLink href="/import" icon="upload">
-                Import notifications
-              </DeepLink>
+              <>
+                <DeepLink href="/companies/new" icon="plus">
+                  Add a company
+                </DeepLink>
+                {/* A phone has it in the bar at the bottom. */}
+                <DeepLink href="/import" icon="upload" className="max-sm:hidden">
+                  Import notifications
+                </DeepLink>
+              </>
             )}
             <DeepLink href="/report" icon="file">
               Portfolio report
@@ -93,7 +109,7 @@ export default async function Dashboard() {
           />
         </div>
         <div className="mt-4 grid grid-cols-1 gap-4">
-          <Accounts books={books} alerts={alerts} title="Company accounts" />
+          <Accounts books={books} alerts={alerts} title="Company accounts" adds={lead} />
           {insight && <InsightBrief x={insight} companyId={about} />}
           <Panel
             title="Recent transactions"

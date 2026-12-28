@@ -103,7 +103,7 @@ export default async function ImportResult({
               >
                 <Square of={r} big />
                 <span className="fig text-lg">{counts[r]}</span>
-                <span>{RESULTS[r].many}</span>
+                <span>{RESULTS[r][counts[r] === 1 ? "one" : "many"]}</span>
               </Link>
             </li>
           ))}

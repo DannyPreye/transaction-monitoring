@@ -37,10 +37,20 @@ export function LinkButton({
 }
 
 /** A button for the dark band at the top of a dashboard. */
-export const DeepLink = ({ href, icon, children }: { href: string; icon: IconName; children: React.ReactNode }) => (
+export const DeepLink = ({
+  href,
+  icon,
+  className = "",
+  children,
+}: {
+  href: string;
+  icon: IconName;
+  className?: string;
+  children: React.ReactNode;
+}) => (
   <Link
     href={href}
-    className="no-print inline-flex h-10 items-center gap-2 rounded-lg border border-deep-3 bg-white/6 px-3.5 text-sm font-semibold text-white hover:border-foam/60 hover:bg-white/12 pointer-coarse:h-11"
+    className={`no-print inline-flex h-10 items-center gap-2 rounded-lg border border-deep-3 bg-white/6 px-3.5 text-sm font-semibold text-white hover:border-foam/60 hover:bg-white/12 max-sm:px-3 pointer-coarse:h-11 ${className}`}
   >
     <Icon name={icon} size={17} />
     {children}

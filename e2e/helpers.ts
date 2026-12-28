@@ -2,19 +2,27 @@ import { existsSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Browser, type Page } from "@playwright/test";
 
-export type Who = "lead" | "alpha" | "practice";
+/** The two people that setup/organisation.json starts with. */
+export type Who = "lead" | "alpha";
 /** The files from the brief. They are not in the repository. */
-export const MAILBOX = "dataset/transaction_alerts.mbox",
+export const README = "dataset/README.txt",
+  MAILBOX = "dataset/transaction_alerts.mbox",
   TABLE = "dataset/transaction_alerts_raw.csv";
-export const haveFiles = existsSync(MAILBOX) && existsSync(TABLE);
-export const file = (path: string) => ({
+export const haveFiles = [README, MAILBOX, TABLE].every(existsSync);
+export type Upload = { name: string; mimeType: string; buffer: Buffer };
+export const file = (path: string): Upload => ({
   name: path.split("/").at(-1)!,
   mimeType: "text/plain",
   buffer: readFileSync(path),
 });
 
+export async function enter(page: Page, email: string, password: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
 const sessions = new Map<Who, Awaited<ReturnType<Awaited<ReturnType<Browser["newContext"]>>["storageState"]>>>();
-/** A window for one of the demo logins. Each signs in once, and later windows reuse that session. */
+/** A window for one of the people. Each signs in once, and later windows reuse that session. */
 export async function as(
   browser: Browser,
   who: Who,
@@ -25,14 +33,49 @@ export async function as(
     page = await context.newPage();
   if (!known) {
     await page.goto("/login");
-    await page.getByLabel("Email").fill(`${who}@bas-finance.example`);
-    await page.getByLabel("Password", { exact: true }).fill(process.env.E2E_PASSWORD!);
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("link", { name: "Waterline, overview" })).toBeVisible();
+    await enter(page, `${who}@bas-finance.example`, process.env.E2E_PASSWORD!);
+    await expect(page).not.toHaveURL(/\/login/);
     sessions.set(who, await context.storageState());
   }
   return page;
 }
+
+export const menu = (page: Page) => page.getByRole("navigation", { name: "Main" });
+/** Makes an empty portfolio of one's own and opens it. */
+export async function newPortfolio(page: Page, name: string) {
+  await page.goto("/");
+  await menu(page)
+    .getByRole("button", { name: /^Portfolio / })
+    .click();
+  await page.getByRole("menuitem", { name: "New portfolio" }).click();
+  await page.getByLabel("Name of the portfolio").fill(name);
+  await page.getByRole("button", { name: "Create it" }).click();
+  await expect(page.getByRole("heading", { name: `${name} is ready for its first company` })).toBeVisible();
+}
+export async function openPortfolio(page: Page, name: string) {
+  await menu(page)
+    .getByRole("button", { name: /^Portfolio / })
+    .click();
+  await page.getByRole("menuitem", { name }).click();
+  await expect(menu(page).getByRole("button", { name: `Portfolio ${name}` })).toBeVisible();
+}
+/** One of the headline figures of a dashboard. */
+export const figure = (page: Page, label: string) =>
+  page
+    .locator("main dl > div")
+    .filter({ has: page.getByRole("link", { name: label, exact: true }) })
+    .locator("dd")
+    .first();
+/** Opens a company from the menu, and checks what the page says it has now. */
+export async function cash(page: Page, company: string, amount: string) {
+  await page.goto("/");
+  await menu(page)
+    .getByRole("link", { name: new RegExp(`^${company} `) })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: company, exact: true })).toBeVisible();
+  await expect(figure(page, "Estimated balance")).toHaveText(amount);
+}
+export const chatOf = (page: Page) => page.getByRole("dialog", { name: "Ask about your records" });
 
 /** Everything a page complains about in the browser console. */
 export function complaints(page: Page) {
