@@ -25,6 +25,7 @@ async function everyPage(page: Page) {
     "/report",
     "/import",
     await first("/import", "main a.cover[href^='/import/']"),
+    "/import/mailbox",
     "/held",
     await first("/held", "main a.cover[href^='/emails/']"),
     "/setup",

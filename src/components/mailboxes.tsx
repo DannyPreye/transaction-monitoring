@@ -63,6 +63,7 @@ export function Mailboxes({ list }: { list: MailboxHere[] }) {
       id="mailboxes"
       title="Connected mailboxes"
       flush
+      under
       action={
         <LinkButton href="/import/mailbox" icon="plus" variant="outline" size="sm">
           Connect another
