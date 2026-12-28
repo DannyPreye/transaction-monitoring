@@ -257,6 +257,40 @@ describe("held emails", () => {
     expect(await held()).toHaveLength(1);
   });
 
+  it("asks whether the money moved when the bank does not say, and takes either answer", async () => {
+    await send({
+      body: alertA({ ref: "TXN303", amount: "NGN 400,000.00", at: "02-Jan-2027 09:00", status: "PENDING" }),
+    });
+    const [e] = await held(),
+      answer = { accountId: (await book()).accounts[0].id, why: "Checked with the bank" };
+    expect(e).toMatchObject({ reason: "status", parts: { amount: 40_000_000 } });
+    await expect(completeHeld(db, lead, e.id, answer)).rejects.toThrow("Say whether the money moved.");
+    expect(await completeHeld(db, lead, e.id, { ...answer, outcome: "failed" })).toMatchObject({ transactionId: null });
+    // No figure moves, and there is an alert for somebody to follow up.
+    expect(await closing()).toBe(8_000_000);
+    expect((await live()).map((a) => a.rule)).toEqual(["failed-payment"]);
+    expect(await held()).toEqual([]);
+    await undoSettled(db, lead, e.id);
+    expect([(await live()).length, (await held()).length]).toEqual([0, 1]);
+    await completeHeld(db, lead, e.id, { ...answer, outcome: "moved" });
+    expect(await closing()).toBe(7_600_000);
+  });
+
+  it("never counts a payment that the bank says failed because a person filled in what was missing", async () => {
+    const body = alertA({ ref: "N/A", amount: "NGN 400,000.00", at: "02-Jan-2027 09:00", status: "FAILED - limit" });
+    await send({ body });
+    const [e] = await held();
+    expect(e).toMatchObject({ reason: "details", why: expect.stringContaining("The bank says that it failed.") });
+    await completeHeld(db, lead, e.id, {
+      accountId: (await book()).accounts[0].id,
+      reference: "BY-HAND-1",
+      why: "The bank gave none",
+    });
+    expect(await closing()).toBe(8_000_000);
+    const [f] = await db.select().from(s.failedPayments);
+    expect(f).toMatchObject({ reference: "BY-HAND-1", why: "Limit", amount: 40_000_000 });
+  });
+
   it("asks for the date when an email's own is years away, and refuses such a date by hand", async () => {
     await send({
       sent: "2027-01-02T08:02:00Z",

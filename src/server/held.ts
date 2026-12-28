@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
-import { dateProblem, partyIn, type HoldReason, type Parts, type Whole } from "@/lib/banks/read";
+import { dateProblem, partyIn, type HoldReason, type Parts, type Reading, type Whole } from "@/lib/banks/read";
 import type { Entry } from "@/lib/ledger";
 import { naira, parseAmount, type Kobo } from "@/lib/money";
 import { pack, readStored, unpack } from "@/lib/stored";
@@ -149,11 +149,14 @@ export const completeInput = z.object({
     .transform((r) => r.replace(/\s+/g, "").toUpperCase())
     .refine((r) => /^[A-Z0-9][A-Z0-9/._-]{1,63}$/.test(r), "Enter the bank's reference."),
   about: z.string().trim().max(300, "Use 300 characters or fewer.").optional(),
+  /** Whether the money moved. Only asked when the bank does not say, or says that it failed. */ outcome: z
+    .enum(["moved", "failed"], "Say whether the money moved.")
+    .optional(),
   why: reason,
 });
 /**
- * Records a held email as a transaction, with the missing parts filled in by a person. Whatever the email did say
- * clearly is kept, so only the gaps can be filled. Who did it and why stays with the transaction.
+ * Records a held email as a transaction, or as a failed payment, with the missing parts filled in by a person. Whatever
+ * the email did say clearly is kept, so only the gaps can be filled. Who did it and why stays with the record.
  */
 export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown) {
   return together(db, async (tx) => {
@@ -189,6 +192,11 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
     // A person may know better than the email's own date, but not that a payment is years away.
     const late = dateProblem(x.occurredAt, null);
     if (late) throw new z.ZodError([{ code: "custom", path: ["occurredAt"], message: late, input: x.occurredAt }]);
+    const its = readStored(e, await banksFor(tx, v.institutionId));
+    if (e.reason === "status" && !x.outcome)
+      throw new z.ZodError([
+        { code: "custom", path: ["outcome"], message: "Say whether the money moved.", input: x.outcome },
+      ]);
     const about = x.about || said.about,
       parts: Whole = {
         bank: a.bank,
@@ -202,7 +210,15 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
         balance: said.balance,
         ...(said.place === undefined ? {} : { place: said.place }),
       };
-    const reading = { result: "alert" as const, failed: false, forwardedBy: null, sender: e.sender, parts },
+    // A payment that the bank says failed stays one, unless the person says otherwise.
+    const failed = (x.outcome ?? (its.failed ? "failed" : "moved")) === "failed" ? (its.failed ?? x.why) : null,
+      reading: Reading = {
+        forwardedBy: null,
+        sender: e.sender,
+        parts,
+        failed,
+        ...(failed ? { result: "failed", why: failed } : { result: "alert" }),
+      },
       o = (await recordsFor(tx, v.institutionId, house.domain, [reading])).decide(reading);
     if (o.result === "copy")
       throw new z.ZodError([
@@ -210,21 +226,28 @@ export async function completeHeld(db: Db, v: Viewer, id: unknown, raw: unknown)
       ]);
     if (o.result === "held")
       throw new z.ZodError([{ code: "custom", path: ["reference"], message: o.why, input: x.reference }]);
-    const t = { ...asTransaction(a, parts, e.id), enteredBy: v.userId, enteredWhy: x.why };
-    await tx.insert(s.transactions).values(t);
+    const t = failed ? null : { ...asTransaction(a, parts, e.id), enteredBy: v.userId, enteredWhy: x.why };
+    if (t) await tx.insert(s.transactions).values(t);
+    else await tx.insert(s.failedPayments).values(asFailed(a, parts, e.id, failed!));
     await tx
       .update(s.emails)
-      .set({ result: "posted", transactionId: t.id, settledBy: v.userId, settledAt: new Date(), settledWhy: x.why })
+      .set({
+        result: t ? "posted" : "failed",
+        transactionId: t?.id ?? null,
+        settledBy: v.userId,
+        settledAt: new Date(),
+        settledWhy: x.why,
+      })
       .where(eq(s.emails.id, e.id));
     await refreshAlerts(tx, [a.companyId]);
     await record(
       tx,
       v,
       "held",
-      `Filled in ${x.reference}: ${naira(x.amount)} ${x.kind === "credit" ? "in" : "out"}. ${x.why}`,
+      `${t ? "Filled in" : "Recorded as a failed payment,"} ${x.reference}: ${naira(x.amount)} ${x.kind === "credit" ? "in" : "out"}. ${x.why}`,
       a.companyId,
     );
-    return { transactionId: t.id, companyId: a.companyId };
+    return { transactionId: t?.id ?? null, companyId: a.companyId };
   });
 }
 
@@ -359,6 +382,13 @@ export async function undoSettled(db: Db, v: Viewer, id: unknown) {
         .where(and(eq(s.transactions.id, e.transactionId), eq(s.transactions.emailId, e.id)))
         .returning({ companyId: s.transactions.companyId });
       companyId = t?.companyId;
+    }
+    if (e.result === "failed") {
+      const [f] = await tx
+        .delete(s.failedPayments)
+        .where(and(eq(s.failedPayments.emailId, e.id), eq(s.failedPayments.institutionId, v.institutionId)))
+        .returning({ companyId: s.failedPayments.companyId });
+      companyId = f?.companyId;
     }
     await tx
       .update(s.emails)

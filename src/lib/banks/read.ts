@@ -4,7 +4,8 @@ import { dayOf, moment, readTime } from "../time";
 import { isCalled } from ".";
 import { LABELS, type Part } from "./labels";
 import { direction, squash } from "./lines";
-import { linesOf } from "./loose";
+import { linesOf, withoutNotes } from "./loose";
+import { outcomeOf } from "./outcome";
 import { standIn } from "./stand-in";
 import type { Bank } from "./types";
 
@@ -37,7 +38,8 @@ export type Reading = {
   forwardedBy: string | null;
   /** Who the alert says it is from. For a forwarded one, that is the sender inside it. */ sender: string;
   parts: Parts;
-  /** The bank says that no money moved, whatever else is unclear about the email. */ failed: boolean;
+  /** Why the payment failed, when the bank says that it did, whatever else is unclear about the email. */ failed:
+    string | null;
   /** The mailbox it came from could not confirm who sent it, so it may be a fake. */ unproven?: boolean;
 } & (
   | { result: "alert" }
@@ -55,15 +57,10 @@ function sides(into: Found, out: Found): [Found, Found] {
     ? [empty(into) ? none : into, empty(out) ? none : out]
     : [into, out];
 }
+const STATUS = new Set(LABELS.status.map(squash));
 const NAIRA = /^(?:ngn|₦|=?n=?|(?:nigerian )?nairas?)$/i;
 const NOTHING =
   /^(?:n\/?a|nil|none|null|unavailable|unknown|not (?:available|provided|stated)|unreadable|-+|\?+)?\.?$/i;
-
-const FAILED =
-    /\b(?:fail(?:ed|ure)?|declined|unsuccessful|rejected|cancell?ed|aborted|not (?:completed|processed|successful))\b/i,
-  DONE = /\b(?:success(?:ful)?|completed?|posted|approved|processed|settled|ok)\b/i,
-  NOT_MOVED =
-    /\b(?:no funds were (?:debited|credited|moved)|(?:was|has|have) not been (?:debited|credited)|was not (?:debited|credited))\b/i;
 
 const LEGAL =
   /\b(?:ltd|limited|plc|inc|llc|llp|nig|nigeria|enterprises?|ventures|holdings|group|company|& sons|& co)\b\.?/i;
@@ -157,7 +154,8 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     about = get("about"),
     reference = get("reference"),
     balance = get("balance"),
-    status = get("status"),
+    because = lines.find((l) => l.label === "because")?.value ?? null,
+    statuses = lines.filter((l) => STATUS.has(l.label)).map((l) => l.value),
     named = isRow ? get("bank").value : null,
     known = isRow ? banks.find((b) => named && isCalled(b, named)) : bankOf(from, banks);
 
@@ -173,7 +171,7 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     balance: null,
     ...(isRow ? { place: email.row! } : {}),
   };
-  const done = { forwardedBy, sender: from, parts, failed: false, unproven: !!email.unproven };
+  const done = { forwardedBy, sender: from, parts, failed: null as string | null, unproven: !!email.unproven };
 
   // An email with no amount, type or reference line is not about a transaction, whoever sent it.
   const isAlert = [kindLine, into, out, plainAmount, reference].some((f) => f.value !== null);
@@ -266,23 +264,28 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
         : "It has no reference, so copies of it could not be spotted.",
     );
 
-  const failed = status.value !== null ? FAILED.test(status.value) : FAILED.test(subject) || NOT_MOVED.test(text);
-  done.failed = failed;
-  if (!failed && status.value !== null && !DONE.test(status.value))
-    hold("status", `Its status is ${said(status.value)}, so we cannot tell whether the money moved.`);
+  // A row is in a bank's own list of what moved, unless it has a column that says otherwise.
+  const outcome = outcomeOf({
+    statuses,
+    because,
+    way: parts.kind,
+    email: isRow ? null : { subject, about: parts.about, text: withoutNotes(text) },
+    amount: money.value,
+  });
+  if (outcome?.ended === "failed") done.failed = outcome.reason ?? "The bank gave no reason";
+  if (outcome?.ended === "unclear") hold("status", outcome.why);
 
   if (wrong.length) {
     const order: HoldReason[] = ["sender", "currency", "amount", "status", "details"],
       first = [...wrong].sort((a, b) => order.indexOf(a.reason) - order.indexOf(b.reason));
-    return { ...done, result: "held", reason: first[0].reason, why: first.map((w) => w.why).join(" ") };
+    return {
+      ...done,
+      result: "held",
+      reason: first[0].reason,
+      why: [...first.map((w) => w.why), ...(done.failed ? ["The bank says that it failed."] : [])].join(" "),
+    };
   }
-  if (failed) {
-    const why = (status.value ?? "")
-      .replace(/^\W*(?:failed|declined|unsuccessful|rejected|cancell?ed)\W*/i, "")
-      .split(/[.\n]/)[0]
-      .trim();
-    return { ...done, result: "failed", why: why ? why[0].toUpperCase() + why.slice(1) : "The bank gave no reason" };
-  }
+  if (done.failed) return { ...done, result: "failed", why: done.failed };
   return { ...done, result: "alert" };
 }
 

@@ -294,7 +294,7 @@ export async function removeWorkspace(id: string) {
 export async function fillInHeld(id: string, _: FormState, f: FormData) {
   return act(async (db, v) => {
     const { transactionId } = await completeHeld(db, v, id, plain(f));
-    return { to: `/transactions/${transactionId}` };
+    return { to: transactionId ? `/transactions/${transactionId}` : `/emails/${id}` };
   });
 }
 export async function setHeldAside(id: string, _: FormState, f: FormData) {

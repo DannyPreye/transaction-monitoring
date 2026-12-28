@@ -1,7 +1,8 @@
 import { OTHER_CURRENCIES, parseAmount } from "../money";
 import { onlyADay, parseBankTime } from "../time";
-import { LABELS, type Part } from "./labels";
+import { BECAUSE, LABELS, type Part } from "./labels";
 import { direction, labelled, squash, type Line } from "./lines";
+import { ENDED, ENDED_PATTERN, endingOf, isEnding } from "./outcome";
 
 /*
  * Reading an alert whose layout nobody has described. Labels are looked for at the start of lines first, then inside
@@ -15,14 +16,20 @@ const ALL = Object.values(LABELS).flat(),
   NAMES = Object.fromEntries(Object.entries(LABELS).map(([part, names]) => [part, names.map(squash)])) as Record<
     Part,
     string[]
-  >;
+  >,
+  REASONS = BECAUSE.map(squash),
+  /** The labels that are known, and "Withdrawal declined" and the like. */
+  WITH_ENDINGS: ReadonlyMap<string, Part> = new Map([
+    ...[...ENDED].map(([label, { plain }]): [string, Part] => [label, KNOWN.get(plain)!]),
+    ...KNOWN,
+  ]);
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[ \\t]+");
 /** Finds a label and what is in front of it. Longer labels come first, so "Transaction Date" is not cut at "Date". */
 const SPLITTER = new RegExp(
   `(^[ \\t>*•·|-]*|(?<![ \\t])(?:[ \\t]*[|;][ \\t]*|,?[ \\t]+))(?:${[...ALL]
     .sort((a, b) => b.length - a.length)
     .map(escaped)
-    .join("|")})[ \\t]*:`,
+    .join("|")}|${ENDED_PATTERN})[ \\t]*:`,
   "gim",
 );
 /**
@@ -103,10 +110,48 @@ const tidy = (v: string) =>
 /** Alerts are short. Anything longer is only read line by line, so no email can keep the app busy. */
 const LONGEST = 10_000;
 const NAMING: Part[] = ["about", "party", "payer", "payee"];
+/**
+ * "Withdrawal declined: ₦5,000.00" is an amount and a status. "Payment declined: insufficient funds" is only a status.
+ * Both become lines with labels of their own, and still point at the words they came from.
+ */
+function opened(l: Line, text: string): Line[] {
+  const its = KNOWN.has(l.label) ? undefined : ENDED.get(l.label);
+  if (!its) return [l];
+  const label = text.slice(l.labelAt, l.labelAt + l.labelLength).toLowerCase(),
+    placed = (words: string) => l.labelAt + Math.max(0, label.indexOf(words.split(" ")[0])),
+    status = (value: string, length: number): Line => ({
+      label: "status",
+      labelAt: placed(its.word),
+      labelLength: its.word.length,
+      value,
+      at: placed(its.word),
+      length,
+    }),
+    a = parseAmount(l.value);
+  if (a.ok || a.why !== "unreadable")
+    return [
+      { ...l, label: its.plain, labelAt: placed(its.noun), labelLength: its.noun.length },
+      status(its.word, its.word.length),
+    ];
+  // Without a colon it is a heading, and the next line has nothing to do with it.
+  if (/\n/.test(text.slice(l.labelAt + l.labelLength, l.at))) return [];
+  if (endingOf(its.word) === "done" || /^(?:no|none|nil|false|n\/?a|0)\b/i.test(l.value)) return [];
+  const until = l.at + l.value.length;
+  return [status(text.slice(placed(its.word), until), until - placed(its.word))];
+}
+/** An email without what its payment was for, and without names. Whoever made the payment can write anything there. */
+export function withoutNotes(text: string) {
+  let left = text.slice(0, LONGEST);
+  for (const l of labelled(apart(left), KNOWN))
+    if (!REASONS.includes(l.label) && NAMING.some((part) => NAMES[part].includes(l.label)))
+      left = left.slice(0, l.at) + " ".repeat(l.value.length) + left.slice(l.at + l.value.length);
+  return left;
+}
 export function linesOf(text: string): Line[] {
   if (text.length > LONGEST) return labelled(text).filter((l) => l.value.trim());
-  const lines = labelled(apart(text), KNOWN)
+  const lines = labelled(apart(text), WITH_ENDINGS)
       .filter((l) => l.value.trim())
+      .flatMap((l) => opened(l, text))
       // A name may have a full stop in it.
       .map((l) => (NAMING.some((part) => NAMES[part].includes(l.label)) ? l : cut(l))),
     inside = (l: Line) => /[^\s>*•·|-]/.test(text.slice(text.lastIndexOf("\n", l.labelAt - 1) + 1, l.labelAt)),
@@ -149,9 +194,12 @@ export function linesOf(text: string): Line[] {
     named = !way && !given && [keep("moneyIn", unknown), keep("moneyOut", unknown)].some(Boolean);
   if (!given && !named) {
     const told = moved(text),
-      amount = keep("amount") ? out.at(-1)! : null,
+      // "Type: Debit" and "Amount debited: ₦5.00": the type tells which of the two labels has the amount.
+      side = way && under(direction(out.at(-1)!.value) === "credit" ? "moneyIn" : "moneyOut").find(money),
+      amount = keep("amount") ? out.at(-1)! : side ? { ...side, label: NAMES.amount[0] } : null,
       mark = amount && /\b(?:CR|DR|credit|debit)\b\.?\)?$/i.exec(amount.value);
     if (!amount) add("amount", told?.sum ?? null);
+    else if (side && amount.at === side.at) out.push(amount);
     if (!way)
       add(
         "kind",
@@ -177,9 +225,19 @@ export function linesOf(text: string): Line[] {
   for (const who of ["party", "payer", "payee"] as const) keep(who);
   if (!keep("reference", (l) => !NO_REFERENCE.test(l.value))) add("reference", one(text, SAID.reference));
   if (!keep("balance")) add("balance", one(text, SAID.balance));
-  keep("status");
+  // Every status counts: when two of them disagree, somebody has to look. The vaguer labels only when they say one.
+  const typed = lines.filter((l) => NAMES.kind.includes(l.label) && isEnding(l.value)),
+    statuses = lines.filter((l) => NAMES.status.includes(l.label));
+  out.push(
+    ...statuses.filter((l) => !VAGUE.test(l.label) || endingOf(l.value) !== null),
+    ...typed
+      .filter((l) => endingOf(l.value) === "failed" || (endingOf(l.value) === "unclear" && direction(l.value) !== null))
+      .map((l) => ({ ...l, label: NAMES.status[0] })),
+    ...lines.filter((l) => REASONS.includes(l.label)).map((l) => ({ ...l, label: "because" })),
+  );
   keep("bank");
   return out;
 }
 /** What banks write when there is no reference. */
-const NO_REFERENCE = /^(?:0+|n\/?a|nil|none|null|-+)$/i;
+const NO_REFERENCE = /^(?:0+|n\/?a|nil|none|null|-+)$/i,
+  VAGUE = /result|outcome|response/;

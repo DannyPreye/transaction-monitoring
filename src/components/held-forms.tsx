@@ -31,10 +31,27 @@ export type Known = {
   occurredAt: string | null;
   reference: boolean;
   about: boolean;
+  /** Whether the bank leaves it open that the money moved, or says that it did not. */ outcome:
+    "open" | "failed" | null;
 };
 function FillIn({ id, known, accounts }: { id: string; known: Known; accounts: { id: string; label: string }[] }) {
   return (
     <ActionForm action={fillInHeld.bind(null, id)} submit="Record it" icon="check">
+      {known.outcome && (
+        <TextField
+          as="select"
+          label="Did the money move?"
+          name="outcome"
+          defaultValue={known.outcome === "failed" ? "failed" : ""}
+          hint="A failed payment changes no figure. It is kept as a risk alert"
+        >
+          <option value="" disabled>
+            Choose one
+          </option>
+          <option value="moved">Yes, it went through</option>
+          <option value="failed">No, it failed</option>
+        </TextField>
+      )}
       {known.accountId ? (
         <input type="hidden" name="accountId" value={known.accountId} />
       ) : (
@@ -152,9 +169,9 @@ export function Decide({
             : [
                 {
                   id: "fill",
-                  // With every part there, all it needs is somebody who says that it is real.
+                  // With every part there, all it needs is somebody who says that it is real, or how it ended.
                   ...(known.accountId && known.kind && known.amount && known.occurredAt && known.reference
-                    ? { label: "It is real", icon: "check" as const }
+                    ? { label: reason === "status" ? "Say how it ended" : "It is real", icon: "check" as const }
                     : { label: "Fill it in", icon: "edit" as const }),
                   form: <FillIn id={id} known={known} accounts={accounts} />,
                 },

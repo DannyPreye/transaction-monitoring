@@ -70,7 +70,8 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
         ? book?.refused.find((x) => x.accountId === account.id && x.reference === said.reference)
         : undefined,
     held = e.result === "held",
-    says = readStored(e, banks).result,
+    reading = readStored(e, banks),
+    says = reading.result,
     old = had ?? refused,
     hint =
       held && book && account && said.occurredAt && e.reason !== "conflict" && e.reason !== "early"
@@ -201,6 +202,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
                   occurredAt: said.occurredAt && forInput(said.occurredAt),
                   reference: !!said.reference && !said.made,
                   about: !!said.about,
+                  outcome: reading.failed ? "failed" : e.reason === "status" ? "open" : null,
                 }}
                 accounts={books.flatMap((b) =>
                   b.accounts.map((a) => ({ id: a.id, label: `${b.name}, ${bankName(a.bank)} ••${a.last4}` })),
