@@ -12,12 +12,18 @@ import type { Flag, Point } from "@/components/waterline";
 import { NotFound, visible, type Viewer } from "./access";
 import { banksFor } from "./banks";
 import { booksFor, type CompanyBooks } from "./books";
+import { mailboxesFor } from "./mailbox";
 import { workspacesFor } from "./workspaces";
 
 /** The companies this person may see, worked out once for each request. */
 export const myBooks = cache(async (v: Viewer) => booksFor(await getDb(), v));
 /** The banks whose emails are read here. */
 export const myBanks = cache(async (v: Viewer) => banksFor(await getDb(), v.institutionId));
+/** The mailboxes that are read by themselves. Only leads see them. */
+export const myMailboxes = cache(async (v: Viewer) => (v.role === "lead" ? mailboxesFor(await getDb(), v) : []));
+/** Whether one of them has not been looked at for ten minutes. */
+export const mailboxesDue = (list: Awaited<ReturnType<typeof myMailboxes>>) =>
+  list.some((m) => !m.pausedAt && !m.stopped && (!m.checkedAt || Date.now() - m.checkedAt.getTime() > 10 * 60_000));
 /** The workspaces this person can open. */
 export const myWorkspaces = cache(async (v: Viewer) => workspacesFor(await getDb(), v));
 

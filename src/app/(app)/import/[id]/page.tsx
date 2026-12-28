@@ -50,7 +50,7 @@ export default async function ImportResult({
               ? `Nothing new: every ${what} was already here`
               : `No new transactions from ${count(file.lines.length, what)}`
         }
-        sub={`${file.fileName}, ${moment(file.importedAt)}${file.by ? `, ${file.by}` : ""}`}
+        sub={`${file.fileName}, ${moment(file.importedAt)}${file.by ? `, ${file.by}` : file.format === "mailbox" ? ", came in by itself" : ""}`}
         actions={
           <>
             {counts.held > 0 && (
@@ -66,7 +66,7 @@ export default async function ImportResult({
       />
       <Panel
         title={`What became of each ${what}`}
-        note={`One square for each ${what}, in the order they are in the file`}
+        note={`One square for each ${what}, in the order they ${file.format === "mailbox" ? "came in" : "are in the file"}`}
       >
         <div className="tray flex flex-wrap gap-[3px]">
           {file.lines.slice(0, 2000).map((l, i) => {

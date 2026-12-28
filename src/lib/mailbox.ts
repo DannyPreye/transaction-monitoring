@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { Folder } from "./imap";
+import { count } from "./money";
+import { dayText } from "./time";
 
 /** Where a mailbox may be, and how to get a password that only this app uses. */
 export type Provider = {
@@ -115,9 +117,10 @@ export type Inside = {
   looked: number;
   writers: Writer[];
 };
+/** What came of reading a mailbox: where to look at it, and words for when there is nothing to look at. */
+export type MailNews = { to: string | null; say: string; /** How many emails were taken. */ emails: number };
 export type MailStep = { say: string; n?: number; of?: number };
-/** Adds a step. One that only counts further takes the place of the last. */
-export const stepped = (steps: MailStep[], s: MailStep) => [
-  ...(steps.at(-1)?.say === s.say ? steps.slice(0, -1) : steps),
-  s,
-];
+
+/** "Inbox, 3 senders, since 1 Dec 2026". */
+export const whatItReads = (m: { folderName: string; senders: string[]; everyone: boolean; since: string }) =>
+  `${m.folderName}, ${m.everyone ? "every sender" : count(m.senders.length, "sender")}, since ${dayText(m.since)}`;

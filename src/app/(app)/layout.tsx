@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Chat } from "@/components/chat";
+import { MailWatch } from "@/components/mail-watch";
 import { TabBar, TopBar, type Place } from "@/components/nav";
 import { PaletteProvider } from "@/components/palette";
 import { PortfolioProvider } from "@/components/portfolio";
@@ -13,7 +14,7 @@ import { suggestions } from "@/lib/suggest";
 import { cashNow } from "@/lib/words";
 import { aiOn } from "@/server/ai/openrouter";
 import { currentViewer } from "@/server/auth";
-import { myBooks, myWorkspaces, waiting } from "@/server/view";
+import { mailboxesDue, myBooks, myMailboxes, myWorkspaces, waiting } from "@/server/view";
 
 const MOST = 8;
 
@@ -21,7 +22,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const v = await currentViewer();
   // Each page sends people who are not signed in to the sign-in page, with the way back.
   if (!v) return children;
-  const [now, books, portfolios, jar] = await Promise.all([waiting(v), myBooks(v), myWorkspaces(v), cookies()]),
+  const [now, books, portfolios, mailboxes, jar] = await Promise.all([
+      waiting(v),
+      myBooks(v),
+      myWorkspaces(v),
+      myMailboxes(v),
+      cookies(),
+    ]),
     lead = v.role === "lead",
     // For someone who watches one company, that company's page is the dashboard.
     single = !lead && books.length === 1,
@@ -109,6 +116,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </PaletteProvider>
         </SidebarProvider>
         <Toaster />
+        {mailboxes.some((m) => !m.pausedAt && !m.stopped) && (
+          <MailWatch key={v.institutionId} due={mailboxesDue(mailboxes)} />
+        )}
       </PortfolioProvider>
     </TooltipProvider>
   );

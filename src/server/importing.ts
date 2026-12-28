@@ -381,7 +381,8 @@ export async function takeIn(
       }
     }
     file.broken.forEach((b) => line(b.position, "unreadable", null, b.why));
-    if (part && !fresh.size && !file.broken.length) return { importId: part.into, counts, total: lines.length, saved: 0 };
+    if (part && !fresh.size && !file.broken.length)
+      return { importId: part.into, counts, total: lines.length, saved: 0 };
 
     // 2. Decide what each new email is.
     const work = await place(

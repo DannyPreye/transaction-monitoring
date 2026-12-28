@@ -5,9 +5,9 @@ const bytes = (s: string) => new Uint8Array(Buffer.from(s, "utf8"));
 /** A server that says these things, one for each time something is sent, in pieces of this many bytes. */
 function scripted(says: string[], piece = Infinity) {
   const sent: string[] = [],
-    left = [...says];
-  let have: Uint8Array[] = [],
-    shut = false;
+    left = [...says],
+    have: Uint8Array[] = [];
+  let shut = false;
   const say = (text?: string) => {
       const all = bytes(text ?? "");
       for (let i = 0; i < all.length; i += piece) have.push(all.slice(i, Math.min(all.length, i + piece)));
@@ -43,7 +43,12 @@ describe("signing in", () => {
     expect(other.sent).toEqual(['w1 LOGIN "me@x.example" {19}\r\n', "é\r\nw9 DELETE INBOX", "\r\n"]);
   });
   it("asks what the server can do when it does not say", async () => {
-    const s = scripted(["* OK Hi\r\n", "* CAPABILITY IMAP4rev1 LOGINDISABLED AUTH=PLAIN\r\nw1 OK\r\n", "+ \r\n", "w2 OK\r\n"]);
+    const s = scripted([
+      "* OK Hi\r\n",
+      "* CAPABILITY IMAP4rev1 LOGINDISABLED AUTH=PLAIN\r\nw1 OK\r\n",
+      "+ \r\n",
+      "w2 OK\r\n",
+    ]);
     await Mailbox.open(s.wire, "me", "pass");
     expect(s.sent.slice(1)).toEqual(["w2 AUTHENTICATE PLAIN\r\n", `${btoa("\0me\0pass")}\r\n`]);
   });
@@ -55,7 +60,9 @@ describe("signing in", () => {
     ["silence", [""], "lost"],
   ])("knows %s, and hangs up", async (_, says, is) => {
     const s = scripted(says);
-    await expect(Mailbox.open(s.wire, "me", "pass").catch((e) => Promise.reject(new Error(String(why(e)))))).rejects.toThrow(is);
+    await expect(
+      Mailbox.open(s.wire, "me", "pass").catch((e) => Promise.reject(new Error(String(why(e))))),
+    ).rejects.toThrow(is);
     expect(s.isShut()).toBe(true);
   });
 });

@@ -17,7 +17,7 @@ type Check = { kind: string; result: string; about: string[] };
 function checksIn(line: string) {
   let plain = line.replace(/\s+/g, " ").slice(0, 10_000);
   // Remarks in brackets, which may have more brackets inside.
-  for (let before = ""; before !== plain; ) [before, plain] = [plain, plain.replace(/\([^()]*\)/g, " ")];
+  for (let before = ""; before !== plain;) [before, plain] = [plain, plain.replace(/\([^()]*\)/g, " ")];
   const parts = plain.split(";").map((p) => p.trim()),
     // Microsoft leaves out its own name, which should come first.
     by = parts[0]?.includes("=") ? "" : (parts.shift()?.split(" ")[0] ?? "");

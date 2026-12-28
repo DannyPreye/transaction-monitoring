@@ -30,7 +30,7 @@ export async function stages(v: Viewer, books: CompanyBooks[], alerts: AlertRow[
     },
     {
       title: "Load its transactions",
-      text: "The emails its bank sent about them, or a bank statement saved as a .csv table.",
+      text: "The emails its bank sent about them, or a bank statement saved as a .csv table. Or connect the mailbox that gets the bank’s emails, and they come in by themselves.",
       href: books.length === 1 ? `/companies/${books[0].id}` : "/import",
       go: "Load transactions",
       done: began,

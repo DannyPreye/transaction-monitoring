@@ -5,7 +5,12 @@ export type Letter = {
   /** The email itself, one character for each byte. */ raw: string;
   /** The day it came in, such as 2026-12-22. */ day: string;
 };
-type Folder = { validity: number; letters: Letter[]; marks?: string; /** Its name in quotes, or as a counted block. */ counted?: boolean };
+type Folder = {
+  validity: number;
+  letters: Letter[];
+  marks?: string;
+  /** Its name in quotes, or as a counted block. */ counted?: boolean;
+};
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const dayIn = (said: string) => {
   const [d, m, y] = said.split("-");
@@ -31,7 +36,11 @@ export async function mailServer(o: { address: string; password: string; port?: 
       line.on("close", () => lines.delete(line));
       line.on("error", () => {});
       const login = (tag: string, user: string, password: string) => {
-        const wrong = here.refuse ?? (user === o.address && password === here.password ? null : "[AUTHENTICATIONFAILED] Invalid credentials (Failure)");
+        const wrong =
+          here.refuse ??
+          (user === o.address && password === here.password
+            ? null
+            : "[AUTHENTICATIONFAILED] Invalid credentials (Failure)");
         signedIn = !wrong;
         say(wrong ? `${tag} NO ${wrong}` : `${tag} OK [CAPABILITY IMAP4rev1] Welcome`);
       };
@@ -123,7 +132,9 @@ export async function mailServer(o: { address: string; password: string; port?: 
         }
         const counted = /\{(\d+)\}$/.exec(text),
           part = counted ? text.slice(0, counted.index) : text,
-          found = [...part.matchAll(/"((?:[^"\\]|\\.)*)"|([^\s"]+)/g)].map((m) => m[1]?.replace(/\\(.)/g, "$1") ?? m[2]);
+          found = [...part.matchAll(/"((?:[^"\\]|\\.)*)"|([^\s"]+)/g)].map(
+            (m) => m[1]?.replace(/\\(.)/g, "$1") ?? m[2],
+          );
         words = [...(words ?? []), ...found];
         if (counted) {
           need = Number(counted[1]);

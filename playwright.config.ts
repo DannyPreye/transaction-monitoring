@@ -7,6 +7,8 @@ import { defineConfig } from "@playwright/test";
  */
 const port = process.env.E2E_PORT ?? "3311",
   ai = process.env.E2E_AI_PORT ?? "3398";
+/** Where the mailbox tests run a mail server of their own. Only this one name leads to it. */
+process.env.E2E_MAIL_PORT ??= "3396";
 // The demo logins of the throwaway database. Set here once, so the tests that run in other processes get the same.
 process.env.E2E_PASSWORD ??= randomUUID();
 
@@ -41,6 +43,7 @@ export default defineConfig({
         BETTER_AUTH_URL: `http://localhost:${port}`,
         OPENROUTER_API_KEY: "stand-in",
         OPENROUTER_URL: `http://127.0.0.1:${ai}`,
+        MAILBOX_TEST_SERVER: `mail.company.example 127.0.0.1 ${process.env.E2E_MAIL_PORT}`,
       },
     },
   ],

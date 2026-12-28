@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "transaction-monitoring",
   "account_id": "2c12ca4699900ec4fb6b626c3e174393",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
@@ -12,6 +12,8 @@
   // Runs beside the database instead of beside the visitor: a page asks the database several things, a visitor only one.
   "placement": { "region": "aws:eu-central-1" },
   "limits": { "cpu_ms": 60000 },
+  // Has connected mailboxes read every half hour, also when nobody has the app open.
+  "triggers": { "crons": ["*/30 * * * *"] },
   "observability": { "enabled": true },
   // Each version would otherwise get an address of its own, where old code keeps running on today's records.
   "preview_urls": false,

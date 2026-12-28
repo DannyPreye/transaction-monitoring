@@ -75,7 +75,7 @@ export default async function SetUp() {
         sub={
           rows.length > 0 && (
             <span className="block max-w-[78ch]">
-              {count(rows.length, "bank account")} in your files {rows.length === 1 ? "is" : "are"} not set up here yet.
+              {count(rows.length, "bank account")} in your notifications {rows.length === 1 ? "is" : "are"} not set up here yet.
               Say which company each one belongs to, and its thresholds. The app never guesses these.
             </span>
           )
@@ -96,7 +96,7 @@ export default async function SetUp() {
         <Panel>
           <Nothing
             icon="check"
-            title="Every account in your files is set up"
+            title="Every account in your notifications is set up"
             action={
               <LinkButton href="/import" icon="upload">
                 Import notifications

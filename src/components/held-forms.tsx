@@ -152,8 +152,10 @@ export function Decide({
             : [
                 {
                   id: "fill",
-                  label: "Fill it in",
-                  icon: "edit",
+                  // With every part there, all it needs is somebody who says that it is real.
+                  ...(known.accountId && known.kind && known.amount && known.occurredAt && known.reference
+                    ? { label: "It is real", icon: "check" as const }
+                    : { label: "Fill it in", icon: "edit" as const }),
                   form: <FillIn id={id} known={known} accounts={accounts} />,
                 },
                 aside,

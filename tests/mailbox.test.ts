@@ -46,7 +46,11 @@ const connect = async (senders?: string[], v = lead) =>
 const read = (id: string, v = lead) => readMailbox(db, v, id);
 const BANK_A = "alerts@bank-a.example",
   B_ADDRESS = "notifications@bank-b.example";
-const one = (ref: string, more: Partial<Parameters<typeof mailbox>[0]> = {}, x: Partial<Parameters<typeof alertA>[0]> = {}) =>
+const one = (
+  ref: string,
+  more: Partial<Parameters<typeof mailbox>[0]> = {},
+  x: Partial<Parameters<typeof alertA>[0]> = {},
+) =>
   letters(
     mailbox({
       id: `${ref}@x`,
@@ -75,7 +79,7 @@ describe("looking inside", () => {
     ]);
     server.folders["[Gmail]/Sent"] = { validity: 1, letters: [], marks: "\\HasNoChildren \\Sent" };
     server.folders["[Gmail]"] = { validity: 1, letters: [], marks: "\\Noselect" };
-    server.folders["Entw&APw-rfe \"alt\""] = { validity: 1, letters: [], counted: true };
+    server.folders['Entw&APw-rfe "alt"'] = { validity: 1, letters: [], counted: true };
     server.folders["Bank \\ alerts"] = { validity: 1, letters: [] };
     const steps: string[] = [],
       r = await lookInside(db, lead, SIGN_IN, (x) => steps.push(x.say));
@@ -92,7 +96,11 @@ describe("looking inside", () => {
     expect(r).toMatchObject({ emails: 8, looked: 8, folder: "INBOX", since: "2026-12-21" });
     expect(steps[0]).toBe(`Signing in to ${HOST}`);
     expect(server.opened).toEqual([]);
-    expect(server.asked.filter((c) => !/^(CAPABILITY|LOGIN|LIST|EXAMINE|UID SEARCH|UID FETCH .*HEADER\.FIELDS|LOGOUT)/.test(c))).toEqual([]);
+    expect(
+      server.asked.filter(
+        (c) => !/^(CAPABILITY|LOGIN|LIST|EXAMINE|UID SEARCH|UID FETCH .*HEADER\.FIELDS|LOGOUT)/.test(c),
+      ),
+    ).toEqual([]);
     expect([await db.select().from(s.mailboxes), await emails()]).toEqual([[], []]);
     // What goes to the browser does not have the password in it.
     expect(JSON.stringify(r)).not.toContain("def");
@@ -107,8 +115,16 @@ describe("looking inside", () => {
   });
 
   it.each([
-    ["a wrong password", { password: "nope" }, /did not accept this address and password\. It said “Invalid credentials”\./],
-    ["a server that is not there", { server: "mail.nowhere.example" }, /no secure mail server at mail\.nowhere\.example/],
+    [
+      "a wrong password",
+      { password: "nope" },
+      /did not accept this address and password\. It said “Invalid credentials”\./,
+    ],
+    [
+      "a server that is not there",
+      { server: "mail.nowhere.example" },
+      /no secure mail server at mail\.nowhere\.example/,
+    ],
     ["no address", { address: "" }, /address of the mailbox/],
     ["an address on this computer", { server: "localhost" }, /name of the mail server/],
     ["a number for a server", { server: "10.0.0.1" }, /name of the mail server/],
@@ -141,9 +157,15 @@ describe("connecting", () => {
       with_ = (v: Viewer) => connectMailbox(db, v, { ticket, everyone: true, senders: [] });
     await expect(with_(analyst)).rejects.toThrow("Only a monitoring lead");
     await expect(with_(other)).rejects.toThrow("Sign in to the mailbox again");
-    await expect(with_({ ...lead, institutionId: other.institutionId })).rejects.toThrow("Sign in to the mailbox again");
-    await expect(connectMailbox(db, lead, { ticket: `${ticket}x`, everyone: true, senders: [] })).rejects.toThrow(Refused);
-    await expect(connectMailbox(db, lead, { ticket, everyone: false, senders: [] })).rejects.toThrow("Tick at least one");
+    await expect(with_({ ...lead, institutionId: other.institutionId })).rejects.toThrow(
+      "Sign in to the mailbox again",
+    );
+    await expect(connectMailbox(db, lead, { ticket: `${ticket}x`, everyone: true, senders: [] })).rejects.toThrow(
+      Refused,
+    );
+    await expect(connectMailbox(db, lead, { ticket, everyone: false, senders: [] })).rejects.toThrow(
+      "Tick at least one",
+    );
     // Somebody who never wrote there cannot be slipped in.
     await expect(connectMailbox(db, lead, { ticket, everyone: false, senders: ["who@else.example"] })).rejects.toThrow(
       "Tick at least one",
@@ -158,7 +180,9 @@ describe("connecting", () => {
     server.deliver([one("TXN301")]);
     await connect();
     const m = await row(),
-      { rows } = (await db.execute("select row_to_json(m)::text as all from mailboxes m")) as { rows: { all: string }[] };
+      { rows } = (await db.execute("select row_to_json(m)::text as all from mailboxes m")) as {
+        rows: { all: string }[];
+      };
     expect(rows[0].all).toContain(ADDRESS);
     for (const text of [rows[0].all, JSON.stringify(await mailboxesFor(db, lead))]) {
       expect(text).not.toContain("def");
@@ -192,7 +216,10 @@ describe("reading", () => {
     expect(server.folders.INBOX.letters).toHaveLength(200);
     const steps: string[] = [],
       r = await readMailbox(db, lead, await connect(), { say: (x) => steps.push(`${x.say} ${x.n ?? ""}`.trim()) });
-    expect(r).toMatchObject({ emails: 200, counts: { posted: 182, copy: 6, repeat: 5, held: 4, failed: 1, notice: 2 } });
+    expect(r).toMatchObject({
+      emails: 200,
+      counts: { posted: 182, copy: 6, repeat: 5, held: 4, failed: 1, notice: 2 },
+    });
     expect(steps[0]).toBe(`Signing in to ${HOST}`);
     expect(steps.at(-1)).toBe("Reading Inbox 200");
     const fromFile = await world();
@@ -293,11 +320,14 @@ describe("an email that may be a fake", () => {
     expect(await emails()).toEqual([`${BANK_A} held account`, `${BANK_A} held sender`, `${BANK_A} posted`]);
     const [, fake] = await db.select().from(s.emails).orderBy(s.emails.messageId);
     expect(fake).toMatchObject({ unproven: true, why: FAKE });
-    const alpha = async () => (await booksFor(db, lead)).find((b) => b.name.startsWith("Alpha"))!.entries.map((e) => e.reference);
+    const alpha = async () =>
+      (await booksFor(db, lead)).find((b) => b.name.startsWith("Alpha"))!.entries.map((e) => e.reference);
     expect(await alpha()).toEqual(["TXN301"]);
     // Nobody is asked to add the account that only a fake mentions, and reading it again changes nothing.
     expect((await missingFrom(db, lead)).accounts).toEqual([]);
-    await db.transaction((tx) => readAgain(tx as unknown as Db, { id: lead.institutionId, domain: "bas-finance.example" }));
+    await db.transaction((tx) =>
+      readAgain(tx as unknown as Db, { id: lead.institutionId, domain: "bas-finance.example" }),
+    );
     expect(await alpha()).toEqual(["TXN301"]);
     const [{ accountId }] = await db.select().from(s.transactions);
     await completeHeld(db, lead, fake.id, { accountId, why: "Checked the bank statement" });
@@ -330,7 +360,11 @@ describe("by itself", () => {
     expect(all.find((m) => m.id === mine)).toMatchObject({ stopped: true });
     expect(all.find((m) => m.id === theirs)).toMatchObject({ stopped: false, taken: 1 });
     const [log] = await db.select().from(s.activity).where(eq(s.activity.action, "import"));
-    expect(log).toMatchObject({ actorId: null, institutionId: other.institutionId, summary: `Read ${ADDRESS}: 1 new transaction, 0 copies, 0 held` });
+    expect(log).toMatchObject({
+      actorId: null,
+      institutionId: other.institutionId,
+      summary: `Read ${ADDRESS}: 1 new transaction, 0 copies, 0 held`,
+    });
     const [i] = await db.select().from(s.imports);
     expect(i).toMatchObject({ importedBy: null, format: "mailbox", fileName: ADDRESS });
     // Read a moment ago, so not again, and a wrong password is not tried over and over.

@@ -2,7 +2,7 @@ import Link from "./link";
 import { groupAlerts, RULE_ICONS } from "@/lib/groups";
 import { count } from "@/lib/money";
 import { ruleById } from "@/lib/rules";
-import { dayOf, dayShort, whenShort } from "@/lib/time";
+import { dayOf, dayShort, momentShort, whenShort } from "@/lib/time";
 import type { AlertRow } from "@/server/view";
 import { Icon } from "./icons";
 import { Level, Nothing, Panel } from "./parts";
@@ -11,12 +11,17 @@ import { Level, Nothing, Panel } from "./parts";
 export function Attention({
   alerts,
   held = 0,
+  silent = [],
   nameOf,
   company,
   most = 6,
 }: {
   alerts: AlertRow[];
   /** Notifications that wait for a decision. */ held?: number;
+  /** Mailboxes that cannot be read, so new notifications may be missing. */ silent?: {
+    address: string;
+    since: Date;
+  }[];
   nameOf?: (companyId: string) => string;
   /** Set when these all belong to one company. */ company?: string;
   most?: number;
@@ -30,6 +35,20 @@ export function Attention({
       flush
     >
       <ul className="rows">
+        {silent.map((m) => (
+          <li
+            key={m.address}
+            className="relative flex items-start gap-3 bg-amber-wash/60 px-5 py-3 hover:bg-amber-wash"
+          >
+            <Icon name="mail" className="mt-0.5 text-amber" />
+            <Link href="/import#mailboxes" className="cover min-w-0 flex-1">
+              <span className="block font-semibold [overflow-wrap:anywhere]">{m.address} cannot be read</span>
+              <span className="text-meta text-muted-foreground">
+                Transactions may be missing since {momentShort(m.since)}
+              </span>
+            </Link>
+          </li>
+        ))}
         {held > 0 && (
           <li className="relative flex items-start gap-3 bg-amber-wash/60 px-5 py-3 hover:bg-amber-wash">
             <Icon name="inbox" className="mt-0.5 text-amber" />
@@ -58,7 +77,7 @@ export function Attention({
             <Level of={g.severity} />
           </li>
         ))}
-        {!groups.length && !held && (
+        {!groups.length && !held && !silent.length && (
           <li>
             <Nothing icon="check" title="No outstanding alerts">
               New ones show up here as soon as an import raises them.

@@ -1,8 +1,9 @@
 import Link from "@/components/link";
 import { Icon, type IconName } from "@/components/icons";
 import { Loader } from "@/components/loader";
+import { Mailboxes } from "@/components/mailboxes";
 import { Page } from "@/components/page";
-import { PageHead, Panel } from "@/components/parts";
+import { LinkButton, PageHead, Panel } from "@/components/parts";
 import { ResultStrip } from "@/components/result-strip";
 import { getDb } from "@/db";
 import { bankName } from "@/lib/banks";
@@ -13,14 +14,15 @@ import { moment } from "@/lib/time";
 import { requireLead } from "@/server/auth";
 import { importsFor } from "@/server/records";
 import { missingFrom } from "@/server/setup";
-import { myBanks, myBooks, waiting } from "@/server/view";
+import { myBanks, myBooks, myMailboxes, waiting } from "@/server/view";
 
 export const metadata = { title: "Import notifications" };
 
 const KINDS = [
+  ["A mailbox", "Connect the one that gets the bank’s emails, and new ones come in by themselves."],
   [
     "Emails from a bank",
-    "A mailbox (.mbox), single emails (.eml), a ZIP of either, or a .csv with From, Subject and Body columns. Any bank’s layout.",
+    "A saved mailbox (.mbox), single emails (.eml), a ZIP of either, or a .csv with From, Subject and Body columns. Any bank’s layout.",
   ],
   [
     "A bank statement, or any table of transactions",
@@ -58,12 +60,13 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
 export default async function Import({ searchParams }: { searchParams: Promise<Query> }) {
   const v = await requireLead("/import"),
     { company } = await searchParams,
-    [past, now, missing, books, banks] = await Promise.all([
+    [past, now, missing, books, banks, mailboxes] = await Promise.all([
       importsFor(v),
       waiting(v),
       missingFrom(await getDb(), v),
       myBooks(v),
       myBanks(v),
+      myMailboxes(v),
     ]),
     // Accounts that a sender who can never be a bank writes about are for the review page.
     refused = new Set(missing.senders.filter((s) => s.refused).map((s) => s.domain)),
@@ -73,6 +76,13 @@ export default async function Import({ searchParams }: { searchParams: Promise<Q
       <PageHead
         title="Import notifications"
         sub="Load what banks send about transactions. Every page updates as soon as it is read."
+        actions={
+          !mailboxes.length && (
+            <LinkButton href="/import/mailbox" icon="mail" variant="outline">
+              Connect a mailbox
+            </LinkButton>
+          )
+        }
       />
       <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -87,6 +97,7 @@ export default async function Import({ searchParams }: { searchParams: Promise<Q
               })),
             )}
           />
+          <Mailboxes list={mailboxes} />
           {(now.held > 0 || fresh > 0) && (
             <ul className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
               {now.held > 0 && (
@@ -104,7 +115,7 @@ export default async function Import({ searchParams }: { searchParams: Promise<Q
                   <Link href="/setup" className="cover min-w-0">
                     <span className="block font-semibold">{count(fresh, "account")} not set up here</span>
                     <span className="text-meta text-muted-foreground">
-                      Mentioned in the files. Add {fresh === 1 ? "it, or leave it" : "them, or leave them"}
+                      Mentioned in the notifications. Add {fresh === 1 ? "it, or leave it" : "them, or leave them"}
                     </span>
                   </Link>
                 </li>
@@ -125,7 +136,7 @@ export default async function Import({ searchParams }: { searchParams: Promise<Q
                       </Link>
                       <p className="text-meta text-muted-foreground">
                         {count(i.total, ENTRY[i.format])}, {moment(i.importedAt)}
-                        {i.by && `, ${i.by}`}
+                        {i.by ? `, ${i.by}` : i.format === "mailbox" && ", came in by itself"}
                       </p>
                     </div>
                     <div className="min-w-0">

@@ -15,13 +15,13 @@ import { latest, shortName } from "@/lib/words";
 import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
 import { stages } from "@/server/first-steps";
-import { allDays, chartOf, myAlerts, myBooks, register, totalChart, waiting } from "@/server/view";
+import { allDays, chartOf, myAlerts, myBooks, myMailboxes, register, totalChart, waiting } from "@/server/view";
 
 export const metadata = { title: "Dashboard" };
 
 export default async function Dashboard() {
   const v = await requireViewer("/"),
-    [books, alerts, now] = await Promise.all([myBooks(v), myAlerts(v), waiting(v)]),
+    [books, alerts, now, mailboxes] = await Promise.all([myBooks(v), myAlerts(v), waiting(v), myMailboxes(v)]),
     entries = register(books),
     lead = v.role === "lead",
     // The first steps: in a portfolio that has nothing in it yet, and in a new one until they are done.
@@ -104,6 +104,9 @@ export default async function Dashboard() {
           <Attention
             alerts={alerts}
             held={now.held}
+            silent={mailboxes.flatMap((m) =>
+              m.troubleAt && !m.pausedAt ? [{ address: m.address, since: m.troubleAt }] : [],
+            )}
             most={now.held ? 4 : 5}
             nameOf={several ? (id) => shortName(books.find((b) => b.id === id)?.name ?? "") : undefined}
           />

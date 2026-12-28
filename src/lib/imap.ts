@@ -252,7 +252,9 @@ export class Mailbox {
   }
   /** The numbers of the emails that came in from this day on, and after this number. The oldest first. */
   async since(day: string, after = 0) {
-    const replies = await this.sure(this.run("UID SEARCH", ...(after ? [`UID ${after + 1}:*`] : []), `SINCE ${mailDay(day)}`)),
+    const replies = await this.sure(
+        this.run("UID SEARCH", ...(after ? [`UID ${after + 1}:*`] : []), `SINCE ${mailDay(day)}`),
+      ),
       // Asked for "from here on", a server gives its last email even when that one is older.
       found = replies.filter((r) => String(r[1]).toUpperCase() === "SEARCH").flatMap((r) => r.slice(2).map(Number));
     return [...new Set(found.filter((n) => Number.isSafeInteger(n) && n > after))].sort((a, b) => a - b);

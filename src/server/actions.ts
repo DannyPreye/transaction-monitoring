@@ -24,6 +24,7 @@ import { addPerson, changePassword, changePerson, givePassword, leaveOthers, set
 import { addAddress, changeBank, changePortfolio, removeAddress } from "./settings";
 import { isShared } from "./shared";
 import { keepList, missingFrom, nested, setUp } from "./setup";
+import { disconnectMailbox, pauseMailbox } from "./mailbox";
 import { limitUse, startAttempt } from "./signin";
 import { siteUrl } from "./site";
 import { deleteWorkspace, makeWorkspace } from "./workspaces";
@@ -234,6 +235,19 @@ export async function pasteNotification(_: FormState, f: FormData) {
         notice: "There is no transaction in that message, so nothing was recorded.",
       }[line.result as string],
     };
+  });
+}
+export async function pauseReading(id: string, on: boolean, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    sameWorkspace(v, f);
+    const address = await pauseMailbox(db, v, id, on);
+    return { done: on ? `${address} is paused.` : `${address} is read again.` };
+  });
+}
+export async function disconnect(id: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    sameWorkspace(v, f);
+    return { done: `${await disconnectMailbox(db, v, id)} is disconnected, and its password is deleted.` };
   });
 }
 /** Adds the companies and accounts that a file mentions, all at once. */

@@ -5,13 +5,22 @@ import * as s from "@/db/schema";
 import { bankOf } from "@/lib/banks/read";
 import { Mailbox, MailTrouble } from "@/lib/imap";
 import { addressOf, domainOf, openEmail, openHead, type MailFile } from "@/lib/mail";
-import { isMicrosoft, NO_MICROSOFT, signInInput, type Inside, type MailStep, type Writer } from "@/lib/mailbox";
+import {
+  isMicrosoft,
+  NO_MICROSOFT,
+  signInInput,
+  whatItReads,
+  type Inside,
+  type MailNews,
+  type MailStep,
+  type Writer,
+} from "@/lib/mailbox";
 import { count } from "@/lib/money";
 import { proofOf, type Proof } from "@/lib/proof";
-import { dayOf, dayText } from "@/lib/time";
+import { dayOf } from "@/lib/time";
 import { assertLead, isId, NotFound, Refused, type Viewer } from "../access";
 import { banksFor, notABank } from "../banks";
-import { noCounts, summed, takeIn, type Counts } from "../importing";
+import { needsAccounts, noCounts, summed, takeIn, type Counts } from "../importing";
 import { chunks, lock, record, together, type Actor } from "../store";
 import { seal, unseal } from "./seal";
 import { dial } from "./wire";
@@ -128,7 +137,8 @@ export async function lookInside(db: Db, v: Viewer, raw: unknown, say: Say = () 
       await box.enter(folder.id);
       const all = await box.since(since),
         look = all.slice(-MOST_LOOKED_AT),
-        writers = new Map<string, Writer & { alerts: number }>();
+        writers = new Map<string, Writer>(),
+        /** How many emails of each look like a bank's alerts. */ alike = new Map<string, number>();
       let n = 0;
       say({ say: `Looking at who writes to ${folder.name}`, n, of: look.length });
       for (const some of chunks(look, 500)) {
@@ -138,13 +148,19 @@ export async function lookInside(db: Db, v: Viewer, raw: unknown, say: Say = () 
             alert = notABank(domainOf(h.address), house)
               ? PASSED_ON.test(h.subject) && ALERT.test(h.subject)
               : ALERT.test(`${h.from} ${h.subject}`),
-            alerts = (had?.alerts ?? 0) + Number(alert),
+            alerts = (alike.get(h.address) ?? 0) + Number(alert),
             emails = (had?.emails ?? 0) + 1;
+          alike.set(h.address, alerts);
           writers.set(h.address, {
             address: h.address,
-            name: h.from.replace(/\s*<[^>]*>$/, "").replace(h.address, "").trim() || had?.name || "",
+            name:
+              h.from
+                .replace(/\s*<[^>]*>$/, "")
+                .replace(h.address, "")
+                .trim() ||
+              had?.name ||
+              "",
             emails,
-            alerts,
             subject: h.subject.slice(0, 200) || (had?.subject ?? ""),
             last: h.sentAt?.toISOString() ?? had?.last ?? null,
             bank: had?.bank ?? bankOf(h.address, banks)?.name ?? null,
@@ -155,15 +171,13 @@ export async function lookInside(db: Db, v: Viewer, raw: unknown, say: Say = () 
         n += some.length;
         say({ say: `Looking at who writes to ${folder.name}`, n, of: look.length });
       }
-      const list = [...writers.values()]
-        .map(({ alerts: _, ...w }): Writer => w)
-        .sort(
-          (a, b) =>
-            Number(!!b.bank) - Number(!!a.bank) ||
-            Number(b.likely) - Number(a.likely) ||
-            b.emails - a.emails ||
-            (a.address < b.address ? -1 : 1),
-        );
+      const list = [...writers.values()].sort(
+        (a, b) =>
+          Number(!!b.bank) - Number(!!a.bank) ||
+          Number(b.likely) - Number(a.likely) ||
+          b.emails - a.emails ||
+          (a.address < b.address ? -1 : 1),
+      );
       const ticket: Ticket = {
         host: login.host,
         address: login.address,
@@ -190,8 +204,12 @@ export async function lookInside(db: Db, v: Viewer, raw: unknown, say: Say = () 
   );
 }
 const domainFor = async (db: Db, v: Viewer) =>
-  (await db.select({ domain: s.institutions.domain }).from(s.institutions).where(eq(s.institutions.id, v.institutionId)))[0]
-    .domain;
+  (
+    await db
+      .select({ domain: s.institutions.domain })
+      .from(s.institutions)
+      .where(eq(s.institutions.id, v.institutionId))
+  )[0].domain;
 /** Where reading starts unless somebody says otherwise: with the first account here, or three months ago. */
 async function firstDay(db: Db, v: Viewer) {
   const [first] = await db
@@ -209,8 +227,9 @@ const connectInput = z.object({
   ticket: ticketInput,
   /** Opens every email in the folder, */ everyone: z.boolean(),
   /** or only those from these addresses. */ senders: z.array(z.string().max(400)).max(MOST_LOOKED_AT),
+  /** One that is connected already, to change what is read from it. */ again: z.string().nullish(),
 });
-/** Keeps a mailbox, with what may be read from it. Connecting the same folder again replaces what was there. */
+/** Keeps a mailbox, with what may be read from it. Connecting the same one again replaces what was there. */
 export async function connectMailbox(db: Db, v: Viewer, raw: unknown) {
   assertLead(v);
   const x = connectInput.parse(raw),
@@ -249,7 +268,8 @@ export async function connectMailbox(db: Db, v: Viewer, raw: unknown) {
         .select({ id: s.mailboxes.id, address: s.mailboxes.address, folder: s.mailboxes.folder })
         .from(s.mailboxes)
         .where(eq(s.mailboxes.institutionId, v.institutionId)),
-      had = here.find((m) => m.address === t.address && m.folder === t.folder);
+      same = here.filter((m) => m.address === t.address),
+      had = same.find((m) => m.folder === t.folder) ?? same.find((m) => m.id === x.again);
     if (!had && here.length >= MOST_MAILBOXES)
       throw new Refused(`There are ${MOST_MAILBOXES} mailboxes here already. Disconnect one first.`);
     const [{ id }] = had
@@ -259,9 +279,6 @@ export async function connectMailbox(db: Db, v: Viewer, raw: unknown) {
     return id;
   });
 }
-/** "Inbox, 3 senders, since 1 Dec 2026". */
-export const whatItReads = (m: Pick<Row, "folderName" | "senders" | "everyone" | "since">) =>
-  `${m.folderName}, ${m.everyone ? "every sender" : count(m.senders.length, "sender")}, since ${dayText(m.since)}`;
 
 /* ---- Reading ---- */
 export type Read = {
@@ -295,7 +312,9 @@ export async function readMailbox(
       .returning();
   if (!m) {
     const [here] = await db.select({ id: s.mailboxes.id }).from(s.mailboxes).where(mine);
-    throw here ? new Refused("This mailbox is being read at this moment. Try again in a minute.") : new NotFound("That mailbox");
+    throw here
+      ? new Refused("This mailbox is being read at this moment. Try again in a minute.")
+      : new NotFound("That mailbox");
   }
   const read: Read = { emails: 0, counts: noCounts(), importId: null, left: 0 },
     written = async () => {
@@ -403,6 +422,28 @@ export async function readMailbox(
   }
 }
 
+/** What to tell the person who asked for it, and where to take them. */
+export async function newsOf(db: Db, v: Viewer, r: Read): Promise<MailNews> {
+  const { counts: c, emails, importId } = r,
+    more = r.left ? ` ${count(r.left, "more email")} will follow by themselves.` : "",
+    parts = [
+      c.posted && count(c.posted, "new transaction"),
+      c.failed && count(c.failed, "failed payment"),
+      c.held && `${c.held} to review`,
+    ].filter(Boolean);
+  if (!importId)
+    return {
+      to: null,
+      emails,
+      say: `${emails ? `Nothing new: ${emails === 1 ? "its one email was" : `all ${emails} emails were`} here already.` : "No new emails from the bank."}${more}`,
+    };
+  return {
+    to: !c.posted && !c.failed && (await needsAccounts(db, v, [importId])) ? "/setup" : `/import/${importId}`,
+    emails,
+    say: `${count(emails, "email")} read${parts.length ? `: ${parts.join(", ")}` : ", with no transaction in them"}.${more}`,
+  };
+}
+
 /** Mailboxes to read now, the ones that have waited longest first. */
 const due = (since: Date, institutionId?: string) =>
   and(
@@ -414,7 +455,12 @@ const due = (since: Date, institutionId?: string) =>
 /** Reads every mailbox that has not been read for a while, one after the other. One that fails holds up no other. */
 export async function readDue(
   db: Db,
-  { minutes, userId = null, institutionId, until = Infinity }: { minutes: number; userId?: string | null; institutionId?: string; until?: number },
+  {
+    minutes,
+    userId = null,
+    institutionId,
+    until = Infinity,
+  }: { minutes: number; userId?: string | null; institutionId?: string; until?: number },
 ) {
   const rows = await db
       .select({ id: s.mailboxes.id, institutionId: s.mailboxes.institutionId, address: s.mailboxes.address })
