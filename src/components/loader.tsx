@@ -59,7 +59,7 @@ export function Loader(props: {
           ] as const
         ).map(([value, icon, label]) => (
           <TabsTrigger key={value} value={value} className="min-h-9 px-3.5 pointer-coarse:min-h-11">
-            <Icon name={icon} size={17} />
+            <Icon name={icon} size={17} className="max-[359px]:hidden" />
             {label}
           </TabsTrigger>
         ))}

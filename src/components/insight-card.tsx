@@ -247,7 +247,7 @@ export function InsightBrief({ x, companyId }: { x: ShownInsight; companyId: str
                 <li key={i} className="flex gap-3 py-2.5 first:pt-0 last:pb-0">
                   <span className="fig pt-1 text-base text-muted-foreground">{i + 1}</span>
                   <span className="min-w-0">
-                    <Link href={to} className="font-medium hover:underline">
+                    <Link href={to} className="inline-block min-h-6 font-medium hover:underline">
                       {a.title}
                     </Link>
                     <span className="block text-meta text-muted-foreground">

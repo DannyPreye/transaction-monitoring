@@ -54,7 +54,9 @@ function Totals({ books, alerts }: { books: CompanyBooks[]; alerts: AlertRow[] }
               const own = totals(b.entries);
               return (
                 <TableRow key={b.id}>
-                  <TableCell className="pl-5 font-semibold whitespace-normal">{b.name}</TableCell>
+                  <TableCell className="pl-5 font-semibold [overflow-wrap:anywhere] whitespace-normal">
+                    {b.name}
+                  </TableCell>
                   <TableCell className="num text-right">
                     <Fit kobo={own.moneyIn} />
                   </TableCell>

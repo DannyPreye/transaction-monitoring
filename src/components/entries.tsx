@@ -48,12 +48,23 @@ const Reported = ({ r }: { r: Row }) =>
     </span>
   );
 
+/** The room a table needs for amounts of some length. With less than that there are cards. */
+const ROOM = [
+  { upTo: 12, table: "@max-[58rem]/list:hidden", cards: "@[58rem]/list:hidden" },
+  { upTo: 14, table: "@max-[65rem]/list:hidden", cards: "@[65rem]/list:hidden" },
+  { upTo: Infinity, table: "@max-[75rem]/list:hidden", cards: "@[75rem]/list:hidden" },
+];
 /** Transactions in a list: a table where there is room for every column, and cards that say the same where not. */
 export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. */ from?: "company" | "account" }) {
+  const longest = Math.max(
+      0,
+      ...rows.flatMap((r) => [r.amount, r.estimate, r.reported ?? 0]).map((n) => naira(n).length),
+    ),
+    room = ROOM.find((x) => longest <= x.upTo)!;
   return (
     <div className="@container/list">
-      <div className="@max-[58rem]/list:hidden">
-        <Table className="[&_:is(td,th)]:px-2 [&_:is(td,th):first-child]:pl-5 [&_:is(td,th):last-child]:pr-5">
+      <div className={room.table}>
+        <Table className="[&_:is(td,th)]:px-1.5 @[66rem]/list:[&_:is(td,th)]:px-2 [&_:is(td,th):first-child]:pl-5! [&_:is(td,th):last-child]:pr-5!">
           <TableHeader>
             <TableRow className="[&>th]:h-12 [&>th]:leading-tight [&>th]:whitespace-normal">
               <TableHead>Date and time</TableHead>
@@ -78,7 +89,7 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                   </Link>
                 </TableCell>
                 {from && (
-                  <TableCell className={r.company.length < 24 ? "whitespace-nowrap" : ""}>
+                  <TableCell className={r.company.length < 24 ? "@[66rem]/list:whitespace-nowrap" : ""}>
                     {from === "company" && r.company}
                     <span className={`num ${from === "company" ? small : ""}`}>{r.account}</span>
                   </TableCell>
@@ -93,7 +104,9 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                 <TableCell>
                   <Counterparty of={r} />
                 </TableCell>
-                <TableCell className="code">{r.reference}</TableCell>
+                <TableCell className={`code ${r.reference.length > 12 ? "[overflow-wrap:anywhere]" : ""}`}>
+                  {r.reference}
+                </TableCell>
                 <TableCell className="num text-right font-semibold">
                   {r.kind === "credit" ? "+" : "−"}
                   {naira(r.amount)}
@@ -118,7 +131,7 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
           </TableBody>
         </Table>
       </div>
-      <ul className="rows @[58rem]/list:hidden">
+      <ul className={`rows ${room.cards}`}>
         {rows.map((r) => (
           <li
             key={r.id}

@@ -1,6 +1,6 @@
 import type { Block } from "@/lib/chart";
 
-/** The black and white scale along the edge of a sea chart. Each block is one day. */
+/** The black and white scale along the edge of a sea chart. Each block is one day, or a few when there are many. */
 export function Scale({ blocks, night }: { blocks: Block[]; night?: boolean }) {
   const every = Math.ceil(blocks.length / 12);
   return (

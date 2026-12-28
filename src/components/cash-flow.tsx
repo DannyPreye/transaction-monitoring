@@ -1,4 +1,4 @@
-import { blocks } from "@/lib/chart";
+import { blocks, each, type Block } from "@/lib/chart";
 import type { Day } from "@/lib/ledger";
 import { naira, nairaChange } from "@/lib/money";
 import { dayShort } from "@/lib/time";
@@ -22,7 +22,16 @@ export function CashFlow({
   days: Day[];
   company?: string;
 }) {
-  const floor = chart.floor ?? 0;
+  const floor = chart.floor ?? 0,
+    [wide, small] = [blocks(days), blocks(days, "phone")],
+    // More days than a phone has room for are put together there.
+    bars: [Block[], string][] =
+      wide.length === small.length
+        ? [[wide, ""]]
+        : [
+            [wide, "max-sm:hidden"],
+            [small, "sm:hidden"],
+          ];
   return (
     <Panel id="trend" title="Cash flow trend" note="Choose a day, or drag across several, to see their transactions">
       <h3 className="mb-3 text-meta font-semibold">Estimated balance</h3>
@@ -32,16 +41,20 @@ export function CashFlow({
           <Key floor={floor > 0} flags={chart.flags!} />
         </div>
       )}
-      <h3 className="mt-5 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta font-semibold">
-        <span className="flex items-center gap-1.5">
-          <Dot tone="bg-water" /> Inflows
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Dot tone="bg-buoy" /> Outflows
-        </span>
-        <span className="font-normal text-muted-foreground">each day</span>
-      </h3>
-      <DayBars blocks={blocks(days)} half={52} filters={company ? { company } : {}} />
+      {bars.map(([list, where]) => (
+        <div key={where} className={where}>
+          <h3 className="mt-5 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta font-semibold">
+            <span className="flex items-center gap-1.5">
+              <Dot tone="bg-water" /> Inflows
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Dot tone="bg-buoy" /> Outflows
+            </span>
+            <span className="font-normal text-muted-foreground">{each(list)}</span>
+          </h3>
+          <DayBars blocks={list} half={52} filters={company ? { company } : {}} />
+        </div>
+      ))}
       <details className="mt-4">
         <summary className="link w-fit">Show the figures for each day</summary>
         <div className="-mx-5 mt-3 max-h-120 overflow-y-auto max-sm:-mx-4">
@@ -52,7 +65,7 @@ export function CashFlow({
                 <TableHead className="text-right">Inflows</TableHead>
                 <TableHead className="text-right">Outflows</TableHead>
                 <TableHead className="text-right max-sm:hidden">Net cash flow</TableHead>
-                <TableHead className={`text-right max-sm:hidden ${company ? "@max-wide:hidden" : ""}`}>
+                <TableHead className={`text-right max-sm:hidden ${company ? "@max-[74rem]:hidden" : ""}`}>
                   Transactions
                 </TableHead>
                 {company && <TableHead className="text-right">Lowest balance</TableHead>}
@@ -70,7 +83,7 @@ export function CashFlow({
                     <Fit kobo={d.moneyOut} />
                   </TableCell>
                   <TableCell className="num text-right max-sm:hidden">{nairaChange(d.net)}</TableCell>
-                  <TableCell className={`num text-right max-sm:hidden ${company ? "@max-wide:hidden" : ""}`}>
+                  <TableCell className={`num text-right max-sm:hidden ${company ? "@max-[74rem]:hidden" : ""}`}>
                     {d.count}
                   </TableCell>
                   {company && (

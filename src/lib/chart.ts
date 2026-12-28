@@ -17,10 +17,13 @@ export function axis(low: Kobo, high: Kobo, about = 4) {
   return { from, to, marks };
 }
 
-/** One block on the time scale: a day, or a week once there are too many days to draw. */
+/** One block on the time scale: a day, or several once there are too many days to draw. */
 export type Block = { first: string; last: string; label: string; moneyIn: Kobo; moneyOut: Kobo; count: number };
-export function blocks(days: Day[]): Block[] {
-  const size = days.length <= 45 ? 1 : days.length <= 300 ? 7 : 30,
+/** How many days a block may stand for. A phone has room for a dozen blocks that are wide enough to tap. */
+const SIZES = { screen: [1, 7, 30, 91, 365], phone: [1, 2, 7, 14, 30, 91, 365] },
+  MOST = { screen: 45, phone: 12 };
+export function blocks(days: Day[], on: keyof typeof SIZES = "screen"): Block[] {
+  const size = SIZES[on].find((n) => days.length / n <= MOST[on]) ?? 365,
     out: Block[] = [];
   for (let i = 0; i < days.length; i += size) {
     const some = days.slice(i, i + size),
@@ -36,6 +39,13 @@ export function blocks(days: Day[]): Block[] {
     });
   }
   return out;
+}
+/** What one block stands for, for a heading. */
+export function each(list: Block[]) {
+  const n = list.length
+    ? Math.round((startOf(list[0].last).getTime() - startOf(list[0].first).getTime()) / 864e5) + 1
+    : 1;
+  return n === 1 ? "each day" : n === 7 ? "each week" : `every ${n} days`;
 }
 export const edges = (days: Day[]) => ({
   from: startOf(days[0].day).getTime(),
