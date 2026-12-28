@@ -277,6 +277,12 @@ export function AppSidebar({ places, companies, all, portfolios, open, person, l
                         Settings
                       </Link>
                     </DropdownMenuItem>
+                    <DropdownMenuItem asChild className="min-h-10 px-2.5">
+                      <Link href="/password" onClick={close}>
+                        <Icon name="shield" />
+                        Change password
+                      </Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem className="min-h-10 px-2.5" onSelect={() => startTransition(() => signOut())}>
                       <Icon name="leave" />
                       Sign out

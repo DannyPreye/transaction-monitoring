@@ -57,6 +57,8 @@ export const institutions = pgTable("institutions", {
   ownerId: text("owner_id").references((): AnyPgColumn => user.id, { onDelete: "cascade" }),
   /** The accounts named in a README that came with the emails. They fill in the form that adds accounts. */
   listed: jsonb("listed").$type<Listed[]>().notNull().default([]),
+  /** Older names of banks, each with its name now. Statements loaded before a correction still use the older one. */
+  bankAliases: jsonb("bank_aliases").$type<Record<string, string>>().notNull().default({}),
   createdAt: at("created_at").notNull().defaultNow(),
 });
 

@@ -36,6 +36,13 @@
       "when": 1798414868009,
       "tag": "0004_banks_as_data",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798416193027,
+      "tag": "0005_bank_aliases",
+      "breakpoints": true
     }
   ]
 }

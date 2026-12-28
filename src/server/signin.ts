@@ -10,10 +10,13 @@ const MINUTES = 15,
   PER_ADDRESS = 40,
   PER_ACCOUNT = 60;
 
+/** Which attempts are about one email address, as patterns to look for. */
+export const attemptsOf = (email: string) => [`pair:${hash(email)}:%`, `to:${hash(email)}`];
+
 /** Counts an attempt before the password is checked, so guesses sent at the same time cannot slip through. */
 export async function startAttempt(db: Db, email: string, address: string) {
   const since = new Date(Date.now() - MINUTES * 60_000),
-    pair = `pair:${hash(`${email}|${address}`)}`,
+    pair = `pair:${hash(email)}:${hash(address)}`,
     limits: [string, number][] = [
       [pair, PER_PAIR],
       [`from:${hash(address)}`, PER_ADDRESS],

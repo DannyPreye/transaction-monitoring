@@ -15,17 +15,23 @@ import { openPasted } from "@/lib/paste";
 import { assertLead, Refused, type Viewer } from "./access";
 import { accountHere, addAccount, changeAccount, removeAccount, removeCompany, renameCompany } from "./accounts";
 import { addNote, moveAlerts, setLimits, toggleAction } from "./alerts";
-import { auth, requireViewer, WORKSPACE } from "./auth";
+import { auth, requireViewer, signedIn, WORKSPACE } from "./auth";
 import type { FormState } from "./form-state";
 import { completeHeld, dismissHeld, replaceWithHeld, undoSettled } from "./held";
 import { bankNameInput, nameHere } from "./banks";
 import { importMail, linesIn } from "./importing";
+import { addPerson, changePassword, changePerson, givePassword, leaveOthers, setAccess } from "./people";
+import { addAddress, changeBank, changePortfolio, removeAddress } from "./settings";
 import { keepList, missingFrom, nested, setUp } from "./setup";
 import { limitUse, startAttempt } from "./signin";
 import { siteUrl } from "./site";
 import { deleteWorkspace, makeWorkspace } from "./workspaces";
 
-type Outcome = { /** What to say. */ done?: string; /** Where to go next. */ to?: string };
+type Outcome = {
+  /** What to say. */ done?: string;
+  /** Where to go next. */ to?: string;
+  handover?: FormState["handover"];
+};
 
 /** Each problem goes beside its own field, and one line says how many there are. */
 function marked(e: ZodError): FormState {
@@ -33,7 +39,14 @@ function marked(e: ZodError): FormState {
     n = Object.keys(fields).length;
   return { error: `Check the ${n === 1 ? "answer" : `${n} answers`} marked in red.`, fields, n: Date.now() };
 }
-/** Checks who it is, runs, and turns expected problems into words. Unexpected ones are logged, never shown. */
+/** Turns expected problems into words. Unexpected ones are logged, never shown. */
+function inWords(e: unknown): FormState {
+  if (e instanceof ZodError) return marked(e);
+  if (e instanceof Refused || e instanceof BadFile) return { error: e.message, n: Date.now() };
+  console.error(e);
+  return { error: "That did not work, and nothing was changed. Please try again.", n: Date.now() };
+}
+/** Checks who it is, runs, and says what came of it. */
 const act = (run: (db: Db, v: Viewer) => Promise<Outcome>) => seeThrough(outcomeOf(run));
 async function outcomeOf(run: (db: Db, v: Viewer) => Promise<Outcome>): Promise<FormState> {
   const v = await requireViewer();
@@ -41,14 +54,11 @@ async function outcomeOf(run: (db: Db, v: Viewer) => Promise<Outcome>): Promise<
   try {
     out = await run(await getDb(), v);
   } catch (e) {
-    if (e instanceof ZodError) return marked(e);
-    if (e instanceof Refused || e instanceof BadFile) return { error: e.message, n: Date.now() };
-    console.error(e);
-    return { error: "That did not work, and nothing was changed. Please try again.", n: Date.now() };
+    return inWords(e);
   }
   revalidatePath("/", "layout");
   if (out.to) redirect(out.to);
-  return { done: out.done ?? "Saved.", n: Date.now() };
+  return { done: out.done ?? "Saved.", handover: out.handover, n: Date.now() };
 }
 const plain = (f: FormData) =>
   Object.fromEntries([...f.entries()].filter(([k, v]) => typeof v === "string" && !k.startsWith("$")));
@@ -76,6 +86,78 @@ export async function signOut() {
   await (await auth()).api.signOut({ headers: await headers() });
   (await cookies()).delete(WORKSPACE);
   redirect("/login");
+}
+
+/* ---- People and passwords ---- */
+/** Works for somebody who still has to choose a password as well, and who can do nothing else until then. */
+export async function changeMyPassword(_: FormState, f: FormData): Promise<FormState> {
+  const me = await signedIn();
+  if (!me) redirect("/login?to=/password");
+  try {
+    const db = await getDb();
+    await limitUse(db, "password", me.userId, 10);
+    await seeThrough(changePassword(db, me, plain(f)));
+  } catch (e) {
+    return inWords(e);
+  }
+  if (me.mustChange) redirect(insidePath(f.get("to")), RedirectType.replace);
+  return { done: "Your password is changed, and you are signed out everywhere else.", n: Date.now() };
+}
+export async function leaveOtherDevices(): Promise<FormState> {
+  const me = await signedIn();
+  if (!me) redirect("/login?to=/password");
+  const n = await leaveOthers(await getDb(), me.userId, me.sessionId);
+  return {
+    done: n ? `Signed out in ${count(n, "other place")}.` : "You were not signed in anywhere else.",
+    n: Date.now(),
+  };
+}
+/** Adds somebody, or saves a change to somebody who is here. */
+export async function savePerson(id: string | null, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const x = { ...plain(f), companies: f.getAll("companies") };
+    if (id) return { done: `Saved ${await changePerson(db, v, id, x)}.` };
+    await limitUse(db, "person", v.userId, 30);
+    const handover = await addPerson(db, v, x);
+    return { done: `${handover.name} is added.`, handover };
+  });
+}
+export async function resetPassword(id: string) {
+  return act(async (db, v) => {
+    await limitUse(db, "person", v.userId, 30);
+    const handover = await givePassword(db, v, id);
+    return { done: `${handover.name} has a new password.`, handover };
+  });
+}
+export async function turnAccess(id: string, on: boolean) {
+  return act(async (db, v) => ({
+    done: `${await setAccess(db, v, id, on)} ${on ? "can sign in again" : "is signed out and cannot sign in"}.`,
+  }));
+}
+
+/* ---- Banks and the portfolio ---- */
+const again = (read: number) => (read ? ` ${count(read, "notification")} read again.` : "");
+export async function saveBank(bank: string, _: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { name, read } = await changeBank(db, v, bank, plain(f));
+    return { done: `Saved ${name}.${again(read)}` };
+  });
+}
+export async function saveAddress(_: FormState, f: FormData) {
+  return act(async (db, v) => {
+    const { name, read } = await addAddress(db, v, plain(f));
+    return { done: `Emails from that address now count as ${name}’s.${again(read)}` };
+  });
+}
+export async function stopTrusting(domain: string) {
+  return act(async (db, v) => ({ done: `${(await removeAddress(db, v, domain)).domain} is not trusted any more.` }));
+}
+export async function savePortfolio(_: FormState, f: FormData) {
+  return act(async (db, v) => {
+    sameWorkspace(v, f);
+    const { name, read } = await changePortfolio(db, v, plain(f));
+    return { done: `Saved ${name}.${again(read)}` };
+  });
 }
 
 /* ---- Importing ---- */

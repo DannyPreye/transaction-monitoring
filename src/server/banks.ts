@@ -2,10 +2,9 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { banksFrom } from "@/lib/banks";
+import { banksFrom, isCalled } from "@/lib/banks";
 import { bankOf } from "@/lib/banks/read";
 import type { Bank } from "@/lib/banks/types";
-import { sameName } from "@/lib/registry";
 import { Refused } from "./access";
 
 /** Every bank this portfolio knows: by the addresses it writes from, or because a company has an account there. */
@@ -19,10 +18,15 @@ export async function banksFor(db: Db, institutionId: string): Promise<Bank[]> {
       .selectDistinct({ bank: s.accounts.bank })
       .from(s.accounts)
       .where(eq(s.accounts.institutionId, institutionId))
-      .orderBy(asc(s.accounts.bank));
+      .orderBy(asc(s.accounts.bank)),
+    [house] = await db
+      .select({ older: s.institutions.bankAliases })
+      .from(s.institutions)
+      .where(eq(s.institutions.id, institutionId));
   return banksFrom(
     rows,
     named.map((n) => n.bank),
+    house?.older,
   );
 }
 
@@ -54,7 +58,7 @@ export const bankNameInput = z
 
 /** How a bank with this name is known here. The name of one that is here already, in any spelling, means that one. */
 export const nameHere = async (tx: Db, institutionId: string, name: string) =>
-  (await banksFor(tx, institutionId)).find((b) => sameName(b.name, name))?.name ?? name;
+  (await banksFor(tx, institutionId)).find((b) => isCalled(b, name))?.name ?? name;
 
 /** Says that a bank writes from this address, and gives back how the bank is known here. */
 export async function addBank(
@@ -68,7 +72,7 @@ export async function addBank(
   if (wrong) throw new Refused(wrong);
   const banks = await banksFor(tx, house.id),
     owner = bankOf(`x@${domain}`, banks),
-    named = banks.find((b) => sameName(b.name, name));
+    named = banks.find((b) => isCalled(b, name));
   if (owner && owner !== named) throw new Refused(`Emails from ${domain} already count as ${owner.name}'s.`);
   const bank = named?.name ?? name;
   if (!owner) await tx.insert(s.banks).values({ institutionId: house.id, domain, bank, noRefs });

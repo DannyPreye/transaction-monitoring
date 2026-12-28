@@ -1,7 +1,7 @@
 import { addressOf, insideForward, isFrom, readable, type Email } from "../mail";
 import { parseAmount, parseBalance, type Direction, type Kobo } from "../money";
-import { sameName } from "../registry";
 import { dayOf, moment, readTime } from "../time";
+import { isCalled } from ".";
 import { LABELS, type Part } from "./labels";
 import { direction, squash } from "./lines";
 import { linesOf } from "./loose";
@@ -157,7 +157,7 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     balance = get("balance"),
     status = get("status"),
     named = isRow ? get("bank").value : null,
-    known = isRow ? banks.find((b) => named && sameName(b.name, named)) : bankOf(from, banks);
+    known = isRow ? banks.find((b) => named && isCalled(b, named)) : bankOf(from, banks);
 
   const parts: Parts = {
     bank: known?.name ?? named,

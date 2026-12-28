@@ -20,6 +20,7 @@ export async function viewerIn(db: Db, userId: string, wanted?: string): Promise
       email: s.user.email,
       role: s.user.role,
       off: s.user.disabledAt,
+      mustChange: s.user.mustChange,
       institutionId: s.institutions.id,
       institution: s.institutions.name,
     })
@@ -57,9 +58,12 @@ export const workspacesFor = (db: Db, v: Viewer) =>
     .orderBy(sql`${s.institutions.ownerId} is not null`, asc(s.institutions.createdAt));
 export type Workspace = Awaited<ReturnType<typeof workspacesFor>>[number];
 
-const nameInput = z.object({
-  name: z.string("Give it a name.").trim().min(2, "Give it a name.").max(60, "Use 60 characters or fewer."),
-});
+export const nameOfPortfolio = z
+  .string("Give it a name.")
+  .trim()
+  .min(2, "Give it a name.")
+  .max(60, "Use 60 characters or fewer.");
+const nameInput = z.object({ name: nameOfPortfolio });
 /** An empty workspace of someone's own, to load other companies into. Nothing in it touches any other workspace. */
 export async function makeWorkspace(db: Db, v: Viewer, raw: unknown) {
   if (v.role !== "lead") throw new Refused("Only a monitoring lead can do that.");

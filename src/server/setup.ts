@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
+import { isCalled } from "@/lib/banks";
 import { bankOf, type Parts } from "@/lib/banks/read";
 import { standIn } from "@/lib/banks/stand-in";
 import { limitsSchema } from "@/lib/limits";
@@ -136,12 +137,14 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
   }
 
   // What the list says is matched by the last four digits and the bank. One whose name differs is not matched.
-  const left = house.listed.filter((l) => !here.some((a) => a.last4 === l.last4 && sameName(a.bank, l.bank))),
+  const called = (name: string) => banks.find((b) => isCalled(b, name))?.name ?? name,
+    left = house.listed.filter((l) => !here.some((a) => a.last4 === l.last4 && sameName(a.bank, called(l.bank)))),
     used = new Set<Listed>(),
     match = (g: { bank: string | null; domain: string | null; last4: string }) => {
       const same = left.filter((l) => l.last4 === g.last4 && !used.has(l)),
         name = g.bank ?? senders.get(g.domain!)?.name ?? "",
-        found = same.find((l) => sameName(l.bank, name)) ?? (!g.bank && same.length === 1 ? same[0] : null);
+        found =
+          same.find((l) => sameName(called(l.bank), called(name))) ?? (!g.bank && same.length === 1 ? same[0] : null);
       if (found) used.add(found);
       return found ?? null;
     };
@@ -173,7 +176,7 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
   // Listed, with no emails yet.
   for (const listed of left.filter((l) => !used.has(l)))
     accounts.push({
-      bank: banks.find((b) => sameName(b.name, listed.bank))?.name ?? listed.bank,
+      bank: called(listed.bank),
       domain: null,
       last4: listed.last4,
       emails: 0,
@@ -273,7 +276,7 @@ export async function setUp(db: Db, v: Viewer, raw: unknown) {
     for (const [n, r] of rows) {
       const bank =
         (r.domain && (named.get(r.domain) ?? bankOf(`x@${r.domain}`, banks)?.name)) ||
-        banks.find((b) => r.bank && sameName(b.name, r.bank))?.name ||
+        banks.find((b) => r.bank && isCalled(b, r.bank))?.name ||
         r.bank;
       if (!bank) throw new Refused("One of these accounts has no bank. Reload this page first.");
       const key = `${bank}|${r.last4}`,

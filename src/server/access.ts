@@ -12,6 +12,7 @@ export type Viewer = {
   /** The workspace that is open. */ institutionId: string;
   institution: string;
   /** They made it themselves. */ own: boolean;
+  /** They were given a password, and must choose their own before anything else. */ mustChange: boolean;
 };
 
 /** An expected problem. The message is written for the person using the app. */

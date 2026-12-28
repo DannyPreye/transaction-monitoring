@@ -11,6 +11,7 @@ import { getDb } from "@/db";
 import * as schema from "@/db/schema";
 import { insidePath } from "@/lib/paths";
 import type { Viewer } from "./access";
+import { PASSWORD } from "./people";
 import { siteUrl } from "./site";
 import { viewerIn } from "./workspaces";
 
@@ -22,7 +23,12 @@ export const auth = cache(async () => {
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: siteUrl(),
     // Accounts are made by the institution. Nobody can sign themselves up.
-    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: PASSWORD.min,
+      maxPasswordLength: PASSWORD.max,
+    },
     user: {
       additionalFields: {
         role: { type: "string", required: true, input: false },
@@ -50,21 +56,27 @@ export const auth = cache(async () => {
   });
 });
 
-/** Who is signed in, read fresh from the database once for each request. */
-export const currentViewer = cache(async (): Promise<Viewer | null> => {
+/** Whoever has a session, read fresh from the database once for each request. */
+export const signedIn = cache(async () => {
   const found = await (await auth()).api.getSession({ headers: await headers() });
   if (!found) return null;
-  return viewerIn(await getDb(), found.user.id, (await cookies()).get(WORKSPACE)?.value);
+  const v = await viewerIn(await getDb(), found.user.id, (await cookies()).get(WORKSPACE)?.value);
+  return v && { ...v, sessionId: found.session.id };
+});
+/** Who is signed in. Someone who still has to choose their own password is not, for anything but that. */
+export const currentViewer = cache(async (): Promise<Viewer | null> => {
+  const v = await signedIn();
+  return v && !v.mustChange ? v : null;
 });
 /** Remembers which workspace is open. It is only a wish: `viewerIn` decides. */
 export const WORKSPACE = "workspace";
 
 /** For every page and every change. `to` is where to come back to after signing in. */
 export async function requireViewer(to = "/"): Promise<Viewer> {
-  const v = await currentViewer();
-  if (v) return v;
+  const v = await signedIn();
+  if (v && !v.mustChange) return v;
   const back = insidePath(to);
-  redirect(back === "/" ? "/login" : `/login?to=${encodeURIComponent(back)}`);
+  redirect(`${v ? "/password" : "/login"}${back === "/" ? "" : `?to=${encodeURIComponent(back)}`}`);
 }
 export async function requireLead(to = "/"): Promise<Viewer> {
   const v = await requireViewer(to);

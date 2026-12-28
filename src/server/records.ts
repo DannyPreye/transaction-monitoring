@@ -356,28 +356,6 @@ export async function emailWith(v: Viewer, id: string) {
 }
 
 /* ---- Settings ---- */
-/** Who can sign in here, and what each of them may see. */
-export async function peopleFor(v: Viewer) {
-  assertLead(v);
-  const db = await getDb(),
-    people = await db
-      .select({ id: s.user.id, name: s.user.name, email: s.user.email, role: s.user.role })
-      .from(s.user)
-      .where(
-        and(
-          // In a portfolio that someone made, only they can get in.
-          v.own ? eq(s.user.id, v.userId) : eq(s.user.institutionId, v.institutionId),
-          isNull(s.user.disabledAt),
-        ),
-      )
-      .orderBy(asc(s.user.createdAt)),
-    given = await db
-      .select({ userId: s.userCompanies.userId, name: s.companies.name })
-      .from(s.userCompanies)
-      .innerJoin(s.companies, eq(s.companies.id, s.userCompanies.companyId))
-      .where(eq(s.companies.institutionId, v.institutionId));
-  return people.map((p) => ({ ...p, companies: given.filter((g) => g.userId === p.id).map((g) => g.name) }));
-}
 /** The latest things people did here. */
 export async function activityFor(v: Viewer, most = 40) {
   assertLead(v);

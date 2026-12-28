@@ -3,7 +3,7 @@ import { Brand, Mark } from "@/components/brand";
 import { ActionForm, TextField } from "@/components/form";
 import { insidePath } from "@/lib/paths";
 import { signIn } from "@/server/actions";
-import { currentViewer } from "@/server/auth";
+import { signedIn } from "@/server/auth";
 
 export const metadata = { title: "Sign in" };
 
@@ -36,7 +36,8 @@ function Sea() {
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ to?: string }> }) {
   const to = insidePath((await searchParams).to);
-  if (await currentViewer()) redirect(to);
+  const v = await signedIn();
+  if (v) redirect(v.mustChange ? "/password" : to);
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(420px,1fr)_1.3fr]">
       <section className="flex flex-col bg-card px-5 py-6 sm:px-10 lg:px-14">
@@ -48,6 +49,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <TextField label="Email" name="email" type="email" autoComplete="username" />
             <TextField label="Password" name="password" type="password" autoComplete="current-password" />
           </ActionForm>
+          <p className="text-muted-foreground">
+            Forgot your password? Ask a monitoring lead in your organisation for a new one.
+          </p>
         </div>
       </section>
       <section className="on-deep flex flex-col bg-deep text-white">
