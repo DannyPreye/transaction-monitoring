@@ -120,6 +120,10 @@ number in the reference decides, as the supplied README asks. Sums are done in w
 Balances are worked out when they are needed and never stored. A late notification therefore corrects every balance and
 alert after it.
 
+**The usual size of an outgoing payment** is the middle one when they are put in order of amount, so that a few very
+large ones do not distort it. A day counts as below the minimum when the balance was below it at any moment, also when
+it only began the day that way.
+
 **Estimated and bank-reported balances are always shown apart.** Where a message gives a balance, the two are compared.
 All 137 bank-reported balances match, which is strong evidence that nothing is missing or counted twice.
 
