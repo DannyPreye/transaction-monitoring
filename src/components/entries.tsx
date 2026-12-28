@@ -104,7 +104,9 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                 <TableCell>
                   <Counterparty of={r} />
                 </TableCell>
-                <TableCell className={`code ${r.reference.length > 12 ? "[overflow-wrap:anywhere] whitespace-normal!" : ""}`}>
+                <TableCell
+                  className={`code ${r.reference.length > 12 ? "[overflow-wrap:anywhere] whitespace-normal!" : ""}`}
+                >
                   {r.reference}
                 </TableCell>
                 <TableCell className="num text-right font-semibold">

@@ -3,12 +3,12 @@ import type { Known } from "@/lib/ai-check";
 import { merge } from "@/lib/ai-check";
 import { addressFor } from "@/lib/address";
 import { CATEGORIES, CATEGORY_NAMES, categoryOf } from "@/lib/category";
-import { companyFacts, entryLine, namesFor, oneLine, own, type Names } from "@/lib/facts";
+import { behindAlerts, companyFacts, entryLine, namesFor, oneLine, own, type Names } from "@/lib/facts";
 import { figuresIn, same } from "@/lib/figures";
 import type { Step } from "@/lib/insight";
 import type { Entry } from "@/lib/ledger";
 import { count, naira, nairaShort, parseAmount, percent, type Kobo } from "@/lib/money";
-import { checkAll, who } from "@/lib/rules";
+import { who } from "@/lib/rules";
 import { dayOf, dayShort, momentShort, parseBankTime } from "@/lib/time";
 import { cashNow, shortName, STATUS } from "@/lib/words";
 import type { CompanyBooks } from "../books";
@@ -266,8 +266,8 @@ export function lookups(books: CompanyBooks[], waiting: Waiting, alerts: Handled
       if (!list.length) return unknown(company!);
       const theirs = alerts.filter((a) => list.some((b) => b.id === a.companyId)),
         hits = theirs.filter((a) => !status || a.status === status),
-        ids = new Map(list.flatMap((b) => checkAll(b).map((a) => [`${b.id} ${a.key}`, a.ids]))),
-        behind = (a: AlertRow) => ids.get(`${a.companyId} ${a.key}`) ?? [],
+        of = new Map(list.map((b) => [b.id, behindAlerts(b, names)])),
+        behind = (a: AlertRow) => of.get(a.companyId)!(a.key),
         shown = hits.slice(0, 40),
         head = `${count(theirs.length, "risk alert")}: ${Object.entries(STATUS)
           .map(([s, label]) => `${theirs.filter((a) => a.status === s).length} ${label.toLowerCase()}`)
@@ -276,7 +276,7 @@ export function lookups(books: CompanyBooks[], waiting: Waiting, alerts: Handled
           head,
           ...(shown.length < hits.length ? [`The newest ${shown.length} of ${hits.length}:`] : []),
           ...shown.map((a) => {
-            const refs = behind(a).map(names.nameOf);
+            const refs = behind(a).map(([name]) => name);
             return [
               `- [${a.severity}, ${STATUS[a.status].toLowerCase()}] ${oneLine(list.find((b) => b.id === a.companyId)!.name)}, ${momentShort(a.startedAt)}: ${oneLine(a.title)}. ${oneLine(a.why, 300)}${refs.length ? ` Transactions: ${refs.slice(0, 6).join(", ")}${refs.length > 6 ? ` and ${refs.length - 6} more` : ""}` : ""}`,
               ...a.notes
@@ -287,18 +287,11 @@ export function lookups(books: CompanyBooks[], waiting: Waiting, alerts: Handled
                 ),
             ].join("\n");
           }),
-        ].join("\n"),
-        cited = new Set(shown.flatMap(behind));
+        ].join("\n");
       return {
         text,
         known: {
-          refs: own(
-            list.flatMap((b) =>
-              b.entries
-                .filter((e) => cited.has(e.id))
-                .map((e): [string, string] => [names.nameOf(e.id), entryLine(e, names)]),
-            ),
-          ).refs,
+          refs: own(shown.flatMap(behind)).refs,
           general: figuresIn(text),
         },
         step: {

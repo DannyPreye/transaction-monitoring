@@ -261,7 +261,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       expect(await asked(lead, books, `/alerts/${refused.id}`)).toMatch(
         /^\n<data-[0-9a-f]{12}>\nA risk alert of Alpha/,
       );
-      expect(await asked(lead, books, `/alerts/${refused.id}`)).toContain("Status: Open.");
+      expect(await asked(lead, books, `/alerts/${refused.id}`)).toMatch(/Status: Open\.\n.+\nTXNFAILED \| 30 Dec/);
       expect(await asked(lead, books, `/transactions/${low.id}`)).toContain("TXN026 | 26 Dec");
       expect(await asked(lead, books, `/companies/${books[1].id}`)).toContain("The page of Horizon Trading");
       expect(await asked(lead, books, `/transactions?company=${books[0].id}&type=debit`)).toContain(
@@ -341,6 +341,7 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       const done = say({ company: "Alpha", status: "resolved" });
       expect(done.text).toContain("33 risk alerts: 32 open, 0 under review, 1 resolved.");
       expect(done.text).toMatch(/Noted on .+ by Amina Yusuf: “The supplier was paid by card”/);
+      expect(done.text).toContain("Transactions: TXNFAILED");
       expect(done.step).toEqual({ say: "Read 1 resolved risk alert of Alpha Commodities", href: "/alerts" });
       expect(say({ company: "Nobody" }).text).toContain("can see no company called");
       // Someone who sees one company gets that company's alerts, whatever they ask for.

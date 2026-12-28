@@ -57,6 +57,17 @@ export const entryLine = (e: Entry, names: Names) =>
   `${names.nameOf(e.id)} | ${momentShort(e.at)} | ${e.kind} ${naira(e.amount)} | ${oneLine(e.about) || oneLine(who(e))} | ${naira(e.total)}${e.reported === null ? "" : ` | bank reported ${naira(e.reported)}`}`;
 export const refusedLine = (f: Refused, names: Names) =>
   `${names.nameOf(f.id)} | ${momentShort(f.at)} | tried to pay ${naira(f.amount)}, no money moved | ${oneLine(f.about)} | ${oneLine(f.why)}`;
+/** For one company: the payments behind any of its alerts, each with its name and the line that describes it. */
+export function behindAlerts(b: CompanyBooks, names: Names): (key: string) => [string, string][] {
+  const ids = new Map(checkAll(b).map((a) => [a.key, new Set(a.ids)]));
+  return (key) => {
+    // A payment that failed is not among the transactions, because no money moved.
+    const failed = b.refused.find((f) => key === `failed:${f.accountId}:${f.reference}`);
+    return failed
+      ? [[names.nameOf(failed.id), refusedLine(failed, names)]]
+      : b.entries.filter((e) => ids.get(key)?.has(e.id)).map((e) => [names.nameOf(e.id), entryLine(e, names)]);
+  };
+}
 const some = (ids: string[], names: Names, most: number) =>
   `${ids.slice(0, most).map(names.nameOf).join(", ")}${ids.length > most ? ` and ${ids.length - most} more` : ""}`;
 
