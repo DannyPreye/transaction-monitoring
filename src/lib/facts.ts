@@ -2,7 +2,7 @@ import type { CompanyBooks } from "@/server/books";
 import type { Known } from "./ai-check";
 import { bankName } from "./banks";
 import { figuresIn } from "./figures";
-import { groupAlerts } from "./groups";
+import { groupAlerts, RANK } from "./groups";
 import { allDays, bankCheck, totals, type Day, type Entry } from "./ledger";
 import { count, naira, nairaChange, percent } from "./money";
 import { checkAll, ruleById, sameWho, who, type Raised, type Refused } from "./rules";
@@ -189,7 +189,6 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
     all = b.entries.map((e): [string, string] => [names.nameOf(e.id), entryLine(e, names)]);
   return { text, known: { refs: own([...all, ...refused]).refs, general: figuresIn(general.join("\n")) } };
 }
-const RANK = { critical: 2, high: 1, watch: 0 };
 function alertText(
   title: string,
   severity: string,

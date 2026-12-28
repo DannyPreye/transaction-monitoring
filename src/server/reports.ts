@@ -16,6 +16,8 @@ import { record } from "./store";
 
 /** Raise this when the instructions to AI change, so that reports from before count as out of date. */
 const VERSION = 1;
+/** Raise this when words and figures are put together in another way. The words are then used again, not paid for again. */
+const LAYOUT = 2;
 const hash = (...of: unknown[]) => createHash("sha256").update(JSON.stringify(of)).digest("hex");
 
 /** Everything a report on one company or on the whole portfolio is made from, as it stands now. */
@@ -69,6 +71,7 @@ async function gather(db: Db, v: Viewer, books: CompanyBooks[], wanted: string |
     ids,
     factsHash,
     whole: hash(
+      LAYOUT,
       factsHash,
       alerts.map((a) => [a.key, a.status]),
       notes,

@@ -3,7 +3,7 @@ import { bankName } from "./banks";
 import { blocks } from "./chart";
 import { balanceOf, flowsOf, waveOf, type Balance, type Flow } from "./drawing";
 import { oneLine, type Names } from "./facts";
-import { groupAlerts, type Groupable } from "./groups";
+import { groupAlerts, RANK, type Groupable } from "./groups";
 import type { Claim, Finding, Insight } from "./insight";
 import { allDays, bankCheck, totals, type Day, type Entry } from "./ledger";
 import { count, naira, nairaChange, type Direction, type Kobo } from "./money";
@@ -409,12 +409,12 @@ function basis(x: Given, several: boolean): Block[] {
     table(
       "Accounts covered",
       [
-        ...(several ? [col("Company", 24)] : []),
-        col("Account", several ? 22 : 32),
-        col("Opening balance", several ? 20 : 24, true),
+        ...(several ? [col("Company", 22)] : []),
+        col("Account", several ? 20 : 32),
+        col("Opening balance", several ? 18 : 24, true),
         col("From", 14, true),
         col("Transactions", 14, true),
-        col("Bank balances", several ? 14 : 18, true),
+        col("Bank balances", several ? 17 : 18, true),
       ],
       x.books.flatMap((b) =>
         b.accounts.map((a) => {
@@ -696,7 +696,10 @@ export function compose({ model: id, ...given }: Given): Report {
       {
         title: "Risk assessment",
         blocks: [
-          w.risks.length ? { is: "findings", items: w.risks } : text("No risk is building up right now."),
+          w.risks.length
+            ? // The most serious first, whatever order they were written in.
+              { is: "findings", items: [...w.risks].sort((a, b) => RANK[b.level] - RANK[a.level]) }
+            : text("No risk is building up right now."),
           alertTable(x.books, x.alerts, several),
         ],
       },

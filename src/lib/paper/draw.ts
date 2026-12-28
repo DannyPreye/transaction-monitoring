@@ -21,6 +21,7 @@ const W = 595.28,
   BOTTOM = H - 66,
   /** The widest a line of text may run and still be easy to read. */ TEXT_WIDE = 452;
 
+const sum = (list: number[]) => list.reduce((a, n) => a + n, 0);
 const hex = (v: string): RGB => {
     const [r, g, b] = v.match(/../g)!.map((x) => parseInt(x, 16) / 255);
     return rgb(r, g, b);
@@ -105,7 +106,7 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
     },
     /** Starts a new page when what comes next does not fit on this one. */
     need = (height: number) => {
-      if (y + height > BOTTOM) open();
+      if (y > TOP && y + height > BOTTOM) open();
     },
     put = (t: string, x: number, base: number, f: Face, size: number, ink: Ink) => {
       if (t) page.drawText(t, { x, y: H - base, font: faces[f], size, color: INKS[ink] });
@@ -263,7 +264,8 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
   const PAD = 5,
     CELL = 8.6,
     ROW = 11.6;
-  function table(b: Table) {
+  /** A table in lines, before any of it is drawn. */
+  function inLines(b: Table) {
     const all = b.columns.reduce((a, c) => a + c.width, 0),
       cols = b.columns.map((c, i) => ({
         ...c,
@@ -287,6 +289,27 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
       heightOf = (cells: ReturnType<typeof cellsOf>) => Math.max(1, ...cells.map((c) => c.lines.length)) * ROW + 7,
       head = named ? cols.map((c) => lay([{ t: c.label, f: "strong", size: 7.8, ink: "quiet" }], c.w - 2 * PAD)) : [],
       headHeight = named ? Math.max(...head.map((h) => h.length)) * 10 + 8 : 0,
+      rows = b.rows.map((x) => cellsOf(x, false)),
+      total = b.total && cellsOf(b.total, true),
+      heights = rows.map(heightOf),
+      ending = (total ? heightOf(total) : 0) + (b.note ? 14 : 0),
+      whole = 20 + headHeight + sum(heights) + ending;
+    return {
+      cols,
+      named,
+      head,
+      headHeight,
+      rows,
+      total,
+      heightOf,
+      heights,
+      ending,
+      // A short table stays in one piece. A long one starts with three rows at least.
+      start: whole <= 230 ? whole : 20 + headHeight + sum(heights.slice(0, 3)),
+    };
+  }
+  function table(b: Table) {
+    const { cols, named, head, headHeight, rows, total, heightOf, heights, ending, start } = inLines(b),
       heading = () => {
         if (!named) {
           rule(SIDE, y, SIDE + WIDE, "axis", 0.6);
@@ -307,7 +330,7 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
         y += headHeight;
         rule(SIDE, y, SIDE + WIDE, "axis", 0.6);
       },
-      row = (cells: ReturnType<typeof cellsOf>) => {
+      row = (cells: (typeof rows)[number]) => {
         cells.forEach(({ cell, lines }, i) => {
           const c = cols[i];
           if (cell.level) return badge(cell.level, c.x + PAD, y + 3);
@@ -327,15 +350,8 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
           );
         });
         y += heightOf(cells);
-      },
-      rows = b.rows.map((x) => cellsOf(x, false)),
-      total = b.total && cellsOf(b.total, true);
-    const heights = rows.map(heightOf),
-      sum = (list: number[]) => list.reduce((a, h) => a + h, 0),
-      ending = (total ? heightOf(total) : 0) + (b.note ? 14 : 0),
-      whole = 20 + headHeight + sum(heights) + ending;
-    // A short table stays in one piece. A long one starts with three rows at least.
-    need(whole <= 230 ? whole : 20 + headHeight + sum(heights.slice(0, 3)));
+      };
+    need(start);
     caption("Table", b.no, b.title);
     heading();
     rows.forEach((cells, i) => {
@@ -362,8 +378,10 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
     y += 17;
   }
 
-  function figure(b: Extract<Block, { is: "balance" | "flows" }>) {
-    const d = b.is === "balance" ? balanceDrawing(b.balance, WIDE) : flowDrawing(b.flows, WIDE);
+  type Figure = Extract<Block, { is: "balance" | "flows" }>;
+  const chart = (b: Figure) => (b.is === "balance" ? balanceDrawing(b.balance, WIDE) : flowDrawing(b.flows, WIDE));
+  function figure(b: Figure) {
+    const d = chart(b);
     need(d.height + 24);
     caption("Figure", b.no, b.title);
     y += 3;
@@ -376,14 +394,30 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
     /** How much room a list of questions takes. A short one stays in one piece. */
     asked = (b: Extract<Block, { is: "questions" }>) =>
       b.items.reduce((a, c) => a + lay(said(c, SIZE), TEXT_WIDE).length * LEAD + 6, 0),
-    /** The room that the start of a part needs, so that no heading stands alone at the foot of a page. */
-    start = (b: Block | undefined) =>
-      b?.is === "questions" ? Math.min(asked(b), 220) : b?.is === "balance" || b?.is === "flows" ? 200 : 70;
-  function block(b: Block) {
+    /** Each term and what it means, in lines. */
+    meanings = (b: Extract<Block, { is: "terms" }>) =>
+      b.items.map(([term, meaning]) => {
+        const left = lay([{ t: term, f: "strong", size: 9, ink: "text" }], 132),
+          right = lay([{ t: meaning, f: "text", size: 9, ink: "text" }], WIDE - 150);
+        return { left, right, height: Math.max(left.length, right.length) * 13 + 9 };
+      }),
+    /** The room that a part and what follows it at once need. Headings ask for it, so that none stands alone at the foot. */
+    start = (all: Block[], i = 0): number => {
+      const b = all[i];
+      if (!b) return 0;
+      if (b.is === "heading") return 24 + start(all, i + 1);
+      if (b.is === "table") return inLines(b).start;
+      if (b.is === "balance" || b.is === "flows") return chart(b).height + 24;
+      if (b.is === "questions") return Math.min(asked(b), 220);
+      // A list of terms stays in one piece.
+      if (b.is === "terms") return Math.min(sum(meanings(b).map((m) => m.height)), 400);
+      return b.is === "findings" ? 110 : 70;
+    };
+  function block(b: Block, i: number, all: Block[]) {
     if (b.is === "table") return table(b);
     if (b.is === "balance" || b.is === "flows") return figure(b);
     if (b.is === "heading") {
-      need(70);
+      need(start(all, i));
       y += 4;
       lines(lay([{ t: b.text, f: "strong", size: 11.5, ink: "text" }], TEXT_WIDE), SIDE, 16, 11.5);
       y += 4;
@@ -398,14 +432,12 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
       return;
     }
     if (b.is === "terms") {
-      b.items.forEach(([term, meaning], i) => {
-        const left = lay([{ t: term, f: "strong", size: 9, ink: "text" }], 132),
-          right = lay([{ t: meaning, f: "text", size: 9, ink: "text" }], WIDE - 150),
-          height = Math.max(left.length, right.length) * 13 + 9;
+      need(start(all, i));
+      meanings(b).forEach(({ left, right, height }, n) => {
         need(height);
-        if (i) rule(SIDE, y, SIDE + WIDE, "line");
-        left.forEach((l, n) => set(l, SIDE, baseOf(y + 4.5 + n * 13, 13, 9)));
-        right.forEach((l, n) => set(l, SIDE + 150, baseOf(y + 4.5 + n * 13, 13, 9)));
+        if (n) rule(SIDE, y, SIDE + WIDE, "line");
+        left.forEach((l, at) => set(l, SIDE, baseOf(y + 4.5 + at * 13, 13, 9)));
+        right.forEach((l, at) => set(l, SIDE + 150, baseOf(y + 4.5 + at * 13, 13, 9)));
         y += height;
       });
       y += 8;
@@ -486,7 +518,7 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
       no = appendix ? `Appendix ${s.no}` : s.no,
       heading = printable(s.title);
     if (y > TOP) y += 16;
-    need(52 + start(s.blocks[0]));
+    need(52 + start(s.blocks));
     if (y > TOP) {
       rule(SIDE, y, SIDE + WIDE, "axis", 0.6);
       y += 20;

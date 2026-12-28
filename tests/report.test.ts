@@ -155,6 +155,56 @@ describe("a report on any company", () => {
     expect(pages.length).toBeLessThan(16);
     expect(rows(r, "Cash flow by period").length).toBeLessThanOrEqual(46);
   });
+  it("puts the most serious risk first, whatever order the risks were written in", () => {
+    const book = madeUp("Any", [["2026-12-01", "credit", 100, "First money"]]),
+      risk = (title: string, level: "watch" | "high" | "critical") => ({ title, level, text: "Said.", refs: [] }),
+      words = {
+        ...plainWords([book], namesFor([book])),
+        risks: [risk("A", "watch"), risk("B", "critical"), risk("C", "high"), risk("D", "critical")],
+      },
+      [found] = report([book], { words }).sections.find((x) => x.title === "Risk assessment")!.blocks;
+    expect(found.is === "findings" && found.items.map((x) => x.title)).toEqual(["B", "D", "C", "A"]);
+  });
+  it("never leaves a heading alone at the foot of a page, wherever the pages break", { timeout: 60_000 }, async () => {
+    const book = madeUp(
+        "Long",
+        Array.from({ length: 30 }, (_, i): [string, "credit" | "debit", number, string] => [
+          `2026-12-${String(i + 1).padStart(2, "0")}`,
+          i % 2 ? "debit" : "credit",
+          1000 + i,
+          `Payment ${i}`,
+        ]),
+        900_000,
+      ),
+      // Every transaction is cited, so the list of them is too long to stay in one piece.
+      words = {
+        ...plainWords([book], namesFor([book])),
+        headline: { text: "Thirty payments.", refs: book.entries.map((e) => e.reference!) },
+      };
+    // Each observation moves all that follows it down by one line, over a whole page in the end.
+    for (let n = 0; n <= 40; n++) {
+      const notes = Array.from({ length: n }, (_, i) => ({
+          kind: "note" as const,
+          body: `Observation ${i}`,
+          dueOn: null,
+          doneAt: null,
+          at: new Date("2026-12-31T10:00:00Z"),
+          author: "Someone",
+          alertTitle: null,
+        })),
+        r = report([book], { words, notes: new Map([["c1", notes]]) }),
+        { pages } = await opened(r),
+        headings = r.sections.flatMap((x) => [
+          x.title,
+          ...x.blocks.flatMap((b) => (b.is === "heading" ? [b.text] : "title" in b ? [b.title] : [])),
+        ]);
+      expect(headings).toEqual(expect.arrayContaining(["Transactions cited", "What this report cannot show"]));
+      for (const page of pages)
+        expect(headings.filter((h) => page.includes(`${h} Long, company monitoring report`))).toEqual([]);
+      // The first and the last of the terms are on one page.
+      expect(pages.at(-1)).toMatch(/Terms used Estimated balance .+ An alert that nobody has resolved yet/);
+    }
+  });
 });
 
 describe.runIf(hasDataset)("reports on the 200 emails", () => {

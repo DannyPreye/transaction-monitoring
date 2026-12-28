@@ -14,7 +14,8 @@ export const RULE_ICONS: Record<string, IconName> = {
   "unlike-before": "jump",
   "bank-gap": "scale",
 };
-const RANK: Record<Severity, number> = { critical: 2, high: 1, watch: 0 };
+/** How serious each level is. */
+export const RANK: Record<Severity, number> = { critical: 2, high: 1, watch: 0 };
 export type Groupable = {
   companyId: string;
   rule: string;
