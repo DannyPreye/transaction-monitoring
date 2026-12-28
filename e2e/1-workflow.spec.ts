@@ -116,7 +116,7 @@ test("the register narrows down, and a transaction leads to its notification", a
   for (const text of (await rows.allInnerTexts()).slice(1)) expect(text).toMatch(/24 Dec[\s\S]*−₦/);
 
   await page.goto("/transactions");
-  await page.getByLabel("Company", { exact: true }).selectOption({ label: HORIZON });
+  await page.getByRole("combobox", { name: "Company", exact: true }).selectOption({ label: HORIZON });
   await expect(page).toHaveURL(/company=/);
   await expect(page.getByText("91 of 182 transactions")).toBeVisible();
 
@@ -360,5 +360,5 @@ test("none of this changed the organisation’s own portfolio", async ({ browser
   await cash(home, ALPHA, "₦2,655,000");
   await cash(home, HORIZON, "₦14,880,000");
   await home.goto("/alerts?show=resolved");
-  await expect(home.getByRole("heading", { name: "Nothing resolved yet" })).toBeVisible();
+  await expect(home.getByText("Nothing resolved yet")).toBeVisible();
 });

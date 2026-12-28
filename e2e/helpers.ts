@@ -40,7 +40,7 @@ export async function as(
   return page;
 }
 
-export const menu = (page: Page) => page.getByRole("navigation", { name: "Main" });
+export const menu = (page: Page) => page.getByRole("navigation", { name: "Main", exact: true });
 /** Makes an empty portfolio of one's own and opens it. */
 export async function newPortfolio(page: Page, name: string) {
   await page.goto("/");

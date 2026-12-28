@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { booksFor } from "@/server/books";
-import { importFile } from "@/server/importing";
+import { importFile, needsAccounts } from "@/server/importing";
+import { makeWorkspace } from "@/server/workspaces";
 import { sampleMailbox } from "./made-up/emails";
 import { bytes, file, hasDataset, MBOX, world } from "./world";
 
@@ -11,6 +12,19 @@ it("handles new, late, repeated, contradicting, unknown and false emails, each i
   expect(counts).toEqual({ posted: 4, repeat: 1, copy: 1, held: 4, failed: 1, notice: 1, unreadable: 0 });
   // A second time, every one of them is an exact copy.
   expect((await importFile(db, lead, "made-up.mbox", bytes(sampleMailbox()))).counts.repeat).toBe(12);
+});
+
+it("asks whose accounts a file is about when that is news, and not when the same file comes again", async () => {
+  const { db, lead } = await world(),
+    load = async (v = lead) => (await importFile(db, v, "made-up.mbox", bytes(sampleMailbox()))).importId;
+  // One of its emails is about an account nobody has set up. The others are recorded.
+  expect(await needsAccounts(db, lead, [await load()])).toBe(true);
+  expect(await needsAccounts(db, lead, [await load()])).toBe(false);
+  // In a portfolio with no accounts nothing was recorded, so the question stays open.
+  const empty = { ...lead, institutionId: await makeWorkspace(db, lead, { name: "Nothing in it" }) };
+  expect(await needsAccounts(db, empty, [await load(empty)])).toBe(true);
+  expect(await needsAccounts(db, empty, [await load(empty)])).toBe(true);
+  expect(await needsAccounts(db, lead, [])).toBe(false);
 });
 
 it.runIf(hasDataset)("carries on from the 200 emails without a gap", async () => {

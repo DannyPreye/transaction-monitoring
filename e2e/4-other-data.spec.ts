@@ -94,7 +94,9 @@ test("what was set up wrongly can be corrected", async () => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved Meridian Trust.")).toBeVisible();
   await page.goto("/transactions");
-  await expect(page.getByRole("main").getByText("Meridian Trust ••4821").first()).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("row").filter({ hasText: "Meridian Trust ••4821" }).first(),
+  ).toBeVisible();
 });
 
 test("a portfolio of three other companies loads from one ZIP, with the totals a separate program gives", async () => {

@@ -50,6 +50,7 @@ test("a lead adds a person, who must choose their own password before anything e
   }
   expect((await ada.request.get("/api/find?q=HB")).status()).toBe(401);
   expect((await ada.request.get("/transactions/export")).status()).toBe(401);
+  await ada.goto("/");
   await choose(ada, "short", "shorter");
   await expect(ada.getByText(/12 characters/).first()).toBeVisible();
   await choose(ada, once);
@@ -69,10 +70,10 @@ test("the one-time password stops working, and a changed password signs out ever
   await expect(elsewhere.getByRole("heading", { level: 1, name: "Horizon Trading" })).toBeVisible();
 
   await ada.goto("/password");
-  await ada.getByLabel("Your password now").fill("not my password now");
+  await ada.getByLabel("Your password now", { exact: true }).fill("not my password now");
   await choose(ada, NEWER);
   await expect(ada.getByText("Check the answer marked in red.")).toBeVisible();
-  await ada.getByLabel("Your password now").fill(OWN);
+  await ada.getByLabel("Your password now", { exact: true }).fill(OWN);
   await choose(ada, NEWER);
   await expect(ada.getByText("Your password is changed, and you are signed out everywhere else.")).toBeVisible();
   await elsewhere.goto("/transactions");
