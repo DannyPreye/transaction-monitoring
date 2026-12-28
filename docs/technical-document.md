@@ -219,6 +219,7 @@ to open the transactions before acting.
   those. The database refuses to register the second.
 - **A layout with words it has never seen** may leave parts unread. The message then waits, and is not guessed at.
 - **Excel and PDF statements** have to be saved as a `.csv` first.
+- **One import takes 8 MB,** with up to 5,000 emails in a file, or a ZIP that unpacks to 16 MB. More has to be split.
 - **Naira and West Africa Time only.**
 - **No email is sent.** A lead hands over a new password themselves, and alerts are seen in the app.
 - **Eleven days is a short history,** so "usual" means the five days before, and there is no forecast.
@@ -227,7 +228,9 @@ to open the transactions before acting.
 ## 8. Production and scaling
 
 It handles thousands of messages today. On my computer a file of 5,000 imports in about six seconds, and loading a company
-with 5,000 transactions, with every balance worked out, takes about a fifth of a second.
+with 5,000 transactions, with every balance worked out, takes about a fifth of a second. The largest import it accepts,
+10,000 emails in one ZIP, was also tried on Cloudflare's own runtime with memory limited as it is there. It took about 20
+seconds, and every total was right.
 
 | When this happens                                   | Do this                                                                                                                                                    |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
