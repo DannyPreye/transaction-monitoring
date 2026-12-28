@@ -91,7 +91,7 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                 {from && (
                   <TableCell className={r.company.length < 24 ? "@[66rem]/list:whitespace-nowrap" : ""}>
                     {from === "company" && r.company}
-                    <span className={`num ${from === "company" ? small : ""}`}>{r.account}</span>
+                    <span className={from === "company" ? `${small} tabular-nums` : "tabular-nums"}>{r.account}</span>
                   </TableCell>
                 )}
                 <TableCell>
@@ -104,7 +104,7 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
                 <TableCell>
                   <Counterparty of={r} />
                 </TableCell>
-                <TableCell className={`code ${r.reference.length > 12 ? "[overflow-wrap:anywhere]" : ""}`}>
+                <TableCell className={`code ${r.reference.length > 12 ? "[overflow-wrap:anywhere] whitespace-normal!" : ""}`}>
                   {r.reference}
                 </TableCell>
                 <TableCell className="num text-right font-semibold">
