@@ -96,6 +96,9 @@ await check("Nothing is shown to someone who is not signed in", async () => {
   await page.goto(`${site}/transactions`);
   is(new URL(page.url()).pathname, "/login");
   is((await page.request.get(`${site}/transactions/export`)).status(), 401);
+  // Only the app's own clock may set off the reading of mailboxes, and only a lead may look into one.
+  is((await page.request.post(`${site}/api/mailbox/scheduled`)).status(), 404);
+  is((await page.request.post(`${site}/api/mailbox/look`, { headers: { origin: site }, data: {} })).status(), 401);
 });
 
 let horizon;
@@ -179,6 +182,14 @@ if (lead) {
         await seen(chat.getByText("164,300,000"), 60_000);
       });
     }
+    await check("A mailbox: Google's own server answers, and turns down a made-up password", async () => {
+      await lead.goto(`${site}/import/mailbox`);
+      await lead.getByLabel("Address of the mailbox").fill(`nobody-${Date.now()}@example.com`);
+      await lead.getByRole("radio", { name: "Gmail or Google Workspace" }).check();
+      await lead.getByLabel("App password", { exact: true }).fill("not a real password");
+      await lead.getByRole("button", { name: "Look inside" }).click();
+      await seen(lead.getByText("imap.gmail.com did not accept this address and password"), 45_000);
+    });
     await check("The new portfolio can be deleted again", async () => {
       await lead.goto(`${site}/settings?part=portfolio`);
       // Never the organisation's own, which has no such button.
