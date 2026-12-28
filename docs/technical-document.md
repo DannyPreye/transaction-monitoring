@@ -189,7 +189,7 @@ same figures are never paid for twice. If AI is off, busy or over its budget, pl
 place, the page and the PDF say so, and nothing else stops working.
 
 **Cost** is limited to $2.50 in total and $1 in 24 hours, with limits for each person. An insight costs about 6 cents, a
-report about 12, and a question a small part of a cent. The real cost of every request is saved and shown under
+report about 11, and a question a small part of a cent. The real cost of every request is saved and shown under
 **Settings**. The provider is told not to keep or train on what is sent.
 
 These checks prove that a figure is real. They cannot prove that a sentence uses it wisely, so the page asks the reader
@@ -271,7 +271,8 @@ letters like "₦" as codes, because a single one makes every letter of a progra
 - **The mailbox** is tested against a small mail server made for the tests, which writes down every command it gets. The
   200 emails were also read from a real one (Dovecot): the same figures as from the file, and all 200 still unread.
 - **The report** is read back out of its PDF, and its figures, page numbers and links are compared with what they should
-  be. It is also made for a company with one transaction and one with 10,000.
+  be. It is also made for a company with one transaction and one with 10,000, and with 41 lengths of text, to see that
+  no heading ever stands at the foot of a page without its table.
 - **The workbook** is read back too, and compared with the records row by row. Microsoft's own validator found no fault
   in it, and LibreOffice worked out every formula again with the same results.
 - **Browser tests** go through the brief's workflow, sign-in, people and passwords, a mailbox, the chat, and both files.
