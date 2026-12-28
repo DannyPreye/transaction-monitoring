@@ -60,12 +60,19 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         sub="Every payment read from the bank’s notifications, counted once. Open one to see the original."
         actions={
           found.length > 0 && (
-            <Button variant="outline" asChild>
-              <a href={addressFor({ ...f, page: 1 }, "/transactions/export")} download>
-                <Icon name="download" />
-                Export as CSV
-              </a>
-            </Button>
+            <>
+              <Button asChild>
+                <a href={addressFor({ ...f, page: 1 }, "/transactions/excel")} download>
+                  <Icon name="download" />
+                  Export to Excel
+                </a>
+              </Button>
+              <Button variant="outline" asChild>
+                <a href={addressFor({ ...f, page: 1 }, "/transactions/export")} download>
+                  Export as CSV
+                </a>
+              </Button>
+            </>
           )
         }
       />

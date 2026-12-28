@@ -10,7 +10,7 @@ import { count, naira, nairaChange, type Direction, type Kobo } from "./money";
 import { ruleById, RULES, who, type Severity } from "./rules";
 import { categoryShares, shares, type Share } from "./shares";
 import { dayOf, dayShort, dayText, moment, momentShort } from "./time";
-import { cashNow, latest, room, STATUS } from "./words";
+import { cashNow, latest, room, slug, STATUS } from "./words";
 
 export const WHEN = { today: "Today", week: "This week", month: "This month" } as const;
 /** The words of a report. AI writes them, or fixed rules when there is no AI. */
@@ -779,12 +779,4 @@ export function period(from: string, to: string) {
 }
 /** What the file is called: "alpha-commodities-report-2026-12-31.pdf". */
 export const fileName = (r: Pick<Report, "title" | "to">, ending = "pdf") =>
-  `${
-    r.title
-      .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 60) || "portfolio"
-  }-report-${r.to}.${ending}`;
+  `${slug(r.title)}-report-${r.to}.${ending}`;

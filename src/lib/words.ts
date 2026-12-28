@@ -5,6 +5,15 @@ import { count, naira, nairaChange, type Kobo } from "./money";
 export const cashNow = (b: Pick<Books, "entries" | "opening">): Kobo => b.entries.at(-1)?.total ?? b.opening;
 export const shortName = (name: string) =>
   name.replace(/[\s,]+(?:(?:nig(?:eria)?\.?\s+)?(?:ltd|limited|plc|inc|llc|llp)\.?)\s*$/i, "").trim() || name;
+/** A name in the letters that every computer accepts in the name of a file: "Ọlá & Sons" becomes "ola-sons". */
+export const slug = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60) || "portfolio";
 
 /** Where a company stands against its minimum, in one or two sentences anyone can follow. */
 export function standing(b: Books & { name: string }) {
