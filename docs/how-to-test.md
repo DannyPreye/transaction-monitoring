@@ -74,6 +74,20 @@ Reference: TXN500
 
 After the 200 emails, that brings Alpha to ₦1,655,000 and raises a low liquidity alert.
 
+## A mailbox
+
+**Import notifications**, **Connect a mailbox** reads the bank's emails straight from a mailbox, and new ones as they
+arrive. Everyone who tests shares the lead login and would see what it brings in, so use a mailbox made for testing.
+
+1. Make an app password for it. For Gmail that needs 2-Step Verification, and the page has a link to the right place.
+2. Give the address and that password, and press **Look inside**. You see who writes there. No email has been opened yet.
+3. Tick the senders that may be read, and connect. The emails go through the same steps as a file.
+4. Send it another bank notification, and press **Check now**. (The app does the same by itself every half hour.)
+5. **Disconnect** deletes the password. The transactions stay.
+
+The supplied emails can be tried this way too: import `transaction_alerts.mbox` into a mailbox with a mail program such
+as Thunderbird. Loading the same file afterwards brings nothing new.
+
 ## Things worth trying to break
 
 | Try                                                             | What should happen                                                             |
@@ -83,6 +97,7 @@ After the 200 emails, that brings Alpha to ₦1,655,000 and raises a low liquidi
 | The same payment again, forwarded or as HTML                    | Counted once                                                                   |
 | No amount, no reference, 31 February, an amount in dollars      | It waits, with the reason                                                      |
 | An account nobody has added, or a sender that is not the bank   | It waits, and the app offers to add the account                                |
+| A wrong password for a mailbox, or a server that is not there   | A clear message, and nothing is saved                                          |
 | A payment that failed                                           | Raises an alert and moves no balance                                           |
 | A file cut in half, a picture, an Excel file                    | A clear message, and nothing is saved                                          |
 | A wrong opening balance                                         | Correct it with **Edit** on the company's page. Everything is worked out again |

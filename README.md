@@ -12,8 +12,10 @@ the companies a lender has financed. It was built for Ark Capital's Stage Two te
 
 ## What it does
 
-- **Loads what a bank sends:** alert emails (`.mbox`, `.eml`, a ZIP, or a `.csv` of them), a bank statement as a `.csv`,
-  or one notification pasted in.
+- **Reads the bank's emails from a mailbox** as they arrive, once a lead has connected it. It opens only the senders they
+  chose, and changes nothing in the mailbox.
+- **Loads files as well:** alert emails (`.mbox`, `.eml`, a ZIP, or a `.csv` of them), a bank statement as a `.csv`, or one
+  notification pasted in.
 - **Works for any company and bank.** No company, bank, account or threshold is written in the code. Load a file about
   accounts it has never seen, and it lists them and asks whose they are.
 - **Keeps every balance explainable.** Each transaction leads to the message it came from, and the estimated balance
@@ -83,9 +85,10 @@ workflow in a new portfolio, compares every total, and deletes that portfolio ag
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | `src/lib/banks`             | The words banks use, and the code that reads an alert from any bank                    |
 | `src/lib`                   | Logic with no database: files, money, balances, rules, categories, AI checks           |
-| `src/server`                | Everything that touches the database: access, importing, reviewing, alerts, people, AI |
+| `src/server`                | Everything that touches the database: access, importing, mailboxes, alerts, people, AI |
 | `src/app`, `src/components` | Pages and their parts                                                                  |
 | `src/db`, `drizzle`         | Tables, and the steps that create them                                                 |
+| `worker.ts`                 | What Cloudflare runs: the site, and the clock that has mailboxes read every half hour  |
 | `setup`                     | Who uses this installation. Read once, by `pnpm run setup`                             |
 | `tests`, `e2e`              | Unit tests and browser tests. Everything made up for them is in `tests/made-up`        |
 
@@ -98,4 +101,5 @@ workflow in a new portfolio, compares every total, and deletes that portfolio ag
 | Teach it a new word that banks use            | Add it to the list in `src/lib/banks/labels.ts`          |
 | Add a kind of alert                           | Write a rule in `src/lib/rules.ts` and add it to `RULES` |
 | Add or change a category                      | Edit the list in `src/lib/category.ts`                   |
+| Change how often mailboxes are read           | `crons` in `wrangler.jsonc`                              |
 | Change the AI models or what they may cost    | The `AI_` settings in `.env.example`                     |

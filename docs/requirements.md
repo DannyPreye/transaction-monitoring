@@ -5,18 +5,18 @@ with a number are in `e2e/` and use the app in a browser, the others are in `tes
 
 ## A. Data ingestion and integration
 
-| The brief asks for                              | In the app                                                                                                        | Checked by                      |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Upload the supplied dataset                     | **Import notifications** takes the ZIP, the `.mbox`, the `.csv`, single `.eml` files, and pasted text             | `1-workflow`, `portfolio`       |
-| Extract transaction information                 | Account, type, amount, date and time, description, counterparty, reference, balance and status                    | `dataset`, `read`, `formats`    |
-| Associate with company and bank account         | By the bank's address and the last four digits. An account nobody has added waits, and the app asks whose it is   | `1-workflow`, `other-portfolio` |
-| Standardise different formats                   | Plain text and HTML, several date and amount styles, and other banks' wording become one kind of record           | `formats`, `banks`, `read`      |
-| Validate before recording                       | A transaction is recorded only when it is complete, clear, and not contradicted by another email                  | `read`, `damaged`, `extra`      |
-| Handle data-quality issues                      | Copies count once. Failed payments move no balance. Unclear ones wait under **Need review**, each with its reason | `dataset`, `1-workflow`         |
-| Persistent database                             | Postgres. An import is saved whole or not at all                                                                  | `extra`                         |
-| Traceability to the original email              | Every transaction opens its email, with the words it was read from marked                                         | `trace`, `1-workflow`           |
-| Additional notifications, existing records safe | New, late, repeated and contradicting emails. Any order gives the same result                                     | `more-emails`, `orders`         |
-| Email provider integration (not mandatory)      | Not built. See the known limitations                                                                              |                                 |
+| The brief asks for                              | In the app                                                                                                                            | Checked by                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Upload the supplied dataset                     | **Import notifications** takes the ZIP, the `.mbox`, the `.csv`, single `.eml` files, and pasted text                                 | `1-workflow`, `portfolio`       |
+| Extract transaction information                 | Account, type, amount, date and time, description, counterparty, reference, balance and status                                        | `dataset`, `read`, `formats`    |
+| Associate with company and bank account         | By the bank's address and the last four digits. An account nobody has added waits, and the app asks whose it is                       | `1-workflow`, `other-portfolio` |
+| Standardise different formats                   | Plain text and HTML, several date and amount styles, and other banks' wording become one kind of record                               | `formats`, `banks`, `read`      |
+| Validate before recording                       | A transaction is recorded only when it is complete, clear, and not contradicted by another email                                      | `read`, `damaged`, `extra`      |
+| Handle data-quality issues                      | Copies count once. Failed payments move no balance. Unclear ones wait under **Need review**, each with its reason                     | `dataset`, `1-workflow`         |
+| Persistent database                             | Postgres. An import is saved whole or not at all                                                                                      | `extra`                         |
+| Traceability to the original email              | Every transaction opens its email, with the words it was read from marked                                                             | `trace`, `1-workflow`           |
+| Additional notifications, existing records safe | New, late, repeated and contradicting emails. Any order gives the same result                                                         | `more-emails`, `orders`         |
+| Email provider integration (not mandatory)      | **Connect a mailbox**, on **Import notifications**: Gmail, Yahoo, iCloud, or any provider with IMAP. New emails come in by themselves | `7-mailbox`, `mailbox`, `clock` |
 
 ## B. Transaction management
 
@@ -58,15 +58,15 @@ with a number are in `e2e/` and use the app in a browser, the others are in `tes
 
 ## F. Security and architecture
 
-| The brief asks for                | In the app                                                                                                    | Checked by                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Authentication and access control | Email and password, two roles, one-time passwords for new people, a limit on guesses                          | `2-access`, `5-people`          |
-| Separation of company records     | An analyst reaches only the companies they were given, in pages, search, export, reports and AI alike         | `2-access`, `extra`             |
-| Data protection                   | Passwords are hashed. Pages are made on the server, so records a person may not see never reach their browser | `2-access`                      |
-| Integrity and accuracy            | Whole kobo, never decimals. Unique rules in the database, one import at a time, a log of who did what         | `extra`, `orders`               |
-| API keys and credentials          | Kept as secrets on Cloudflare. None is in the code, its history or the build                                  | `scripts/check-build.mjs`       |
-| Error handling and reliability    | Files that cannot be read get a clear message and save nothing. Without AI, fixed rules write the insight     | `damaged`, `ai`, `4-other-data` |
-| Scalability and maintainability   | [How it would grow](technical-document.md#8-production-and-scaling)                                           |                                 |
+| The brief asks for                | In the app                                                                                                                                                | Checked by                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Authentication and access control | Email and password, two roles, one-time passwords for new people, a limit on guesses                                                                      | `2-access`, `5-people`          |
+| Separation of company records     | An analyst reaches only the companies they were given, in pages, search, export, reports and AI alike                                                     | `2-access`, `extra`             |
+| Data protection                   | Passwords are hashed, and the password of a mailbox is encrypted. Pages are made on the server, so records a person may not see never reach their browser | `2-access`, `mailbox`           |
+| Integrity and accuracy            | Whole kobo, never decimals. Unique rules in the database, one import at a time, a log of who did what                                                     | `extra`, `orders`               |
+| API keys and credentials          | Kept as secrets on Cloudflare. None is in the code, its history or the build                                                                              | `scripts/check-build.mjs`       |
+| Error handling and reliability    | Files that cannot be read get a clear message and save nothing. Without AI, fixed rules write the insight                                                 | `damaged`, `ai`, `4-other-data` |
+| Scalability and maintainability   | [How it would grow](technical-document.md#8-production-and-scaling)                                                                                       |                                 |
 
 ## The workflow in section 5
 
@@ -76,6 +76,6 @@ importing more. [How to test it](how-to-test.md) is the same for a person.
 
 ## Optional features in section 6
 
-| Built                                                                                                                    | Not built                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Bank statements as `.csv`, transaction categories, counterparty analysis, alerts in the app, reports and a `.csv` export | Inbox integration, forecasting, loan repayment monitoring, alerts by email, anomaly rules that learn |
+| Built                                                                                                                                                       | Not built                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Automated email inbox integration, bank statements as `.csv`, transaction categories, counterparty analysis, alerts in the app, reports and a `.csv` export | Forecasting, loan repayment monitoring, alerts by email, anomaly rules that learn |

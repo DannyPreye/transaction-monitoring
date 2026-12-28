@@ -75,8 +75,8 @@ export default async function SetUp() {
         sub={
           rows.length > 0 && (
             <span className="block max-w-[78ch]">
-              {count(rows.length, "bank account")} in your notifications {rows.length === 1 ? "is" : "are"} not set up here yet.
-              Say which company each one belongs to, and its thresholds. The app never guesses these.
+              {count(rows.length, "bank account")} in your notifications {rows.length === 1 ? "is" : "are"} not set up
+              here yet. Say which company each one belongs to, and its thresholds. The app never guesses these.
             </span>
           )
         }

@@ -24,6 +24,7 @@ test.beforeAll(async ({ browser }) => {
     ),
     { day: "2026-11-05" },
   );
+  server.deliver([letter("Shop <news@shop.example>", "Winter sale")], { folder: "Shopping", day: "2026-11-05" });
   page = await as(browser, "lead", { viewport: { width: 1360, height: 900 } });
   said = complaints(page);
 });
@@ -76,9 +77,16 @@ test("a mailbox is connected, and only the chosen senders are read", async () =>
   await expect(page.getByText(", 3 of 5 ticked")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Bank C Alerts/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /^Obi/ })).not.toBeChecked();
-  // No email there says that anybody checked who sent it.
-  await expect(page.getByText("Fakes cannot be spotted here")).toBeVisible();
+  const noChecks = page.getByText("Fakes cannot be spotted here");
+  await expect(noChecks).toHaveCount(0);
   await accessible(page, "the second step");
+  // In another folder, no email says that anybody checked who sent it.
+  await page.getByLabel("Folder", { exact: true }).selectOption("Shopping");
+  await expect(noChecks).toBeVisible();
+  await expect(page.getByText(", 0 of 1 ticked")).toBeVisible();
+  await accessible(page, "a folder without checks");
+  await page.getByLabel("Folder", { exact: true }).selectOption("Inbox");
+  await expect(page.getByText(", 3 of 5 ticked")).toBeVisible();
   expect(server.opened).toEqual([]);
 
   await page.getByRole("button", { name: "Connect and read 128 emails" }).click();
@@ -106,14 +114,21 @@ test("new emails come in, and a fake one waits for a person", async () => {
   server.deliver([checked(text("CC990001", "10,000.00"), "pass", "bank-c.example")], { day: "2026-12-28" });
   await page.goto("/import");
   await expect(mailboxes()).toContainText("Inbox, 3 senders, since 2 Nov 2026. 128 emails read");
-  await mailboxes().getByRole("button", { name: `Check ${ADDRESS} now` }).click();
+  await mailboxes()
+    .getByRole("button", { name: `Check ${ADDRESS} now` })
+    .click();
   await expect(page.getByText("1 email read: 1 new transaction.")).toBeVisible();
   await expect(mailboxes()).toContainText("129 emails read");
   server.deliver([checked(text("CC990002", "90,000,000.00"), "fail", "bank-c.example")], { day: "2026-12-28" });
-  await mailboxes().getByRole("button", { name: `Check ${ADDRESS} now` }).click();
+  await mailboxes()
+    .getByRole("button", { name: `Check ${ADDRESS} now` })
+    .click();
   await expect(page.getByText("1 email read: 1 to review.")).toBeVisible();
   await page.goto("/held");
-  await page.getByRole("link", { name: /Sender not confirmed/ }).first().click();
+  await page
+    .getByRole("link", { name: /Sender not confirmed/ })
+    .first()
+    .click();
   await expect(page.getByText("could not confirm that bank-c.example sent it, so it may be a fake")).toBeVisible();
   await expect(page.getByText("It is real")).toBeVisible();
   await accessible(page, "a possible fake");
@@ -122,7 +137,9 @@ test("new emails come in, and a fake one waits for a person", async () => {
 test("trouble is said where people look, and is put right with a new password", async () => {
   server.password = "a newer one";
   await page.goto("/import");
-  await mailboxes().getByRole("button", { name: `Check ${ADDRESS} now` }).click();
+  await mailboxes()
+    .getByRole("button", { name: `Check ${ADDRESS} now` })
+    .click();
   await expect(mailboxes()).toContainText("did not accept this address and password");
   await accessible(page, "a mailbox in trouble");
   await page.goto("/");

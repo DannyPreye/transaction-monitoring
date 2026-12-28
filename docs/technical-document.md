@@ -14,7 +14,8 @@
 
 ```mermaid
 flowchart LR
-  F["Emails, statements,<br/>pasted notifications"] --> R["Open, decode and read<br/>with fixed rules"]
+  M["A connected mailbox:<br/>new emails, by themselves"] --> R["Open, decode and read<br/>with fixed rules"]
+  F["Files, or a<br/>pasted notification"] --> R
   R --> A{"Is its account<br/>set up here?"}
   A -- no --> S["Ask whose account it is,<br/>and its thresholds"]
   S --> R
@@ -88,6 +89,21 @@ or set a message aside. Each decision needs a reason, is logged, and can be undo
 
 Every message in a file gets a line that says what became of it, so the counts always add up to the file. Every
 transaction shows the message it came from, with the words that were read marked in it.
+
+**From a mailbox.** A lead connects one with its address and an app password, sees who writes there, and ticks the
+senders that may be read. Its emails then go through the seven steps above, so the same email from a file and from the
+mailbox counts once. A clock on Cloudflare has new ones read every half hour, and an open page does every ten minutes.
+
+- The app speaks IMAP, the common language of mail servers, so it works with Gmail, Yahoo, iCloud and most company mail.
+  It opens folders for reading only and has no command that could change, move, delete or send anything.
+- To say who writes there it asks for the sender, subject and date of each email. Only emails from the chosen senders are
+  opened, and who else writes there is not kept. If a chosen bank starts to write from a new address of its own, that is
+  read too. An address of that bank which was left unticked stays out.
+- **A bank's address can be faked,** so the app uses the check that the mail server made when the email came in (DMARC,
+  DKIM and SPF). An email that failed it waits for a person and counts in no figure. If the server checks nothing, the
+  page says so before the mailbox is connected.
+- What is read is saved in parts, each with the place it got to, so a lost connection costs nothing. A wrong password is
+  not tried again, and the dashboard says that transactions may be missing.
 
 **Categories** (fuel, storage, goods and so on) come from a fixed list of words. What fits none is shown as "Not
 categorised".
@@ -168,6 +184,9 @@ to open the transactions before acting.
   tries. A wrong password and an unknown address give the same answer.
 - **Email text is never run as a web page.** It is always shown as plain text. The CSV export stops cells from running as
   formulas.
+- **The password of a mailbox** is stored encrypted (AES-256-GCM). The key is not in the database, and what is stored
+  opens only for that mailbox at that server. It is sent only to a server that has proved its name with a certificate, is
+  never shown again, and is deleted when the mailbox is disconnected.
 - **Keys** are kept in Cloudflare's secret store. Each build is searched for private values before it goes live.
 - **Changes** are accepted only from the app's own pages, and the browser is told to load nothing from elsewhere.
 - **An activity log** records imports, decisions, thresholds, people and alert changes, with the person and time.
@@ -184,9 +203,10 @@ to open the transactions before acting.
 
 ## 7. Known limitations
 
-- **Files are uploaded or pasted by hand.** There is no live mailbox yet. The brief calls that desirable, not required.
-- **A sender's address can be faked,** and an exported file holds no proof of who sent an email. Unknown senders wait,
-  and only leads can import, but a perfect imitation would pass.
+- **Outlook and Microsoft 365 mailboxes cannot be connected directly.** Microsoft no longer accepts app passwords for
+  this. A rule there can forward the bank's emails to another mailbox, or they can be loaded as a file.
+- **A faked sender can pass where nobody checked.** An exported file holds no proof of who sent an email, and some mail
+  servers check nothing. Unknown senders always wait, and only leads can import, but a perfect imitation would pass.
 - **Two accounts at one bank with the same last four digits** cannot be told apart, because the alerts show no more than
   those. The database refuses to register the second.
 - **A layout with words it has never seen** may leave parts unread. The message then waits, and is not guessed at.
@@ -201,14 +221,14 @@ to open the transactions before acting.
 It handles thousands of messages today. On my computer a file of 5,000 imports in about six seconds, and loading a company
 with 5,000 transactions, with every balance worked out, takes about a fifth of a second.
 
-| When this happens                                   | Do this                                                                                                                          |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Real use begins                                     | Connect a mailbox, check DKIM signatures, add two-step sign-in, encrypt message text with its own key, agree how long it is kept |
-| Files get large, or many arrive                     | Import in the background from a queue. Each message is already safe to repeat                                                    |
-| A company has hundreds of thousands of transactions | Save a balance for each finished day and work forward from the last one that is still valid                                      |
-| Alerts must reach people                            | Send new high and urgent ones by email, from the same step that saves them                                                       |
-| Many banks are connected                            | Alert on a rise in messages that wait, which means that a bank changed its wording. Add new words to one list                    |
-| Losing data is not acceptable                       | Neon can restore to an earlier moment. Practise it, and keep a copy elsewhere                                                    |
+| When this happens                                   | Do this                                                                                                                                                    |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Real use begins                                     | Add two-step sign-in, let Google and Microsoft mailboxes connect without an app password, encrypt message text with its own key, agree how long it is kept |
+| Files get large, or many arrive                     | Import in the background from a queue. Each message is already safe to repeat                                                                              |
+| A company has hundreds of thousands of transactions | Save a balance for each finished day and work forward from the last one that is still valid                                                                |
+| Alerts must reach people                            | Send new high and urgent ones by email, from the same step that saves them                                                                                 |
+| Many banks are connected                            | Alert on a rise in messages that wait, which means that a bank changed its wording. Add new words to one list                                              |
+| Losing data is not acceptable                       | Neon can restore to an earlier moment. Practise it, and keep a copy elsewhere                                                                              |
 
 ## 9. How it was tested
 
@@ -217,7 +237,9 @@ with 5,000 transactions, with every balance worked out, takes about a fifth of a
   books stay right whatever order such emails arrive in, and no strange text can make an import slow.
 - **Other companies and banks,** made up for the tests only, load into an empty portfolio with other layouts. A separate
   program gives the same totals.
-- **Browser tests** go through the brief's workflow, sign-in, people and passwords, and the chat. They check that every
+- **The mailbox** is tested against a small mail server made for the tests, which writes down every command it gets. The
+  200 emails were also read from a real one (Dovecot): the same figures as from the file, and all 200 still unread.
+- **Browser tests** go through the brief's workflow, sign-in, people and passwords, a mailbox, and the chat. They check that every
   page is accessible and fits a computer, a tablet and a phone, and try to reach another company's data. They were also
   run on the Cloudflare build itself with a full Postgres.
 - **A second program** in Python, `scripts/second_opinion.py`, works out the figures of the supplied emails with none of
