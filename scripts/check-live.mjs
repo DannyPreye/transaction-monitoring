@@ -176,7 +176,7 @@ if (lead) {
         const chat = lead.getByRole("dialog", { name: "Ask about your records" });
         await chat.getByLabel("Your question").fill("How much came into Horizon in total?");
         await chat.getByRole("button", { name: "Send" }).click();
-        await seen(chat.getByText("164,300,000"), 90_000);
+        await seen(chat.getByText("164,300,000"), 60_000);
       });
     }
     await check("The new portfolio can be deleted again", async () => {
