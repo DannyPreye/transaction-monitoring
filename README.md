@@ -8,6 +8,7 @@ the companies a lender has financed. It was built for Ark Capital's Stage Two te
 - [How to test it](docs/how-to-test.md): the eight steps of the brief's workflow, the figures to expect, and ways to
   try to break it
 - [Technical document](docs/technical-document.md): architecture, methods, AI safeguards, assumptions, limitations
+- [The brief, line by line](docs/requirements.md): where each requirement is in the app, and what checks it
 
 ## What it does
 
