@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { assertLead, NotFound, Refused, type Viewer } from "./access";
+import { assertNotShared, isShared } from "./shared";
 import { attemptsOf } from "./signin";
 import { lock, record, together } from "./store";
 
@@ -129,6 +130,7 @@ export async function changePerson(db: Db, v: Viewer, id: unknown, raw: unknown)
   return together(db, async (tx) => {
     await leadHere(tx, v);
     const had = await personHere(tx, v, id);
+    assertNotShared(had.email);
     if (had.id === v.userId && p.role !== "lead")
       throw wrong("role", "You cannot take this away from yourself. Another lead can.");
     await emailFree(tx, p.email, had.id);
@@ -149,6 +151,7 @@ export async function setAccess(db: Db, v: Viewer, id: unknown, on: boolean) {
   return together(db, async (tx) => {
     await leadHere(tx, v);
     const p = await personHere(tx, v, id);
+    assertNotShared(p.email);
     if (p.id === v.userId) throw new Refused("You cannot turn off your own access. Another lead can.");
     if (!p.disabledAt === on) return p.name;
     await tx
@@ -169,6 +172,7 @@ export async function givePassword(db: Db, v: Viewer, id: unknown): Promise<Hand
   return together(db, async (tx) => {
     await leadHere(tx, v);
     const p = await personHere(tx, v, id);
+    assertNotShared(p.email);
     if (p.id === v.userId) throw new Refused("Change your own password under your name in the menu.");
     if (p.disabledAt) throw new Refused("Their access is off. Turn it on first.");
     await setPassword(tx, p.id, hash, true);
@@ -212,6 +216,7 @@ export async function changePassword(
   who: Pick<Viewer, "userId" | "mustChange" | "institutionId" | "email"> & { sessionId: string },
   raw: unknown,
 ) {
+  assertNotShared(who.email);
   const x = passwordInput.parse(raw),
     [had] = await db
       .select({ hash: s.account.password, mustChange: s.user.mustChange })
@@ -274,6 +279,10 @@ export async function peopleHere(db: Db, v: Viewer) {
             ),
           )
       : [];
-  return people.map((p) => ({ ...p, companies: given.filter((g) => g.userId === p.id) }));
+  return people.map((p) => ({
+    ...p,
+    companies: given.filter((g) => g.userId === p.id),
+    shared: isShared(p.email),
+  }));
 }
 export type Person = Awaited<ReturnType<typeof peopleHere>>[number];

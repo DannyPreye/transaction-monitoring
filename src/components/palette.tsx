@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Match } from "@/server/find";
+import { askHere } from "./ask-here";
 import { Icon, type IconName } from "./icons";
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "./ui/command";
 
@@ -75,7 +76,11 @@ export function PaletteProvider({
       setTyped("");
       router.push(href);
     },
-    ask = (q: string) => go(`/insights?q=${encodeURIComponent(q)}`),
+    ask = (q: string) => {
+      setOpen(false);
+      setTyped("");
+      askHere(q);
+    },
     records = text.length < 2 ? [] : found.matches,
     places = pages.filter((p) => !text || p.label.toLowerCase().includes(text.toLowerCase()));
   const Ask = text && (

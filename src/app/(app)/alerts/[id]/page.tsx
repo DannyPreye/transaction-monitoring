@@ -5,6 +5,7 @@ import { Entries } from "@/components/entries";
 import { Icon } from "@/components/icons";
 import { NoteForm, NoteList } from "@/components/notes";
 import { Page } from "@/components/page";
+import { AskHere } from "@/components/ask-here";
 import { BackLink, Level, LinkButton, Panel } from "@/components/parts";
 import { SourceEmail } from "@/components/source-email";
 import { Key, Waterline } from "@/components/waterline";
@@ -13,7 +14,6 @@ import { count } from "@/lib/money";
 import { ruleById } from "@/lib/rules";
 import { dayOf, moment, whenShort } from "@/lib/time";
 import { traceOf } from "@/lib/trace";
-import { shortName } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
 import { alertWith, notesFor, orMissing } from "@/server/records";
 import { chartOf, rowsOf } from "@/server/view";
@@ -122,14 +122,9 @@ export default async function AlertPage({ params }: { params: Promise<{ id: stri
         <aside className="grid grid-cols-1 gap-4">
           <Panel title="Status">
             <AlertStatus key={a.status} id={a.id} status={a.status} />
-            <LinkButton
-              href={`/insights?q=${encodeURIComponent(`Explain the alert “${a.title}” at ${shortName(b.name)}, ${when}. What led to it?`)}`}
-              variant="ai"
-              icon="compass"
-              className="mt-4 w-full"
-            >
+            <AskHere question="Why was this alert raised, and what led to it?" className="mt-4 w-full">
               Ask AI what led to it
-            </LinkButton>
+            </AskHere>
           </Panel>
           <Panel title="Observations and actions">
             <NoteForm on={{ alertId: a.id }} />

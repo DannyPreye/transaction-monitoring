@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { verifyPassword } from "better-auth/crypto";
 import { count, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import type { Viewer } from "@/server/access";
+import { addAccount, removeCompany } from "@/server/accounts";
 import { booksFor } from "@/server/books";
 import {
   addPerson,
@@ -148,6 +149,46 @@ describe("changing people", () => {
     // Ada's page was still open.
     expect(await problem(setAccess(db, ada, lead.userId, false))).toBe(LEADS);
     expect(await viewerIn(db, lead.userId)).not.toBeNull();
+  });
+});
+
+describe("a login that several people use", () => {
+  beforeEach(() => vi.stubEnv("SHARED_LOGINS", `someone@else.example, ${lead.email.toUpperCase()},${analyst.email}`));
+  afterEach(() => vi.unstubAllEnvs());
+  it("stays as it is, so nobody can lock the others out", async () => {
+    const say = "Several people use this login, so it stays as it is. Add a person to try this with.",
+      x = { name: "Mine now", email: "mine@bas-finance.example", role: "lead" },
+      me = { ...lead, sessionId: await session(lead.userId) };
+    const all = [
+      changePerson(db, lead, analyst.userId, x),
+      changePerson(db, lead, lead.userId, x),
+      setAccess(db, lead, analyst.userId, false),
+      givePassword(db, lead, analyst.userId),
+      changePassword(db, me, { current: "x", password: "river stone lamp 47", again: "river stone lamp 47" }),
+    ];
+    expect(await Promise.all(all.map(problem))).toEqual(all.map(() => say));
+    expect((await peopleHere(db, lead)).map((p) => p.shared)).toEqual([true, true]);
+  });
+
+  it("can add people, who are not shared, and removes nothing from the portfolio everyone uses", async () => {
+    const { email } = await addPerson(db, lead, { ...ADA, companies: [alpha] });
+    expect(await setAccess(db, lead, await idOf(email), false)).toBe("Ada Obi");
+    expect(await problem(removeCompany(db, lead, alpha))).toContain("Make a portfolio of your own");
+    expect(await booksFor(db, lead)).toHaveLength(2);
+    const mine = (await viewerIn(db, lead.userId, await makeWorkspace(db, lead, { name: "Mine" })))!;
+    await addAccount(db, mine, {
+      companyId: "new",
+      companyName: "Cedar Mills",
+      bank: "new",
+      bankName: "Coastal",
+      last4: "4821",
+      opening: "1,000,000",
+      openedOn: "2027-01-01",
+      floor: "0",
+      large: "0",
+    });
+    const [{ id }] = await booksFor(db, mine);
+    expect(await removeCompany(db, mine, id)).toBe("Cedar Mills");
   });
 });
 

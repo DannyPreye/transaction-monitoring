@@ -127,6 +127,7 @@ async function People({ v }: { v: Viewer }) {
                 <div className="flex flex-wrap items-center gap-2 font-semibold">
                   {p.name}
                   {you && <Badge variant="plain">You</Badge>}
+                  {p.shared && <Badge variant="plain">Shared login</Badge>}
                   {p.off ? (
                     <Badge variant="high">Access is off</Badge>
                   ) : (
@@ -140,19 +141,25 @@ async function People({ v }: { v: Viewer }) {
                     : `Analyst: ${p.companies.map((c) => c.name).join(", ") || "no companies yet"}`}
                 </div>
               </div>
-              <SidePanel label="Edit" icon="edit" variant="outline" aria-label={`Edit ${p.name}`} title={p.name}>
-                <PersonForm person={person} companies={companies} you={you} />
-                <div className="mt-7 border-t pt-6">
-                  {you ? (
-                    <Link href="/password" className="link inline-flex items-center gap-2 font-semibold">
-                      <Icon name="shield" size={17} />
-                      Change your password
-                    </Link>
-                  ) : (
-                    <PersonAccess person={person} />
-                  )}
-                </div>
-              </SidePanel>
+              {p.shared ? (
+                <p className="max-w-[36ch] text-meta text-muted-foreground">
+                  Several people use this login, so it stays as it is. Add a person to try things with.
+                </p>
+              ) : (
+                <SidePanel label="Edit" icon="edit" variant="outline" aria-label={`Edit ${p.name}`} title={p.name}>
+                  <PersonForm person={person} companies={companies} you={you} />
+                  <div className="mt-7 border-t pt-6">
+                    {you ? (
+                      <Link href="/password" className="link inline-flex items-center gap-2 font-semibold">
+                        <Icon name="shield" size={17} />
+                        Change your password
+                      </Link>
+                    ) : (
+                      <PersonAccess person={person} />
+                    )}
+                  </div>
+                </SidePanel>
+              )}
             </li>
           );
         })}

@@ -22,6 +22,7 @@ import { bankNameInput, nameHere } from "./banks";
 import { importMail, linesIn } from "./importing";
 import { addPerson, changePassword, changePerson, givePassword, leaveOthers, setAccess } from "./people";
 import { addAddress, changeBank, changePortfolio, removeAddress } from "./settings";
+import { isShared } from "./shared";
 import { keepList, missingFrom, nested, setUp } from "./setup";
 import { limitUse, startAttempt } from "./signin";
 import { siteUrl } from "./site";
@@ -106,6 +107,8 @@ export async function changeMyPassword(_: FormState, f: FormData): Promise<FormS
 export async function leaveOtherDevices(): Promise<FormState> {
   const me = await signedIn();
   if (!me) redirect("/login?to=/password");
+  if (isShared(me.email))
+    return { error: "Several people use this login, so this would sign them out.", n: Date.now() };
   const n = await leaveOthers(await getDb(), me.userId, me.sessionId);
   return {
     done: n ? `Signed out in ${count(n, "other place")}.` : "You were not signed in anywhere else.",

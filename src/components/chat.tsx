@@ -1,11 +1,12 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { count } from "@/lib/money";
 import { aboutPage } from "@/lib/suggest";
 import type { ShownAnswer } from "@/server/ai/shown";
 import { Steps, Words } from "./answer";
+import { ASK } from "./ask-here";
 import { Icon } from "./icons";
 import Link from "./link";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -123,6 +124,17 @@ export function Chat({
       setError(null);
       box.current?.focus();
     };
+  // A button on the page, or the search box, asked something.
+  const heard = useEffectEvent((e: Event) => {
+    setOpen(true);
+    setNews(false);
+    void ask((e as CustomEvent<string>).detail);
+  });
+  useEffect(() => {
+    const listen = (e: Event) => heard(e);
+    window.addEventListener(ASK, listen);
+    return () => window.removeEventListener(ASK, listen);
+  }, []);
 
   return (
     <Dialog.Root
@@ -160,7 +172,7 @@ export function Chat({
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-base leading-tight font-semibold">Ask about your records</Dialog.Title>
               <Dialog.Description className="text-meta text-deep-text">
-                Every figure is checked before you see it
+                Every figure is checked first
               </Dialog.Description>
             </div>
             {answers.length > 0 && (
@@ -229,31 +241,33 @@ export function Chat({
                 )}
               </div>
             )}
-            <ol role="log" aria-label="Conversation" className="grid grid-cols-1 gap-7">
-              {answers.map((a) => (
-                <Turn key={a.id} a={a} />
-              ))}
-              {asked && (
-                <li className="grid gap-3">
-                  <Question>{asked}</Question>
-                  <Progress steps={["Reading the question", ...steps.map((s) => s.say)]} />
-                </li>
-              )}
-              {error && !asked && (
-                <li className="grid gap-3">
-                  <Question>{error.question}</Question>
-                  <Alert variant="destructive" role="alert">
-                    <Icon name="alert" />
-                    <AlertDescription>
-                      <span className="font-medium">{error.says}</span>{" "}
-                      <button type="button" className="link" onClick={() => void ask(error.question)}>
-                        Try again
-                      </button>
-                    </AlertDescription>
-                  </Alert>
-                </li>
-              )}
-            </ol>
+            <div role="log" aria-label="Conversation">
+              <ol className="grid grid-cols-1 gap-7">
+                {answers.map((a) => (
+                  <Turn key={a.id} a={a} />
+                ))}
+                {asked && (
+                  <li className="grid gap-3">
+                    <Question>{asked}</Question>
+                    <Progress steps={["Reading the question", ...steps.map((s) => s.say)]} />
+                  </li>
+                )}
+                {error && !asked && (
+                  <li className="grid gap-3">
+                    <Question>{error.question}</Question>
+                    <Alert variant="destructive" role="alert">
+                      <Icon name="alert" />
+                      <AlertDescription>
+                        <span className="font-medium">{error.says}</span>{" "}
+                        <button type="button" className="link" onClick={() => void ask(error.question)}>
+                          Try again
+                        </button>
+                      </AlertDescription>
+                    </Alert>
+                  </li>
+                )}
+              </ol>
+            </div>
             <div ref={end} className="h-px" />
           </div>
           <form

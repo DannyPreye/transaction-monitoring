@@ -11,6 +11,7 @@ import { assertLead, companyFor, isId, NotFound, Refused, type Viewer } from "./
 import { refreshAlerts } from "./alerts";
 import { addBank, bankNameInput, banksFor, domainInput, nameHere } from "./banks";
 import { limitInput, openingInput, readAgain } from "./held";
+import { assertMayRemove } from "./shared";
 import { lock, record, together } from "./store";
 
 const companyName = z
@@ -250,6 +251,7 @@ async function forgetAccounts(tx: Db, v: Viewer, accounts: { id: string; bank: s
 /** Removes a company with its accounts, transactions, alerts and notes, and the emails they came from. */
 export async function removeCompany(db: Db, v: Viewer, id: unknown) {
   assertLead(v);
+  assertMayRemove(v);
   return together(db, async (tx) => {
     await lock(tx, v.institutionId);
     const c = await companyFor(tx, v, id),
@@ -262,6 +264,8 @@ export async function removeCompany(db: Db, v: Viewer, id: unknown) {
 }
 /** Removes one bank account of a company that has more. */
 export async function removeAccount(db: Db, v: Viewer, id: unknown) {
+  assertLead(v);
+  assertMayRemove(v);
   return together(db, async (tx) => {
     await lock(tx, v.institutionId);
     const a = await oneAccount(tx, v, id),

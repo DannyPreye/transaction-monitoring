@@ -7,6 +7,7 @@ import { insidePath } from "@/lib/paths";
 import { changeMyPassword, leaveOtherDevices, signOut } from "@/server/actions";
 import { signedIn } from "@/server/auth";
 import { PASSWORD } from "@/server/people";
+import { isShared } from "@/server/shared";
 
 export const metadata = { title: "Your password" };
 
@@ -26,24 +27,34 @@ export default async function Password({ searchParams }: { searchParams: Promise
             : `For ${v.email}. Changing it signs you out everywhere else.`}
         </p>
       </div>
-      <Card className="px-5 sm:px-6">
-        <ActionForm action={changeMyPassword} submit="Save the password" inline wide reset>
-          <input type="hidden" name="to" value={to} />
-          {/* Lets a password manager save the new one with the right account. */}
-          <input type="hidden" name="username" value={v.email} autoComplete="username" />
-          {!v.mustChange && (
-            <TextField label="Your password now" name="current" type="password" autoComplete="current-password" />
-          )}
-          <TextField
-            label="New password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            hint={`${PASSWORD.min} characters or more. Three or four words that do not belong together work well`}
-          />
-          <TextField label="New password again" name="again" type="password" autoComplete="new-password" />
-        </ActionForm>
-      </Card>
+      {isShared(v.email) ? (
+        <Card className="px-5 sm:px-6">
+          <p>
+            Several people use this login, so its password stays as it is.
+            {v.role === "lead" &&
+              " To see how passwords work, add a person under People in the settings, then sign in as them."}
+          </p>
+        </Card>
+      ) : (
+        <Card className="px-5 sm:px-6">
+          <ActionForm action={changeMyPassword} submit="Save the password" inline wide reset>
+            <input type="hidden" name="to" value={to} />
+            {/* Lets a password manager save the new one with the right account. */}
+            <input type="hidden" name="username" value={v.email} autoComplete="username" />
+            {!v.mustChange && (
+              <TextField label="Your password now" name="current" type="password" autoComplete="current-password" />
+            )}
+            <TextField
+              label="New password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              hint={`${PASSWORD.min} characters or more. Three or four words that do not belong together work well`}
+            />
+            <TextField label="New password again" name="again" type="password" autoComplete="new-password" />
+          </ActionForm>
+        </Card>
+      )}
       {v.mustChange ? (
         <form action={signOut}>
           <button type="submit" className="link">
@@ -51,15 +62,17 @@ export default async function Password({ searchParams }: { searchParams: Promise
           </button>
         </form>
       ) : (
-        <Card className="px-5 sm:px-6">
-          <div>
-            <h2>Signed in somewhere else?</h2>
-            <p className="mt-1 text-muted-foreground">
-              Signs you out on every other computer and phone. You stay signed in here.
-            </p>
-          </div>
-          <ActionForm action={leaveOtherDevices} submit="Sign out everywhere else" look="outline" inline />
-        </Card>
+        !isShared(v.email) && (
+          <Card className="px-5 sm:px-6">
+            <div>
+              <h2>Signed in somewhere else?</h2>
+              <p className="mt-1 text-muted-foreground">
+                Signs you out on every other computer and phone. You stay signed in here.
+              </p>
+            </div>
+            <ActionForm action={leaveOtherDevices} submit="Sign out everywhere else" look="outline" inline />
+          </Card>
+        )
       )}
     </main>
   );
