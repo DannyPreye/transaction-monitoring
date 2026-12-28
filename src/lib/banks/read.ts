@@ -57,7 +57,9 @@ function sides(into: Found, out: Found): [Found, Found] {
     ? [empty(into) ? none : into, empty(out) ? none : out]
     : [into, out];
 }
-const STATUS = new Set(LABELS.status.map(squash));
+const STATUS = new Set(LABELS.status.map(squash)),
+  ALSO_SAYS =
+    /^\s*an?\s+(credit|debit)\s+(?:transaction|entry|transfer)\s+(?:has\s+(?:been|occurred)|was|occurred)\b/im;
 const NAIRA = /^(?:ngn|₦|=?n=?|(?:nigerian )?nairas?)$/i;
 const NOTHING =
   /^(?:n\/?a|nil|none|null|unavailable|unknown|not (?:available|provided|stated)|unreadable|-+|\?+)?\.?$/i;
@@ -156,6 +158,7 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     balance = get("balance"),
     because = lines.find((l) => l.label === "because")?.value ?? null,
     statuses = lines.filter((l) => STATUS.has(l.label)).map((l) => l.value),
+    total = lines.find((l) => l.label === "with charges")?.value,
     named = isRow ? get("bank").value : null,
     known = isRow ? banks.find((b) => named && isCalled(b, named)) : bankOf(from, banks);
 
@@ -213,6 +216,19 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     parts.kind = null;
   }
 
+  // "Amount: NGN 5.00 CR", and "A credit transaction has been processed on your account."
+  const mark = /\b(?:CR|DR|credit|debit)\b\.?\)?$/i.exec(plainAmount.value ?? "")?.[0],
+    opening = isRow ? undefined : ALSO_SAYS.exec(text)?.[1];
+  for (const [where, word] of [
+    ["amount", mark],
+    ["first line", opening],
+  ] as const) {
+    const way = word && direction(word);
+    if (!way || !parts.kind || way === parts.kind) continue;
+    hold("details", `Its type says ${parts.kind}, but its ${where} says ${way}.`);
+    parts.kind = null;
+  }
+
   // A name under a label of its own is the surest one. "Beneficiary" on a credit is the company itself.
   const other = [get("party"), ...(parts.kind ? [get(parts.kind === "credit" ? "payer" : "payee")] : [])].find(
     (f) => f.value && !f.clash && !NOTHING.test(f.value) && /[a-z]{2}/i.test(f.value),
@@ -229,8 +245,13 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     const a = parseAmount(
       isRow && parts.kind === "debit" ? money.value.replace(/^\s*[-−(]\s*|\)\s*$/g, "") : money.value,
     );
-    if (a.ok) parts.amount = a.kobo;
-    else if (a.why === "currency") hold("currency", `Its amount is ${said(money.value)}. Only naira can be recorded.`);
+    if (a.ok) {
+      parts.amount = a.kobo;
+      const whole = total ? parseAmount(total) : null;
+      if (whole?.ok && whole.kobo !== a.kobo)
+        hold("amount", `Its amount is ${said(money.value)} and its total is ${said(total!)}, so check how much moved.`);
+    } else if (a.why === "currency")
+      hold("currency", `Its amount is ${said(money.value)}. Only naira can be recorded.`);
     else if (a.why === "not-positive") hold("amount", `Its amount is ${said(money.value)}, which is not above zero.`);
     else if (a.why === "too-large") hold("amount", `Its amount is ${said(money.value)}, over ₦1 trillion.`);
     else hold("amount", `Its amount cannot be read. It says ${said(money.value)}.`);
@@ -261,7 +282,9 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
       "details",
       reference.clash
         ? "It gives two different references."
-        : "It has no reference, so copies of it could not be spotted.",
+        : NOTHING.test(ref)
+          ? "It has no reference, so copies of it could not be spotted."
+          : `Its reference reads ${said(reference.value)}, which is not one that can be compared with others.`,
     );
 
   // A row is in a bank's own list of what moved, unless it has a column that says otherwise.

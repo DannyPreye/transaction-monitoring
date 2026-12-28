@@ -179,6 +179,46 @@ describe("reading an alert", () => {
   });
   it("holds an email that gives two amounts", () =>
     expect(read(`${alertA()}\nAmount: NGN 9,000,000.00`)).toMatchObject({ result: "held", reason: "amount" }));
+  it("holds an email that contradicts itself about which way the money went", () => {
+    const amount = read(alertA({ Amount: "NGN 1,000.00 CR" })),
+      opening = read(`A credit transaction has been processed on your account.\n${alertA()}`);
+    expect(amount).toMatchObject({ result: "held", reason: "details", parts: { kind: null } });
+    expect(opening).toMatchObject({ result: "held", why: expect.stringContaining("Its type says debit") });
+    expect(read(`A debit transaction has been processed on your account.\n${alertA()}`).result).toBe("alert");
+    expect(read(alertA({ Amount: "NGN 1,000.00 DR" })).result).toBe("alert");
+  });
+  it("holds an email whose total is not its amount, because charges moved as well", () => {
+    const body = alertA({ Amount: "NGN 1,000.00" });
+    expect(read(`${body}\nTotal: NGN 1,053.75`)).toMatchObject({
+      result: "held",
+      reason: "amount",
+      why: expect.stringContaining("check how much moved"),
+    });
+    expect(read(`${body}\nTotal: NGN 1,000.00`)).toMatchObject({ result: "alert", parts: { amount: 100_000 } });
+    // With no other amount there, the total is the amount.
+    expect(read(alertA({ Amount: null, "Total Amount": "NGN 1,053.75" }))).toMatchObject({
+      result: "alert",
+      parts: { amount: 105_375 },
+    });
+  });
+  it.each(["-NGN 5,000.00", "NGN 5,000.00 DR", "(NGN 5,000.00)", "NGN 5,000.00-", "₦-5,000.00"])(
+    "reads an overdrawn balance written as %s",
+    (balance) =>
+      expect(read(alertA({ "Available Balance": balance }))).toMatchObject({
+        result: "alert",
+        parts: { balance: -500_000 },
+      }),
+  );
+  it("passes over characters that cannot be seen", () =>
+    expect(read(alertA({ Reference: "TXN\u200b900\ufeff", Amount: "NGN\u00a01,000.00" }))).toMatchObject({
+      result: "alert",
+      parts: { reference: "TXN900", amount: 100_000 },
+    }));
+  it("says what it read when a reference cannot be used", () =>
+    expect(read(alertA({ Reference: "TXN900 (second attempt)" }))).toMatchObject({
+      result: "held",
+      why: expect.stringContaining("Its reference reads “TXN900 (second attempt)”"),
+    }));
   it("does not trust a bank's name on another address", () =>
     expect(read(alertA(), "Bank A Alerts <alerts@bank-a.example.attacker.test>")).toMatchObject({
       result: "held",

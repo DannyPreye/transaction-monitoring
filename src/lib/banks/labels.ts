@@ -67,6 +67,7 @@ export const LABELS: Record<Part, string[]> = {
     "Transaction Value",
     "Value",
     "Sum",
+    "Total Amount",
   ],
   currency: ["Currency", "Transaction Currency", "Account Currency", "Ccy"],
   moneyIn: [
@@ -235,6 +236,19 @@ export const LABELS: Record<Part, string[]> = {
   ],
   bank: ["Bank", "Bank Name"],
 };
+
+/** What stands in front of an amount with its charges. When it differs from the amount, it is not clear what moved. */
+export const TOTALS = [
+  "Total",
+  "Total Amount",
+  "Total Debit",
+  "Total Credit",
+  "Total Debited",
+  "Total Credited",
+  "Total Amount Debited",
+  "Total Amount Credited",
+  "Grand Total",
+];
 
 /** What stands in front of the reason why a payment failed. On any other alert, "Reason" is what it was for. */
 export const BECAUSE = ["Reason", "Failure Reason", "Reason for Failure", "Decline Reason", "Reason for Decline"];

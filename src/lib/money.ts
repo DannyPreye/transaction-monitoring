@@ -29,8 +29,11 @@ export function parseAmount(said: string): Amount {
   const a = parse(said.replace(/ ?(?:CR|DR)$/i, ""));
   return a.ok && a.kobo <= 0 ? { ok: false, why: "not-positive" } : a;
 }
-/** Reads a balance, which may be overdrawn. */
-export const parseBalance = (said: string): Amount => parse(said);
+/** Reads a balance, which may be overdrawn: "-NGN 5.00", "NGN 5.00 DR", "(NGN 5.00)" and "NGN 5.00-" are all below zero. */
+export function parseBalance(said: string): Amount {
+  const owed = /^\s*(?:\((.+)\)|(.*\d)\s?[-−])\s*$/.exec(said);
+  return parse(owed ? `-${(owed[1] ?? owed[2]).trim()}` : said);
+}
 
 export const signed = (kind: Direction, amount: Kobo) => (kind === "credit" ? amount : -amount);
 

@@ -250,8 +250,10 @@ export function htmlToText(html: string) {
 }
 const point = (n: number, otherwise: string) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : otherwise);
 
+/** Characters that take no room on a page. Some emails have them in the middle of a word. */
+const UNSEEN = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 export const readable = (e: Pick<Email, "html" | "body">) =>
-  (e.html ? htmlToText(e.body) : e.body).replace(/\r\n?/g, "\n").trim();
+  (e.html ? htmlToText(e.body) : e.body).replace(/\r\n?/g, "\n").replace(UNSEEN, "").trim();
 
 /** alerts@bank.com, from "The Bank <alerts@bank.com>". */
 export function addressOf(from: string) {

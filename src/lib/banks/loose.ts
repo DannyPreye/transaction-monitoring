@@ -1,6 +1,6 @@
 import { OTHER_CURRENCIES, parseAmount } from "../money";
 import { onlyADay, parseBankTime } from "../time";
-import { BECAUSE, LABELS, type Part } from "./labels";
+import { BECAUSE, LABELS, TOTALS, type Part } from "./labels";
 import { direction, labelled, squash, type Line } from "./lines";
 import { ENDED, ENDED_PATTERN, endingOf, isEnding } from "./outcome";
 
@@ -18,6 +18,7 @@ const ALL = Object.values(LABELS).flat(),
     string[]
   >,
   REASONS = BECAUSE.map(squash),
+  WITH_CHARGES = TOTALS.map(squash),
   /** The labels that are known, and "Withdrawal declined" and the like. */
   WITH_ENDINGS: ReadonlyMap<string, Part> = new Map([
     ...[...ENDED].map(([label, { plain }]): [string, Part] => [label, KNOWN.get(plain)!]),
@@ -234,6 +235,7 @@ export function linesOf(text: string): Line[] {
       .filter((l) => endingOf(l.value) === "failed" || (endingOf(l.value) === "unclear" && direction(l.value) !== null))
       .map((l) => ({ ...l, label: NAMES.status[0] })),
     ...lines.filter((l) => REASONS.includes(l.label)).map((l) => ({ ...l, label: "because" })),
+    ...lines.filter((l) => WITH_CHARGES.includes(l.label) && money(l)).map((l) => ({ ...l, label: "with charges" })),
   );
   keep("bank");
   return out;
