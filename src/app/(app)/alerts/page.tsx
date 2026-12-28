@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { ResolveForm, STATUS } from "@/components/alert-status";
+import { ResolveForm } from "@/components/alert-status";
 import { Icon } from "@/components/icons";
 import { Page } from "@/components/page";
 import { Level, LinkTabs, Nothing, PageHead, Panel } from "@/components/parts";
@@ -9,6 +9,7 @@ import type { Query } from "@/lib/filters";
 import { count } from "@/lib/money";
 import { ruleById, RULES } from "@/lib/rules";
 import { whenShort } from "@/lib/time";
+import { STATUS } from "@/lib/words";
 import { requireViewer } from "@/server/auth";
 import { myAlerts, myBooks, type AlertRow } from "@/server/view";
 

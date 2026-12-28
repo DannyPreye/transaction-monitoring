@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { checkClaim, refsIn } from "@/lib/ai-check";
@@ -9,12 +9,14 @@ import { dayText, dayOf } from "@/lib/time";
 import { Refused, type Viewer } from "../access";
 import type { CompanyBooks } from "../books";
 import { limitUse } from "../signin";
-import { lookups, scopeLine, toolsFor, type Lookups, type Waiting } from "./lookups";
+import { lookups, scopeLine, toolsFor, type Handled, type Lookups, type Waiting } from "./lookups";
+import { openPage } from "./open-page";
 import { AiDown, complete, type Message } from "./openrouter";
 import { asData, RULES_FOR_AI } from "./words";
 
 const ROUNDS = 6,
-  MOST = 500;
+  MOST = 500,
+  /** How many earlier questions of a conversation go with a new one. */ MEMORY = 4;
 const HOW = `Answering questions
 - Look things up before you answer. Never answer from memory, and never guess.
 - For any sum, difference, average or share that a look-up does not already give, use work_out.
@@ -55,13 +57,28 @@ export function checkAnswer(text: string, look: Pick<Lookups, "seen">) {
   return { text: kept.filter((l) => l && !/^[-•]$/.test(l)).join("\n"), problems, removed };
 }
 
-/** Earlier questions, newest first. Only those about companies this person can still see. */
-export async function earlier(db: Db, v: Viewer, books: CompanyBooks[], most = 12): Promise<Answer[]> {
+/**
+ * Questions this person asked before, newest first: the latest ones, or the ones with these ids. Only those about
+ * companies they can still see.
+ */
+export async function earlier(
+  db: Db,
+  v: Viewer,
+  books: CompanyBooks[],
+  { most = 12, ids }: { most?: number; ids?: string[] } = {},
+): Promise<Answer[]> {
+  if (ids && !ids.length) return [];
   const mine = JSON.stringify(books.map((b) => b.id)),
     list = await db
       .select()
       .from(s.questions)
-      .where(and(eq(s.questions.userId, v.userId), sql`${s.questions.scope} <@ ${mine}::jsonb`))
+      .where(
+        and(
+          eq(s.questions.userId, v.userId),
+          sql`${s.questions.scope} <@ ${mine}::jsonb`,
+          ids && inArray(s.questions.id, ids),
+        ),
+      )
       .orderBy(desc(s.questions.createdAt))
       .limit(most);
   return list.map(({ id, question, answer, refs, steps, removed, createdAt }) => ({
@@ -75,14 +92,19 @@ export async function earlier(db: Db, v: Viewer, books: CompanyBooks[], most = 1
   }));
 }
 
+export type Asked = {
+  question: string;
+  /** The answers before it in the same conversation, so that "and last week?" makes sense. */ follow?: string[];
+  /** The address of the page that is open. */ page?: string;
+  waiting?: Waiting;
+  alerts?: Handled;
+};
 /** Answers a question in plain words from what this person may see, and checks the answer before giving it. */
 export async function ask(
   db: Db,
   v: Viewer,
   books: CompanyBooks[],
-  waiting: Waiting,
-  typed: string,
-  follow: boolean,
+  { question: typed, follow = [], page, waiting = [], alerts = [] }: Asked,
   say: (s: Step) => void,
 ): Promise<Answer> {
   const question = typed.replace(/\s+/g, " ").trim();
@@ -91,12 +113,13 @@ export async function ask(
   if (!books.some((b) => b.entries.length))
     throw new Refused("There is nothing to ask about yet. Import some emails first.");
   await limitUse(db, "question", v.userId, 40, 60);
-  const look = lookups(books, waiting),
+  const look = lookups(books, waiting, alerts),
     upTo = latest(books),
+    open = page ? openPage(page, books, alerts, look.names) : null,
     messages: Message[] = [
       {
         role: "system",
-        content: `${RULES_FOR_AI}\n\n${HOW}\n\nThe newest transaction is from ${dayText(dayOf(upTo!))}. Treat that day as today.\nThis person can ask about:\n${scopeLine(books)}`,
+        content: `${RULES_FOR_AI}\n\n${HOW}\n\nThe newest transaction is from ${dayText(dayOf(upTo!))}. Treat that day as today.\nThis person can ask about:\n${scopeLine(books)}${open ? `\n\nOn their screen while they ask:\n${asData(open.text)}` : ""}`,
       },
     ],
     steps: Step[] = [],
@@ -112,19 +135,14 @@ export async function ask(
         seconds: 45,
       });
   look.remember({ refs: new Map(), general: figuresIn(scopeLine(books)) });
-  if (follow) {
-    const recent = (await earlier(db, v, books, 2))
-        .filter((q) => Date.parse(q.at) > Date.now() - 60 * 60_000)
-        .reverse(),
-      all = look.names.byName;
-    for (const q of recent) {
-      messages.push({ role: "user", content: q.question }, { role: "assistant", content: q.answer });
-      // That answer passed the same check, so its figures may be used again.
-      look.remember({
-        refs: new Map(q.refs.filter((r) => all.has(r.reference)).map((r) => [r.reference, []])),
-        general: figuresIn(q.answer),
-      });
-    }
+  if (open) look.remember(open.known);
+  for (const q of (await earlier(db, v, books, { ids: follow.slice(-MEMORY) })).reverse()) {
+    messages.push({ role: "user", content: q.question }, { role: "assistant", content: q.answer });
+    // That answer passed the same check, so its figures may be used again.
+    look.remember({
+      refs: new Map(q.refs.filter((r) => look.names.byName.has(r.reference)).map((r) => [r.reference, []])),
+      general: figuresIn(q.answer),
+    });
   }
   // Figures in the question itself may be repeated, but they prove nothing.
   look.remember({ refs: new Map(), general: figuresIn(question) });

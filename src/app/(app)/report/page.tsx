@@ -1,6 +1,5 @@
 import Link from "@/components/link";
 import { InsightCard } from "@/components/insight-card";
-import { STATUS } from "@/components/alert-status";
 import { Page } from "@/components/page";
 import { BackLink, Fit, Level, LinkTabs, Nothing, PageHead, Panel, Stat, TIGHT } from "@/components/parts";
 import { PrintButton } from "@/components/print-button";
@@ -14,7 +13,7 @@ import { bankCheck, totals } from "@/lib/ledger";
 import { count, naira, nairaChange, percent } from "@/lib/money";
 import { shares } from "@/lib/shares";
 import { dayShort, dayText, moment, momentShort } from "@/lib/time";
-import { cashNow, latest, standing } from "@/lib/words";
+import { cashNow, latest, standing, STATUS } from "@/lib/words";
 import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
 import type { CompanyBooks } from "@/server/books";

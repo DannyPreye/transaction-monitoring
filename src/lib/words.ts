@@ -51,3 +51,6 @@ export const latest = (books: Pick<Books, "entries">[]) =>
     const at = b.entries.at(-1)?.at;
     return at && (!a || at > a) ? at : a;
   }, null);
+
+/** What an alert's status is called, everywhere. */
+export const STATUS = { open: "Open", looking: "Under review", resolved: "Resolved" } as const;

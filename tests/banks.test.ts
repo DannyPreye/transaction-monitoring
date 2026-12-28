@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankName, banksFrom } from "@/lib/banks";
+import { bankName, banksFrom, isCalled } from "@/lib/banks";
 import { linesOf } from "@/lib/banks/loose";
 import { readAlert } from "@/lib/banks/read";
 import { moment } from "@/lib/time";
@@ -36,11 +36,15 @@ const WANT = ["Bank C", "4821", "credit", 2_500_000, "5 Jan 2027, 10:15", "BC-00
 describe("banks that people added", () => {
   it("are known by their name, and may write from several addresses", () => {
     expect(KNOWN).toEqual([
-      { name: "Bank C", domains: ["bank-c.example", "mail.bank-c.example"], noRefs: false },
+      { name: "Bank C", domains: ["bank-c.example", "mail.bank-c.example"], noRefs: false, also: [] },
       // A company has an account there, and nobody has given an address for it yet.
-      { name: "Bank E", domains: [], noRefs: false },
+      { name: "Bank E", domains: [], noRefs: false, also: [] },
     ]);
     expect([bankName("Bank C"), bankName(null)]).toEqual(["Bank C", "Unknown bank"]);
+  });
+  it("still answer to a name they had before", () => {
+    const [bank] = banksFrom([{ domain: "bank-c.example", bank: "Bank C" }], [], { "Coastal Trust": "Bank C" });
+    expect(["bank c", "COASTAL TRUST", "Bank D"].map((name) => isCalled(bank, name))).toEqual([true, true, false]);
   });
   it.each([
     [

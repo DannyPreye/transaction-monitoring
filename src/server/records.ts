@@ -154,6 +154,15 @@ export const notesFor = async (v: Viewer, on: { companyId: string } | { alertId:
     .orderBy(desc(s.notes.createdAt))
     .limit(100);
 export type NoteRow = Awaited<ReturnType<typeof notesFor>>[number];
+/** What people wrote about alerts, the newest first. */
+export const notesOnAlerts = async (v: Viewer, most = 200) =>
+  (await getDb())
+    .select({ alertId: s.notes.alertId, body: s.notes.body, by: s.user.name, at: s.notes.createdAt })
+    .from(s.notes)
+    .leftJoin(s.user, eq(s.user.id, s.notes.authorId))
+    .where(and(isNotNull(s.notes.alertId), eq(s.notes.kind, "note"), visible(v, s.notes.companyId)))
+    .orderBy(desc(s.notes.createdAt))
+    .limit(most);
 
 /** One alert with its company, its transactions, and how many others there are like it. */
 export async function alertWith(v: Viewer, id: string) {

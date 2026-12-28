@@ -8,15 +8,18 @@ import { figuresIn, same } from "@/lib/figures";
 import type { Step } from "@/lib/insight";
 import type { Entry } from "@/lib/ledger";
 import { count, naira, nairaShort, parseAmount, percent, type Kobo } from "@/lib/money";
-import { who } from "@/lib/rules";
+import { checkAll, who } from "@/lib/rules";
 import { dayOf, dayShort, momentShort, parseBankTime } from "@/lib/time";
-import { cashNow, shortName } from "@/lib/words";
+import { cashNow, shortName, STATUS } from "@/lib/words";
 import type { CompanyBooks } from "../books";
+import type { AlertRow } from "../view";
 import type { Tool } from "./openrouter";
 
 /** What a look-up gives back: words for the AI, what its answer may rest on, and a line for the person who asked. */
 export type Found = { text: string; known: Known; step?: Step };
 export type Waiting = { reason: string; why: string | null; account: string | null; sent: Date | null }[];
+/** Alerts with what people did about them. */
+export type Handled = (AlertRow & { notes: { body: string; by: string | null; at: Date }[] })[];
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   naming = z.string().max(120).nullish(),
@@ -39,6 +42,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       what: z.enum(["difference", "sum", "average", "share"]),
       amounts: z.array(z.string().max(40)).min(2).max(12),
     }),
+    risk_alerts: z.object({ company: naming, status: z.enum(["open", "looking", "resolved"]).nullish() }),
     notifications_to_review: z.object({}),
   };
 type Name = keyof typeof INPUTS;
@@ -98,6 +102,16 @@ export const toolsFor = (lead: boolean): Tool[] => [
       },
     },
   ),
+  tool(
+    "risk_alerts",
+    "The risk alerts the app raised, with whether each one is open, under review or resolved, and what people wrote about it. Use it for what still needs attention, what was resolved, and what was done.",
+    {
+      company: COMPANY,
+      status: says("open, looking (under review) or resolved. Leave it out for all.", {
+        enum: ["open", "looking", "resolved", null],
+      }),
+    },
+  ),
   ...(lead
     ? [
         tool(
@@ -111,7 +125,7 @@ export const toolsFor = (lead: boolean): Tool[] => [
 
 const nothing = (text: string): Found => ({ text, known: { refs: new Map(), general: figuresIn(text) } });
 /** Look-ups for one person. The books it is given are already limited to what they may see, so nothing here can reach further. */
-export function lookups(books: CompanyBooks[], waiting: Waiting) {
+export function lookups(books: CompanyBooks[], waiting: Waiting, alerts: Handled = []) {
   const names: Names = namesFor(books),
     active = books.filter((b) => b.entries.length),
     pick = (said: string | null | undefined) => {
@@ -246,6 +260,52 @@ export function lookups(books: CompanyBooks[], waiting: Waiting) {
         },
         text = `${what} of ${read.map((r) => r.a).join(", ")}: ${said[what]()}`;
       return { ...nothing(text), step: { say: `Worked out a ${what}: ${said[what]()}` } };
+    },
+    risk_alerts({ company, status }) {
+      const list = pick(company);
+      if (!list.length) return unknown(company!);
+      const theirs = alerts.filter((a) => list.some((b) => b.id === a.companyId)),
+        hits = theirs.filter((a) => !status || a.status === status),
+        ids = new Map(list.flatMap((b) => checkAll(b).map((a) => [`${b.id} ${a.key}`, a.ids]))),
+        behind = (a: AlertRow) => ids.get(`${a.companyId} ${a.key}`) ?? [],
+        shown = hits.slice(0, 40),
+        head = `${count(theirs.length, "risk alert")}: ${Object.entries(STATUS)
+          .map(([s, label]) => `${theirs.filter((a) => a.status === s).length} ${label.toLowerCase()}`)
+          .join(", ")}.`,
+        text = [
+          head,
+          ...(shown.length < hits.length ? [`The newest ${shown.length} of ${hits.length}:`] : []),
+          ...shown.map((a) => {
+            const refs = behind(a).map(names.nameOf);
+            return [
+              `- [${a.severity}, ${STATUS[a.status].toLowerCase()}] ${oneLine(list.find((b) => b.id === a.companyId)!.name)}, ${momentShort(a.startedAt)}: ${oneLine(a.title)}. ${oneLine(a.why, 300)}${refs.length ? ` Transactions: ${refs.slice(0, 6).join(", ")}${refs.length > 6 ? ` and ${refs.length - 6} more` : ""}` : ""}`,
+              ...a.notes
+                .slice(0, 3)
+                .map(
+                  (n) =>
+                    `  Noted on ${momentShort(n.at)}${n.by ? ` by ${oneLine(n.by, 40)}` : ""}: “${oneLine(n.body, 200)}”`,
+                ),
+            ].join("\n");
+          }),
+        ].join("\n"),
+        cited = new Set(shown.flatMap(behind));
+      return {
+        text,
+        known: {
+          refs: own(
+            list.flatMap((b) =>
+              b.entries
+                .filter((e) => cited.has(e.id))
+                .map((e): [string, string] => [names.nameOf(e.id), entryLine(e, names)]),
+            ),
+          ).refs,
+          general: figuresIn(text),
+        },
+        step: {
+          say: `Read ${count(hits.length, `${status ? `${STATUS[status].toLowerCase()} ` : ""}risk alert`)}${list.length === 1 && books.length > 1 ? ` of ${shortName(list[0].name)}` : ""}`,
+          href: "/alerts",
+        },
+      };
     },
     notifications_to_review() {
       const lines = waiting.map(

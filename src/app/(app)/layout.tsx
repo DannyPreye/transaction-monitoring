@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
+import { Chat } from "@/components/chat";
 import { TabBar, TopBar, type Place } from "@/components/nav";
 import { PaletteProvider } from "@/components/palette";
 import { PortfolioProvider } from "@/components/portfolio";
@@ -10,6 +11,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { suggestions } from "@/lib/suggest";
 import { cashNow } from "@/lib/words";
+import { aiOn } from "@/server/ai/openrouter";
 import { currentViewer } from "@/server/auth";
 import { myBooks, myWorkspaces, waiting } from "@/server/view";
 
@@ -89,11 +91,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="flex min-w-0 flex-1 flex-col">
               <TopBar />
               {/* Pages lay themselves out by the room beside the menu, not by the size of the screen. */}
-              <main id="main" className="@container w-full flex-1 pb-28 lg:pb-14">
+              <main id="main" className="@container w-full flex-1 pb-36 lg:pb-24">
                 {children}
               </main>
             </div>
             <TabBar places={places} />
+            <Chat
+              // Another portfolio has another conversation.
+              key={v.institutionId}
+              portfolio={v.institutionId}
+              companies={books.map((b) => ({ id: b.id, name: b.name }))}
+              questions={suggestions(books)}
+              on={aiOn()}
+              ready={books.some((b) => b.entries.length)}
+              lead={lead}
+            />
           </PaletteProvider>
         </SidebarProvider>
         <Toaster />

@@ -1,82 +1,19 @@
 "use client";
 import Link from "./link";
 import { useEffect, useRef, useState } from "react";
-import type { Step } from "@/lib/insight";
-import { count } from "@/lib/money";
-import { follow } from "@/lib/steps";
 import { momentShort } from "@/lib/time";
 import type { ShownAnswer } from "@/server/ai/shown";
+import { Steps, Words } from "./answer";
 import { Icon } from "./icons";
 import { Deep, Page } from "./page";
-import { Said } from "./said";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
+import { useAsk } from "./use-ask";
 import { Waterline } from "./waterline";
 import { Progress } from "./write-insight";
 
 export type Chart = { id: string } & Omit<React.ComponentProps<typeof Waterline>, "height" | "night" | "lit">;
-
-/** The words of an answer, with its lists as lists. */
-function Words({ a, large }: { a: ShownAnswer; large?: boolean }) {
-  const blocks: { list: boolean; lines: string[] }[] = [];
-  for (const line of a.answer.split("\n")) {
-    const item = /^[-•*] +/.exec(line),
-      list = !!item;
-    if (blocks.at(-1)?.list === list && list) blocks.at(-1)!.lines.push(line.slice(item![0].length));
-    else blocks.push({ list, lines: [list ? line.slice(item![0].length) : line] });
-  }
-  return (
-    <div className={`grid max-w-[75ch] gap-3 leading-[1.75] ${large ? "text-[1.0625rem]" : ""}`}>
-      {blocks.map((b, i) =>
-        b.list ? (
-          <ul key={i} className="grid gap-2">
-            {b.lines.map((l, j) => (
-              <li key={j} className="flex gap-3">
-                <span aria-hidden className="mt-[0.7em] h-0.5 w-2.5 shrink-0 bg-line-strong" />
-                <span className="min-w-0">
-                  <Said text={l} chips={a.chips} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p key={i}>
-            <Said text={b.lines[0]} chips={a.chips} />
-          </p>
-        ),
-      )}
-    </div>
-  );
-}
-/** What was looked up, each with a way to see the same thing. */
-const Steps = ({ a }: { a: ShownAnswer }) => (
-  <div className="text-meta text-muted-foreground">
-    <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
-      {a.steps.map((s, i) => (
-        <li key={i} className="inline-flex items-center gap-1.5">
-          <Icon name="search" size={14} />
-          {s.href ? (
-            <Link href={s.href} className="link">
-              {s.say}
-            </Link>
-          ) : (
-            s.say
-          )}
-        </li>
-      ))}
-    </ul>
-    <p className="mt-2 flex items-start gap-1.5">
-      <Icon name="shield" size={14} className="mt-[3px]" />
-      <span className="min-w-0">
-        {a.removed
-          ? `${count(a.removed, "statement")} did not match what was looked up, so ${a.removed === 1 ? "it was" : "they were"} taken out.`
-          : "Every figure here is one that was looked up."}{" "}
-        The wording is AI’s own.
-      </span>
-    </p>
-  </div>
-);
 
 /**
  * The AI page: a question box, and under it the insight into a company or the portfolio. An answer comes with its
@@ -100,32 +37,17 @@ export function AskRoom({
   /** The insight, under the answers. */ children?: React.ReactNode;
 }) {
   const [typed, setTyped] = useState(""),
-    [asked, setAsked] = useState<string | null>(null),
-    [steps, setSteps] = useState<Step[]>([]),
-    [error, setError] = useState<{ question: string; says: string } | null>(null),
-    [answers, setAnswers] = useState<ShownAnswer[]>([]),
+    { asked, steps, error, answers, send } = useAsk(),
     box = useRef<HTMLTextAreaElement>(null),
     begun = useRef(false),
-    latest = answers[0],
+    latest = answers.at(-1),
     cited = latest ? charts.filter((c) => c.points.some((p) => latest.refs.some((r) => r.id === p.id))) : [],
     shown = cited.slice(0, 2);
 
-  const send = async (said: string) => {
-    const question = said.trim();
-    if (!question || asked) return;
+  const submit = () => {
+    if (asked) return;
     setTyped("");
-    setError(null);
-    setSteps([]);
-    setAsked(question);
-    try {
-      const a = await follow<Step, ShownAnswer>("/api/ask", { question, follow: answers.length > 0 }, (s) =>
-        setSteps((had) => [...had, s]),
-      );
-      setAnswers((had) => [a, ...had]);
-    } catch (e) {
-      setError({ question, says: (e as Error).message });
-    }
-    setAsked(null);
+    void send(typed);
   };
   const begin = useRef(send);
   useEffect(() => {
@@ -150,7 +72,7 @@ export function AskRoom({
               className="mt-4 flex items-end gap-2 rounded-lg bg-card p-2 text-foreground focus-within:ring-3 focus-within:ring-foam"
               onSubmit={(e) => {
                 e.preventDefault();
-                void send(typed);
+                submit();
               }}
             >
               <textarea
@@ -160,7 +82,7 @@ export function AskRoom({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    void send(typed);
+                    submit();
                   }
                 }}
                 rows={1}
@@ -240,7 +162,7 @@ export function AskRoom({
               </AlertDescription>
             </Alert>
           )}
-          {answers.map((a, i) => (
+          {[...answers].reverse().map((a, i) => (
             <Card key={a.id} className="gap-4 px-5 py-5" aria-live={i ? undefined : "polite"}>
               <h2 className="text-xl [overflow-wrap:anywhere]">{a.question}</h2>
               <Words a={a} large={!i} />

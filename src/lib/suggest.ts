@@ -18,3 +18,32 @@ export function suggestions(books: CompanyBooks[]): string[] {
   if (active.length) out.push("Does money come in and leave again within minutes?");
   return out;
 }
+
+const ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+/** What a question can be about on the page that is open, in words for whoever is on it. */
+export function aboutPage(
+  path: string,
+  companies: { id: string; name: string }[],
+): { say: string | null; questions: string[] } {
+  const [, place, id] = new RegExp(`^/(alerts|transactions|companies)/(${ID})`).exec(path) ?? [];
+  if (place === "alerts")
+    return {
+      say: "You can ask about “this alert”.",
+      questions: ["Why was this alert raised?", "What should I check before I resolve this alert?"],
+    };
+  if (place === "transactions")
+    return {
+      say: "You can ask about “this payment”.",
+      questions: ["Is this payment unusual for this company?", "What else went in or out on the same day?"],
+    };
+  const name = companies.find((c) => c.id === id)?.name;
+  return name
+    ? {
+        say: `You can say “this company” for ${name}.`,
+        questions: [
+          "What needs attention at this company?",
+          "How did this company’s cash change in the last few days?",
+        ],
+      }
+    : { say: null, questions: [] };
+}

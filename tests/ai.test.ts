@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import type { Draft } from "@/lib/ai-check";
 import type { Viewer } from "@/server/access";
-import { ask, checkAnswer, earlier, statements } from "@/server/ai/ask";
+import { ask, checkAnswer, earlier, statements, type Asked } from "@/server/ai/ask";
 import { savedInsight, writeInsight } from "@/server/ai/insight";
 import { lookups } from "@/server/ai/lookups";
 import { AiDown, spent } from "@/server/ai/openrouter";
@@ -161,7 +161,8 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
   });
 
   describe("questions", () => {
-    const go = (v: Viewer, b: CompanyBooks[], q: string, follow = false) => ask(db, v, b, [], q, follow, quiet);
+    const go = (v: Viewer, b: CompanyBooks[], question: string, more: Partial<Asked> = {}) =>
+      ask(db, v, b, { question, ...more }, quiet);
     it("looks things up, answers and keeps the links", async () => {
       ai.will(
         { calls: [["find_transactions", { company: "Alpha", type: "debit", text: "XYZ Suppliers" }]] },
@@ -227,10 +228,55 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
         { content: "Its lowest was ₦395,000 [TXN026]." },
         { content: "That was TXN026, at ₦395,000." },
       );
-      await go(lead, books, "What was the lowest cash?");
-      const a = await go(lead, books, "Which payment caused it?", true);
+      const first = await go(lead, books, "What was the lowest cash?");
+      const a = await go(lead, books, "Which payment caused it?", { follow: [first.id] });
       expect(a.refs).toHaveLength(1);
       expect(ai.sent[2].messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+      // A new conversation knows nothing of it.
+      ai.will({ content: "I can help with cash." });
+      await go(lead, books, "Which payment caused it?");
+      expect(ai.sent[3].messages.map((m) => m.role)).toEqual(["system", "user"]);
+    });
+    it("never brings somebody else's conversation into one", async () => {
+      ai.will({ content: "I can help with every company." }, { content: "I can help with cash." });
+      const theirs = await go(lead, books, "A question of the lead");
+      await go(analyst, mine, "And what did they ask?", { follow: [theirs.id] });
+      expect(JSON.stringify(ai.sent[1].messages)).not.toContain("A question of the lead");
+      expect(await earlier(db, analyst, mine, { ids: [theirs.id] })).toEqual([]);
+      expect(await earlier(db, lead, books, { ids: [theirs.id] })).toHaveLength(1);
+      expect(await earlier(db, lead, books, { ids: [] })).toEqual([]);
+    });
+    it("knows which page is open, and says nothing about pages of another company", async () => {
+      const alerts = (await db.select().from(s.alerts)).map((a) => ({ ...a, notes: [] })),
+        refused = alerts.find((a) => a.title.includes("7,500,000"))!,
+        hers = alerts.find((a) => a.companyId === books[1].id)!,
+        low = books[0].entries.find((e) => e.reference === "TXN026")!,
+        theirs = books[1].entries[0],
+        asked = async (v: Viewer, b: CompanyBooks[], page: string) => {
+          ai.will({ content: "I can help with cash." });
+          const allowed = alerts.filter((a) => b.some((x) => x.id === a.companyId));
+          await go(v, b, "What is this about?", { page, alerts: allowed });
+          return ai.sent.at(-1)!.messages[0].content!.split("On their screen while they ask:")[1] ?? "";
+        };
+      expect(await asked(lead, books, `/alerts/${refused.id}`)).toMatch(
+        /^\n<data-[0-9a-f]{12}>\nA risk alert of Alpha/,
+      );
+      expect(await asked(lead, books, `/alerts/${refused.id}`)).toContain("Status: Open.");
+      expect(await asked(lead, books, `/transactions/${low.id}`)).toContain("TXN026 | 26 Dec");
+      expect(await asked(lead, books, `/companies/${books[1].id}`)).toContain("The page of Horizon Trading");
+      expect(await asked(lead, books, `/transactions?company=${books[0].id}&type=debit`)).toContain(
+        "Alpha Commodities",
+      );
+      for (const nothing of ["/", "/alerts", "/alerts/none", "//elsewhere.example/alerts", "not a page"])
+        expect(await asked(lead, books, nothing)).toBe("");
+      for (const other of [`/alerts/${hers.id}`, `/transactions/${theirs.id}`, `/companies/${books[1].id}`])
+        expect(await asked(analyst, mine, other)).toBe("");
+    });
+    it("may repeat the figures of the page that is open", async () => {
+      const low = books[0].entries.find((e) => e.reference === "TXN026")!;
+      ai.will({ content: "This payment left ₦395,000 [TXN026]." });
+      const a = await go(lead, books, "What did this payment leave?", { page: `/transactions/${low.id}` });
+      expect(a).toMatchObject({ removed: 0, refs: [{ id: low.id }] });
     });
     it("stops after a fixed number of look-ups", async () => {
       ai.will(...Array.from({ length: 9 }, () => ({ calls: [["company_overview", {}]] as [string, object][] })));
@@ -280,6 +326,27 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       expect(text("work_out", { what: "sum", amounts: ["₦74,300,000", "₦1"] }, l)).toContain(
         "₦1 did not come from a look-up",
       );
+    });
+    it("says what was done about the alerts", async () => {
+      const rows = await db.select().from(s.alerts),
+        first = rows.find((a) => a.title.includes("7,500,000"))!,
+        handled = rows.map((a) => ({
+          ...a,
+          status: a === first ? ("resolved" as const) : a.status,
+          notes: a === first ? [{ body: "The supplier was paid by card", by: "Amina Yusuf", at: a.startedAt }] : [],
+        })),
+        say = (args: object, l = lookups(books, [], handled)) => l.call("risk_alerts", JSON.stringify(args));
+      const all = say({});
+      expect(all.text).toMatch(/^41 risk alerts: 40 open, 0 under review, 1 resolved\.\nThe newest 40 of 41:/);
+      const done = say({ company: "Alpha", status: "resolved" });
+      expect(done.text).toContain("33 risk alerts: 32 open, 0 under review, 1 resolved.");
+      expect(done.text).toMatch(/Noted on .+ by Amina Yusuf: “The supplier was paid by card”/);
+      expect(done.step).toEqual({ say: "Read 1 resolved risk alert of Alpha Commodities", href: "/alerts" });
+      expect(say({ company: "Nobody" }).text).toContain("can see no company called");
+      // Someone who sees one company gets that company's alerts, whatever they ask for.
+      const theirs = say({}, lookups(mine, [], handled));
+      expect(theirs.text).toMatch(/^33 risk alerts/);
+      expect(theirs.text).not.toMatch(/Horizon|HB\d{3}/);
     });
     it("survives nonsense", () => {
       expect(look().call("drop_tables", "{}").text).toContain("no look-up called");

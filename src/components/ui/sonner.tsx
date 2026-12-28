@@ -10,7 +10,7 @@ function Toaster(props: ToasterProps) {
       theme="light"
       position="bottom-center"
       offset={24}
-      mobileOffset={{ bottom: 84 }}
+      mobileOffset={{ bottom: 140 }}
       icons={{
         success: <CircleCheckIcon className="size-4.5 text-foam" />,
         error: <TriangleAlertIcon className="size-4.5 text-risk-night" />,

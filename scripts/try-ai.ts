@@ -86,9 +86,7 @@ async function main() {
                 db,
                 who === "lead" ? lead : analyst,
                 mine[who],
-                who === "lead" ? waiting : [],
-                k.q,
-                false,
+                { question: k.q, waiting: who === "lead" ? waiting : [] },
                 () => {},
               ),
               good = k.has.every((r) => r.test(a.answer)) && !k.not?.some((r) => r.test(a.answer));

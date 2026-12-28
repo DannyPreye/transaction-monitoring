@@ -1,18 +1,18 @@
 "use client";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { STATUS } from "@/lib/words";
 import { changeAlerts } from "@/server/actions";
 import { ActionForm, TextField } from "./form";
 import { Icon, type IconName } from "./icons";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 
-type Status = "open" | "looking" | "resolved";
+type Status = keyof typeof STATUS;
 const STEPS: { id: Status; label: string; icon: IconName }[] = [
-  { id: "open", label: "Open", icon: "alert" },
-  { id: "looking", label: "Under review", icon: "eye" },
-  { id: "resolved", label: "Resolved", icon: "check" },
+  { id: "open", label: STATUS.open, icon: "alert" },
+  { id: "looking", label: STATUS.looking, icon: "eye" },
+  { id: "resolved", label: STATUS.resolved, icon: "check" },
 ];
-export const STATUS: Record<Status, string> = { open: "Open", looking: "Under review", resolved: "Resolved" };
 
 /** Closing an alert needs a few words, so whoever reads it later knows what was found. */
 export function ResolveForm({ ids, submit = "Resolve" }: { ids: string[]; submit?: string }) {
