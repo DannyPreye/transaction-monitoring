@@ -169,7 +169,7 @@ const refusedPayment: Rule = {
         key: `failed:${f.accountId}:${f.reference}`,
         severity: "critical",
         title: `A ${naira(f.amount)} payment failed`,
-        why: `The bank refused ${f.reference}: ${f.why.charAt(0).toLowerCase()}${f.why.slice(1)}. The company had about ${naira(before)}${short > 0 ? `, which is ${naira(short)} less than it tried to pay` : ""}. No money moved.`,
+        why: `${f.reference} did not go through: ${f.why.charAt(0).toLowerCase()}${f.why.slice(1)}. The company had about ${naira(before)}${short > 0 ? `, which is ${naira(short)} less than it tried to pay` : ""}. No money moved.`,
         facts: [
           { label: "Tried to pay", value: naira(f.amount) },
           { label: "Estimated balance then", value: naira(before) },

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Field, Mark } from "@/lib/trace";
+import { pieces } from "./parts";
 import { Card } from "./ui/card";
 
 export type Read = {
@@ -70,7 +71,7 @@ export function SourceEmail({
                 onPointerLeave={() => setOn(null)}
               >
                 <dt className="shrink-0 text-muted-foreground">{r.label}</dt>
-                <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">{r.value}</dd>
+                <dd className={`text-right font-medium tabular-nums ${pieces(r.value)}`}>{r.value}</dd>
               </div>
             ))}
           </dl>

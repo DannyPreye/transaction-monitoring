@@ -211,6 +211,9 @@ export function Nothing({
 }
 
 export type Fact = [label: React.ReactNode, value: React.ReactNode] | false | null | undefined;
+/** A short value, such as an amount, stays in one piece. A long one, such as an address, may break anywhere. */
+export const pieces = (value: React.ReactNode) =>
+  typeof value === "string" && value.length <= 18 ? "shrink-0 whitespace-nowrap" : "min-w-0 [overflow-wrap:anywhere]";
 export function Facts({ items, className = "" }: { items: Fact[]; className?: string }) {
   return (
     <dl className={`rows ${className}`}>
@@ -219,7 +222,7 @@ export function Facts({ items, className = "" }: { items: Fact[]; className?: st
           f && (
             <div key={i} className="flex items-baseline justify-between gap-5 py-2 first:pt-0 last:pb-0">
               <dt className="text-muted-foreground">{f[0]}</dt>
-              <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">{f[1]}</dd>
+              <dd className={`text-right font-medium tabular-nums ${pieces(f[1])}`}>{f[1]}</dd>
             </div>
           ),
       )}

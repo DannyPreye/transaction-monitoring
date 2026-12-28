@@ -27,7 +27,7 @@ touches the first one, and you can delete it under **Settings**, **Portfolio**.
 3. **Company profiles.** Open a company in the menu. The estimated balance stands beside the bank-reported one. Choose a
    day in the chart, or drag across several, to see its transactions.
 4. **The portfolio.** The **Dashboard** has the same for all companies together.
-5. **Investigate an alert.** In **Risk alerts**, open "The bank refused TXNFAILED". It says what triggered it and shows
+5. **Investigate an alert.** In **Risk alerts**, open "TXNFAILED did not go through". It says what triggered it and shows
    the balance at that moment. **Ask AI what led to it** asks for an explanation.
 6. **AI insights.** In **AI insights**, choose a company. Every reference opens its transaction. The line under the text
    says how much was checked, and what was taken out. Then press **Ask AI**, at the bottom right of every page, and ask
@@ -48,9 +48,9 @@ touches the first one, and you can delete it under **Settings**, **Portfolio**.
 | Estimated balance                    |                            ₦2,655,000 |                            ₦14,880,000 |
 | Lowest point                         | ₦395,000, after TXN026 on 26 December | ₦9,280,000, after HB021 on 26 December |
 | Bank-reported balances that match it |                              48 of 48 |                               89 of 89 |
-| Risk alerts                          |                                    33 |                                      8 |
+| Risk alerts                          |                                    34 |                                      9 |
 
-Together: ₦17,535,000 estimated balance, ₦238,600,000 in, ₦244,065,000 out, 182 transactions and 41 risk alerts.
+Together: ₦17,535,000 estimated balance, ₦238,600,000 in, ₦244,065,000 out, 182 transactions and 43 risk alerts.
 
 ## Another company, or other banks
 
@@ -98,7 +98,8 @@ as Thunderbird. Loading the same file afterwards brings nothing new.
 | No amount, no reference, 31 February, an amount in dollars      | It waits, with the reason                                                      |
 | An account nobody has added, or a sender that is not the bank   | It waits, and the app offers to add the account                                |
 | A wrong password for a mailbox, or a server that is not there   | A clear message, and nothing is saved                                          |
-| A payment that failed                                           | Raises an alert and moves no balance                                           |
+| A payment that failed or was declined                           | Raises an alert and moves no balance                                           |
+| A payment that is pending or was reversed                       | It waits, and the app asks whether the money moved                             |
 | A file cut in half, a picture, an Excel file                    | A clear message, and nothing is saved                                          |
 | A wrong opening balance                                         | Correct it with **Edit** on the company's page. Everything is worked out again |
 | Leaving a decision on an unclear email, then changing your mind | **Undo this decision** puts it back                                            |

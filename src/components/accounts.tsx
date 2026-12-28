@@ -19,7 +19,7 @@ const label = (a: Account) => `${bankName(a.bank)} ••${a.last4}`;
 /** A short verdict with a sign as well as a colour. */
 const Verdict = ({ good, children }: { good: boolean; children: React.ReactNode }) => (
   <span
-    className={`num flex items-start justify-end gap-1 text-meta font-medium whitespace-nowrap ${good ? "text-good" : "text-risk"}`}
+    className={`flex items-start justify-end gap-1 text-meta font-medium tabular-nums @5xl:whitespace-nowrap ${good ? "text-good" : "text-risk"}`}
   >
     <Icon name={good ? "check" : "alert"} size={15} className="mt-[3px]" />
     {children}
@@ -195,7 +195,7 @@ export function Accounts({
                 </div>
               </div>
             )}
-            <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2.5">
+            <dl className="grid grid-cols-[minmax(min-content,1fr)_auto] gap-x-3 gap-y-2.5">
               {b.accounts.map((a) => (
                 <div key={a.id} className="contents">
                   <dt className="text-muted-foreground">

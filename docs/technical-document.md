@@ -23,7 +23,7 @@ flowchart LR
   C -- yes --> T[("Transactions")]
   C -- no --> H["Wait for a person"]
   H -- "a decision, with a reason" --> T
-  T --> B["Estimated balances<br/>and ten risk rules"]
+  T --> B["Estimated balances<br/>and eleven risk rules"]
   B --> P["Dashboards, register,<br/>alerts, report, export"]
   B --> I["AI writes insights<br/>and answers questions"]
   I --> K["Every figure and<br/>reference checked"]
@@ -62,7 +62,10 @@ types them, and can all be corrected in the app.
 4. **Find the account** from the sender's address and the last digits. If it is not set up, the message waits, and the
    app lists every such account and asks which company it belongs to. It suggests what the files say, such as a list of
    accounts, or an opening balance worked out from the first balance the bank printed. A person confirms it.
-5. **Check it.** Every part must be there and make sense. If not, the message waits with the reason.
+5. **Check it.** Every part must be there and make sense, and the message must not contradict itself, such as a total
+   that is not the amount. It must also be clear that the money moved. A payment that was declined or cancelled is kept
+   as a failed one, wherever the message says so. For one that is pending or reversed, the app asks a person whether the
+   money moved. Whatever is not clear waits, with the reason.
 6. **Compare it with what is recorded.** One payment is one account and one bank reference. The database itself refuses
    a second one. A bank that gives no references gets one made from the account, type, amount, minute and balance, so
    its copies are still counted once.
@@ -131,7 +134,11 @@ All 137 bank-reported balances match, which is strong evidence that nothing is m
 | Persistent negative net cash flow           | Outflows are higher than inflows for 3 days in a row or more                   |     1 |       0 |
 | Significant drop in incoming cash flow      | Inflows over 3 days are over 30% lower than over the 3 days before             |     0 |       0 |
 | Concentration of payments                   | Over 20% of 30 days' outflows go to one counterparty or purpose, in 3 payments |     2 |       1 |
+| Deviation from historical behaviour         | One payment is over 2 times the largest of 3 or more earlier ones like it      |     1 |       1 |
 | Estimated and bank-reported balances differ | A bank-reported balance differs from ours, so a notification may be missing    |     0 |       0 |
+
+"Like it" means with the same counterparty, or for the same purpose where the bank gives no name. Payments with neither
+are never put together.
 
 For the supplied companies the minimum and the large transfer threshold come from the supplied README. The other
 thresholds are my own starting points. All of them can be changed for each company, and the alerts are then worked out

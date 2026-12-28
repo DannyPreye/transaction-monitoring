@@ -142,8 +142,10 @@ export function Entries({ rows, from }: { rows: Row[]; /** Says whose they are. 
             <Link href={`/transactions/${r.id}`} className="cover min-w-0 font-semibold">
               {who(r)}
             </Link>
-            <Money kind={r.kind} amount={r.amount} />
-            <span className="num text-meta text-muted-foreground">
+            <span className="justify-self-end">
+              <Money kind={r.kind} amount={r.amount} />
+            </span>
+            <span className="text-meta text-muted-foreground tabular-nums">
               {typeName(r.kind)}, {momentShort(r.at)}, <span className="code">{r.reference}</span>
             </span>
             <span className={`num text-right text-meta ${r.total < r.floor ? "text-risk" : "text-muted-foreground"}`}>

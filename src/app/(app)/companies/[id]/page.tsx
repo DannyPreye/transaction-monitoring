@@ -176,14 +176,16 @@ export default async function Company({ params }: { params: Promise<{ id: string
                     low && [
                       "Lowest balance",
                       <span key="l" className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                        <span className={low.total < b.limits.floor ? "text-risk" : ""}>{naira(low.total)}</span>
+                        <span className={`num ${low.total < b.limits.floor ? "text-risk" : ""}`}>
+                          {naira(low.total)}
+                        </span>
                         <RefChip chip={chip(low)} />
                       </span>,
                     ],
                     largest && [
                       "Largest outgoing transfer",
                       <span key="p" className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                        {naira(largest.amount)}
+                        <span className="num">{naira(largest.amount)}</span>
                         <RefChip chip={chip(largest)} />
                       </span>,
                     ],

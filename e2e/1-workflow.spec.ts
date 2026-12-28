@@ -138,18 +138,27 @@ test("the register narrows down, and a transaction leads to its notification", a
 
 test("an alert says what triggered it, and can be looked into and resolved", async () => {
   await page.goto("/alerts");
-  await page.getByRole("link", { name: /The bank refused TXNFAILED/ }).click();
+  await page.getByRole("link", { name: /TXNFAILED did not go through/ }).click();
   await became("A ₦7,500,000 payment failed");
   await expect(page.getByText("The company had about ₦1,705,000").first()).toBeVisible();
   await page.getByRole("radio", { name: "Under review" }).click();
   await expect(page.getByText("Alert marked as under review.")).toBeVisible();
+  // Over a slow connection, what is typed during a save is something new, and must not be cleared with it.
+  await page.route("**/alerts/**", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
   await page.getByLabel("What did you find?").fill("Called the company. The supplier was paid the next day.");
   await page.getByRole("button", { name: "Save observation" }).click();
+  await page.getByLabel("What did you find?").fill("They will send");
   await expect(page.getByRole("listitem").filter({ hasText: "Called the company." })).toBeVisible();
+  await expect(page.getByLabel("What did you find?")).toHaveValue("They will send");
+  await page.unroute("**/alerts/**");
   await page.getByRole("radio", { name: "Action" }).click();
   await page.getByLabel("What needs doing?").fill("Ask for the supplier’s receipt.");
   await page.getByRole("button", { name: "Record action" }).click();
   await expect(page.getByRole("checkbox", { name: "Done: Ask for the supplier’s receipt." })).toBeVisible();
+  await expect(page.getByLabel("What needs doing?")).toHaveValue("");
 
   await page.getByRole("radio", { name: "Resolved" }).click();
   await page.locator("textarea[name=note]").fill("Settled with the supplier.");
@@ -157,10 +166,10 @@ test("an alert says what triggered it, and can be looked into and resolved", asy
   await expect(page.getByText("Alert resolved.")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Resolved" })).toHaveAttribute("aria-checked", "true");
   await page.goto("/alerts?show=resolved");
-  await expect(page.getByRole("link", { name: /The bank refused TXNFAILED/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /TXNFAILED did not go through/ })).toBeVisible();
   await page.goto("/alerts");
   await expect(page.getByRole("heading", { name: "Risk alerts" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /The bank refused TXNFAILED/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /TXNFAILED did not go through/ })).toHaveCount(0);
 });
 
 test("AI explains a company, and what does not match the records is taken out", async () => {

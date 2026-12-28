@@ -103,4 +103,31 @@ export async function accessible(page: Page, where: string) {
 /** Nothing may run past the edge of the screen. A phone's own idea of its width grows with the page, so it is given. */
 export async function fits(page: Page, width: number, where: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(crowded), where).toEqual([]);
+}
+/** Runs in the page: text that is wider than its own box, so it runs into its neighbour, and figures cut in two. */
+function crowded() {
+  const found = new Set<string>(),
+    hidden = "svg, .sr-only, [aria-hidden=true]",
+    seen = (e: Element) => e.getBoundingClientRect().width > 2;
+  for (const e of document.querySelectorAll<HTMLElement>("body *")) {
+    const look = getComputedStyle(e),
+      says = [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+    if (!says || look.display === "inline" || look.overflowX !== "visible" || !seen(e) || e.closest(hidden)) continue;
+    if (e.scrollWidth > e.clientWidth + 1) found.add(`too wide: ${e.textContent!.trim().slice(0, 80)}`);
+  }
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text;
+    // The bank's own email is shown as it came.
+    if (!seen(text.parentElement!) || text.parentElement!.closest(`${hidden}, .paper`)) continue;
+    for (const m of text.data.matchAll(/₦[\d,.]*\d|\b[A-Z]{2,}\d{2,}\b/g)) {
+      const part = document.createRange();
+      part.setStart(text, m.index);
+      part.setEnd(text, m.index + m[0].length);
+      const lines = new Set([...part.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+      if (lines.size > 1) found.add(`cut in two: ${m[0]}`);
+    }
+  }
+  return [...found];
 }

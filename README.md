@@ -34,7 +34,7 @@ the companies a lender has financed. It was built for Ark Capital's Stage Two te
 | Total outflows                       |       ₦79,645,000 |    ₦164,420,000 |
 | **Estimated balance**                |    **₦2,655,000** | **₦14,880,000** |
 | Bank-reported balances that match it |          48 of 48 |        89 of 89 |
-| Risk alerts                          |                33 |               8 |
+| Risk alerts                          |                34 |               9 |
 
 The other 18 emails are 11 copies, 4 held for a person because something is missing or unknown, 1 payment that failed,
 and 2 that are not about a payment. None of them moves a balance.

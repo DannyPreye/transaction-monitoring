@@ -68,6 +68,14 @@ const unanswered = (e: unknown) =>
       ? "The connection dropped before an answer came back. What you typed is still here. Check whether it went through before you try again."
       : "You are offline, so nothing was sent. What you typed is still here. Try again when you are connected.";
 
+/** Clears what was sent. Whatever was typed while it was being saved is something new, and stays. */
+function clear(form: HTMLFormElement | null, sent: FormData | null) {
+  for (const box of form?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    "input:not([type=hidden]), textarea",
+  ) ?? [])
+    if (box.value === String(sent?.get(box.name) ?? "").replace(/\r\n/g, "\n")) box.value = box.defaultValue;
+}
+
 /** Sends a form without losing what was typed, then says what happened. */
 export function useSend(
   action: Action,
@@ -97,13 +105,14 @@ export function useSend(
     return now;
   }, {});
   const from = useRef<Element | null>(null),
+    sent = useRef<FormData | null>(null),
     close = useClosePanel(),
     handled = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!state.n || handled.current === state.n) return;
     handled.current = state.n;
     if (state.done) {
-      if (reset) form.current?.reset();
+      if (reset) clear(form.current, sent.current);
       if (!inline) close?.();
       onDone?.(state);
       return;
@@ -121,6 +130,7 @@ export function useSend(
     e.stopPropagation();
     from.current = document.activeElement;
     const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    sent.current = data;
     startTransition(() => run(data));
   };
   return { state, send, pending };
