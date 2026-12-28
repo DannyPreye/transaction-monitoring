@@ -63,7 +63,7 @@ test("the 200 emails, loaded into an empty portfolio, give 182 transactions and 
     ["Total outflows", "₦244,065,000"],
     ["Net cash flow", "−₦5,465,000"],
     ["Transaction volume", "182"],
-    ["Outstanding risk alerts", "41"],
+    ["Outstanding risk alerts", "43"],
   ])
     await expect(figure(page, label)).toHaveText(value);
   await expect(page.getByText("Matches all 137 bank-reported balances")).toBeVisible();

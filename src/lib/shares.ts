@@ -1,7 +1,7 @@
 import { categoryOf } from "./category";
 import type { Entry } from "./ledger";
 import type { Direction, Kobo } from "./money";
-import { who } from "./rules";
+import { sameWho, who } from "./rules";
 
 export type Share = {
   name: string;
@@ -15,10 +15,16 @@ export type Share = {
 export function shares(entries: Entry[], kind: Direction): Share[] {
   const list = entries.filter((e) => e.kind === kind),
     all = list.reduce((a, e) => a + e.amount, 0);
-  return [...Map.groupBy(list, who)]
-    .map(([name, some]) => {
+  return [...Map.groupBy(list, sameWho).values()]
+    .map((some) => {
       const amount = some.reduce((a, e) => a + e.amount, 0);
-      return { name, named: some.some((e) => e.party), amount, count: some.length, percent: (100 * amount) / all };
+      return {
+        name: who(some[0]),
+        named: some.some((e) => e.party),
+        amount,
+        count: some.length,
+        percent: (100 * amount) / all,
+      };
     })
     .sort((a, b) => b.amount - a.amount || (a.name < b.name ? -1 : 1));
 }

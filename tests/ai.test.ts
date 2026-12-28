@@ -355,16 +355,16 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
         })),
         say = (args: object, l = lookups(books, [], handled)) => l.call("risk_alerts", JSON.stringify(args));
       const all = say({});
-      expect(all.text).toMatch(/^41 risk alerts: 40 open, 0 under review, 1 resolved\.\nThe newest 40 of 41:/);
+      expect(all.text).toMatch(/^43 risk alerts: 42 open, 0 under review, 1 resolved\.\nThe newest 40 of 43:/);
       const done = say({ company: "Alpha", status: "resolved" });
-      expect(done.text).toContain("33 risk alerts: 32 open, 0 under review, 1 resolved.");
+      expect(done.text).toContain("34 risk alerts: 33 open, 0 under review, 1 resolved.");
       expect(done.text).toMatch(/Noted on .+ by Amina Yusuf: “The supplier was paid by card”/);
       expect(done.text).toContain("Transactions: TXNFAILED");
       expect(done.step).toEqual({ say: "Read 1 resolved risk alert of Alpha Commodities", href: "/alerts" });
       expect(say({ company: "Nobody" }).text).toContain("can see no company called");
       // Someone who sees one company gets that company's alerts, whatever they ask for.
       const theirs = say({}, lookups(mine, [], handled));
-      expect(theirs.text).toMatch(/^33 risk alerts/);
+      expect(theirs.text).toMatch(/^34 risk alerts/);
       expect(theirs.text).not.toMatch(/Horizon|HB\d{3}/);
     });
     it("survives nonsense", () => {

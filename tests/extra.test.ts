@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "@/db/schema";
 import type { Db } from "@/db";
-import { limitsSchema } from "@/lib/limits";
+import { limitsSchema, withDefaults } from "@/lib/limits";
 import type { Viewer } from "@/server/access";
 import { addNote, alertFor, moveAlerts, setLimits, toggleAction } from "@/server/alerts";
 import { booksFor } from "@/server/books";
@@ -170,6 +170,62 @@ describe("more emails", () => {
     expect(await live("income-fall")).toEqual([]);
     await send(day(27, "NGN 100,000.00"));
     expect((await live("income-fall"))[0]).toMatchObject({ title: "Inflows fell by 75%", severity: "high" });
+  });
+
+  describe("a payment unlike the ones before", () => {
+    // The large transfer threshold here is ₦5,000,000, so amounts under ₦500,000 are left out.
+    const pay = (n: number, to: string, amount: string, kind: "DEBIT" | "CREDIT" = "DEBIT") => ({
+        body: alertA({ ref: `TXN4${n}`, amount: `NGN ${amount}`, at: `02-Jan-2027 09:${n}`, about: to, kind }),
+      }),
+      earlier = [10, 11, 12].map((n) => pay(n, "Transfer to Harbour Freight Ltd", "300,000.00"));
+
+    it("is raised above the threshold, not at it, and only after three", async () => {
+      await send(...earlier.slice(0, 2), pay(13, "Transfer to Harbour Freight Ltd", "300,000.00"));
+      await send(pay(14, "Transfer to Harbour Freight Ltd", "600,000.00"));
+      expect(await live("unlike-before")).toEqual([]);
+      await send(pay(15, "Transfer to HARBOUR FREIGHT LTD", "1,200,000.01"));
+      expect(await live("unlike-before")).toMatchObject([
+        {
+          severity: "watch",
+          title: "₦1,200,000.01 to HARBOUR FREIGHT LTD is 2.0 times the most before",
+          why: "The 4 earlier payments to HARBOUR FREIGHT LTD averaged ₦375,000, and none was over ₦600,000. TXN415 is 2.0 times that.",
+        },
+      ]);
+    });
+
+    it("needs three earlier ones of the same kind, with the same counterparty", async () => {
+      await send(
+        ...earlier.slice(0, 2),
+        pay(13, "Transfer from Harbour Freight Ltd", "300,000.00", "CREDIT"),
+        pay(14, "Transfer to Another Company Ltd", "300,000.00"),
+        pay(15, "Transfer to Harbour Freight Ltd", "2,000,000.00"),
+      );
+      expect(await live("unlike-before")).toEqual([]);
+    });
+
+    it("leaves out amounts that do not matter, and follows the company's own threshold", async () => {
+      const small = [10, 11, 12].map((n) => pay(n, "Transfer to Harbour Freight Ltd", "1,000.00"));
+      await send(...small, pay(13, "Transfer to Harbour Freight Ltd", "499,999.99"));
+      expect(await live("unlike-before")).toEqual([]);
+      await send(pay(14, "Transfer to Harbour Freight Ltd", "1,250,000.00"));
+      expect(await live("unlike-before")).toHaveLength(1);
+      const [c] = await db.select().from(s.companies).where(eq(s.companies.name, "Alpha Commodities"));
+      await setLimits(db, lead, c.id, { ...withDefaults(c.limits), unlikeTimes: 3 });
+      expect(await live("unlike-before")).toEqual([]);
+    });
+  });
+
+  it("never takes payments with no name for one counterparty", async () => {
+    const pay = (n: number, about: string, amount: string) => ({
+      body: alertA({ ref: `TXN5${n}`, amount: `NGN ${amount}`, at: `02-Jan-2027 09:${n}`, about }),
+    });
+    await send(
+      ...[10, 11, 12].map((n) => pay(n, "NIP TRANSFER", "600,000.00")),
+      pay(13, "Transfer", "2,500,000.00"),
+      pay(14, "NIP Transfer", "2,500,000.00"),
+    );
+    expect(await live("one-payee")).toEqual([]);
+    expect(await live("unlike-before")).toEqual([]);
   });
 
   it("saves nothing at all when something goes wrong half way", async () => {

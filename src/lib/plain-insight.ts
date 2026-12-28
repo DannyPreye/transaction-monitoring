@@ -22,9 +22,10 @@ const NEXT: Record<string, string> = {
   drain: "Ask what money is expected in, and when.",
   "income-fall": "Ask which customers paid less, and why.",
   "one-payee": "Ask for the contracts behind the largest group of payments, and what happens if that supplier stops.",
+  "unlike-before": "Ask what this payment was for, and whether more of this size will follow.",
   "bank-gap": "Look for a missing notification around that time, or ask for a bank statement.",
 };
-const UNUSUAL = new Set(["pass-through", "outflow-jump", "activity-jump", "large-payment"]);
+const UNUSUAL = new Set(["pass-through", "outflow-jump", "activity-jump", "large-payment", "unlike-before"]);
 
 /** A summary written by fixed rules, with no AI. It is there from the first import, and whenever AI is not. */
 export function plainInsight(books: CompanyBooks[], names: Names): Insight {

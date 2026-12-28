@@ -234,6 +234,8 @@ export function Waterline({
             </span>
           </>
         )}
+        {/* Where it stands now. It comes first, so that a failed payment just after it is not hidden. */}
+        {last && !active && !shown.size && <Dot x={x(last.at)} y={y(last.total)} tone={look.level} ring={look.ring} />}
         {flags.map((f) => (
           <Dot
             key={f.text + f.at}
@@ -249,7 +251,6 @@ export function Waterline({
           .map((p) => (
             <Dot key={p.id} x={x(p.at)} y={y(p.total)} tone={look.lit} ring={look.ring} big />
           ))}
-        {last && !active && !shown.size && <Dot x={x(last.at)} y={y(last.total)} tone={look.level} ring={look.ring} />}
         {active && (
           <>
             <span

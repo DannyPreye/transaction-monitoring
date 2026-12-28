@@ -5,7 +5,7 @@ import { figuresIn } from "./figures";
 import { groupAlerts } from "./groups";
 import { bankCheck, totals, type Day, type Entry } from "./ledger";
 import { count, naira, nairaChange, percent } from "./money";
-import { checkAll, ruleById, who, type Raised, type Refused } from "./rules";
+import { checkAll, ruleById, sameWho, who, type Raised, type Refused } from "./rules";
 import { categoryShares, shares } from "./shares";
 import { dayOf, dayShort, dayText, momentShort } from "./time";
 import { cashNow, lately, room } from "./words";
@@ -110,7 +110,7 @@ export function companyFacts(b: CompanyBooks, names: Names, brief = false): { te
       shares(b.entries, kind)
         .slice(0, brief ? 4 : 8)
         .map((s) => {
-          const ids = b.entries.filter((e) => e.kind === kind && who(e) === s.name).map((e) => e.id);
+          const ids = b.entries.filter((e) => e.kind === kind && sameWho(e) === s.name.toLowerCase()).map((e) => e.id);
           return `${oneLine(s.name, 60)}${s.named ? "" : " (a purpose, the bank gave no name)"} | ${naira(s.amount)} | ${percent(s.percent)} | ${count(s.count, "payment")} | ${some(ids, names, 6)}`;
         }),
     byCategory = (kind: "credit" | "debit") =>

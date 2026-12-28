@@ -1,7 +1,7 @@
 import { purposeOf, roleIn } from "./banks/read";
 import { byDay, lastDays, totals, type Day, type Entry } from "./ledger";
 import type { Limits } from "./limits";
-import { count, naira, nairaShort, percent, type Kobo } from "./money";
+import { count, naira, percent, type Kobo } from "./money";
 import { addDays, dayOf, dayShort, momentShort, span, startOf } from "./time";
 
 export type Severity = "watch" | "high" | "critical";
@@ -48,6 +48,17 @@ export type Rule = {
 };
 
 export const who = (e: Pick<Entry, "party" | "about">) => e.party ?? purposeOf(e.about) ?? "no name given";
+/** The same, for putting payments together. "XYZ SUPPLIERS" and "XYZ Suppliers" are one. */
+export const sameWho = (e: Pick<Entry, "party" | "about">) => who(e).toLowerCase();
+/** Words that say how money moved, and not who it went to or what it was for. */
+const HOW =
+  /^(?:(?:nip|neft|rtgs|ussd|pos|web|mobile|bank|funds?|inward|outward|instant|interbank|online|electronic)\s+)*(?:transfers?|trf|payments?|debits?|credits?|withdrawals?|deposits?|nip|neft|rtgs|ussd|pos|web)$/i;
+/** Payments put together by counterparty or purpose. Those with neither are left out: they need not be the same one. */
+const byPartner = (list: Entry[]) =>
+  [...Map.groupBy(list, sameWho).values()].filter(([e]) => {
+    const name = e.party ?? purposeOf(e.about);
+    return name !== null && !HOW.test(name);
+  });
 /** The other side of a payment as the bank gave it: by name, by role such as "Fuel supplier", or not at all. */
 export function counterpartyOf(e: Pick<Entry, "party" | "about">) {
   if (e.party) return { name: e.party, named: true };
@@ -202,21 +213,23 @@ const straightOut: Rule = {
     if (pairs.length < b.limits.passTimes) return [];
     const into = sum(pairs.map((p) => p.into)),
       out = sum(pairs.map((p) => p.out)),
-      since = totals(b.entries.filter((e) => e.at >= pairs[0].into.at));
+      [first, last] = [pairs[0].into.at, pairs.at(-1)!.out.at],
+      meanwhile = totals(b.entries.filter((e) => e.at >= first && e.at <= last));
     return [
       {
         key: "pass-through",
         severity: "high",
         title: `${count(pairs.length, "payment")} received and sent straight out again`,
-        why: `Since ${momentShort(pairs[0].into.at)}, ${nairaShort(into)} came in and ${nairaShort(out)} of it left within ${count(b.limits.passMinutes, "minute")}. That is ${percent((100 * into) / since.moneyIn, 0)} of all the money that came in over that time, so very little stays in the account.`,
+        // Money that came in and stayed is not in these amounts, so the sentence must not read as if it were.
+        why: `${count(pairs.length, "payment")} in, worth ${naira(into)} in all, were each followed within ${count(b.limits.passMinutes, "minute")} by a payment out of at least ${percent(b.limits.passShare)} of the amount, worth ${naira(out)} in all. This went on from ${momentShort(first)} to ${momentShort(last)}, and was ${percent((100 * into) / meanwhile.moneyIn, 0)} of all the money that came in over that time.`,
         facts: [
           { label: "Received", value: naira(into) },
           { label: "Sent straight out", value: naira(out) },
           { label: "Stayed", value: naira(into - out) },
           { label: "Pairs of payments", value: String(pairs.length) },
         ],
-        from: pairs[0].into.at,
-        to: pairs.at(-1)!.out.at,
+        from: first,
+        to: last,
         ongoing: false,
         ids: pairs.flatMap((p) => [p.into.id, p.out.id]),
       },
@@ -381,14 +394,15 @@ const onePayee: Rule = {
   check(b) {
     const out = lastDays(b.entries, WINDOW).filter((e) => e.kind === "debit"),
       all = sum(out);
-    return [...Map.groupBy(out, who)]
-      .filter(([, list]) => list.length >= 3 && sum(list) * 100 > all * b.limits.payeeShare)
-      .sort(([, x], [, y]) => sum(y) - sum(x))
-      .map(([name, list]) => {
-        const named = list.some((e) => e.party),
+    return byPartner(out)
+      .filter((list) => list.length >= 3 && sum(list) * 100 > all * b.limits.payeeShare)
+      .sort((x, y) => sum(y) - sum(x))
+      .map((list) => {
+        const name = who(list[0]),
+          named = list.some((e) => e.party),
           share = (100 * sum(list)) / all;
         return {
-          key: `one-payee:${name.toLowerCase()}`,
+          key: `one-payee:${sameWho(list[0])}`,
           severity: share > 2 * b.limits.payeeShare ? "high" : "watch",
           title: `${percent(share)} of outflows went ${named ? `to ${name}` : `on “${name}”`}`,
           why: `${count(list.length, "payment")} came to ${naira(sum(list))} out of ${naira(all)} paid out in the last ${WINDOW} days.${named ? "" : " The bank's emails give a purpose, not the name of who was paid."}`,
@@ -404,6 +418,49 @@ const onePayee: Rule = {
         };
       });
   },
+};
+
+const EARLIER = 3;
+/** Amounts too small for this company to matter. */
+const small = (l: Limits) => Math.ceil(l.large / 10);
+const unlikeBefore: Rule = {
+  id: "unlike-before",
+  name: "Deviation from historical behaviour",
+  about: (l) =>
+    `One payment is over ${l.unlikeTimes} times the largest earlier one with the same counterparty or purpose, after ${EARLIER} or more.${l.large ? ` Amounts under ${naira(small(l))} are left out.` : ""}`,
+  many: (n) => `${n} payments were far above the earlier ones with the same counterparty or purpose`,
+  check: (b) =>
+    (["credit", "debit"] as const)
+      .flatMap((kind) => byPartner(b.entries.filter((e) => e.kind === kind)))
+      .flatMap((list) => {
+        let [most, all] = [list[0], 0];
+        return list.flatMap((e, i): Raised[] => {
+          const [top, before] = [most, all];
+          if (e.amount > most.amount) most = e;
+          all += e.amount;
+          if (i < EARLIER || e.amount <= top.amount * b.limits.unlikeTimes || e.amount < small(b.limits)) return [];
+          const times = `${(e.amount / top.amount).toFixed(1)} times`,
+            other = e.party ? `${e.kind === "debit" ? "to" : "from"} ${e.party}` : `for “${who(e)}”`;
+          return [
+            {
+              key: `unlike:${e.accountId}:${e.reference}`,
+              severity: "watch",
+              title: `${naira(e.amount)} ${other} is ${times} the most before`,
+              why: `The ${i} earlier payments ${other} averaged ${naira(Math.round(before / i))}, and none was over ${naira(top.amount)}. ${e.reference} is ${times} that.`,
+              facts: [
+                { label: "This payment", value: naira(e.amount) },
+                { label: "Largest before", value: naira(top.amount) },
+                { label: "Average before", value: naira(Math.round(before / i)) },
+                { label: "Payments before", value: String(i) },
+              ],
+              from: e.at,
+              to: e.at,
+              ongoing: false,
+              ids: [top.id, e.id],
+            },
+          ];
+        });
+      }),
 };
 
 const bankGap: Rule = {
@@ -455,6 +512,7 @@ export const RULES: Rule[] = [
   outflowJump,
   activityJump,
   onePayee,
+  unlikeBefore,
   straightOut,
   refusedPayment,
   bankGap,

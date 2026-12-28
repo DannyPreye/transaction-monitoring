@@ -72,6 +72,7 @@ describe.skipIf(!hasDataset)("the 200 emails from the brief", () => {
           key: s.alerts.key,
           company: s.companies.name,
           title: s.alerts.title,
+          why: s.alerts.why,
           ongoing: s.alerts.ongoing,
         })
         .from(s.alerts)
@@ -94,6 +95,7 @@ describe.skipIf(!hasDataset)("the 200 emails from the brief", () => {
       "outflow-jump": 1,
       drain: 1,
       "one-payee": 2,
+      "unlike-before": 1,
     });
     expect(of("Horizon")).toEqual({
       "large-payment": 4,
@@ -101,6 +103,7 @@ describe.skipIf(!hasDataset)("the 200 emails from the brief", () => {
       "activity-jump": 1,
       "outflow-jump": 1,
       "one-payee": 1,
+      "unlike-before": 1,
     });
     const large = rows
       .filter((r) => r.rule === "large-payment")
@@ -131,6 +134,20 @@ describe.skipIf(!hasDataset)("the 200 emails from the brief", () => {
       "22.1% of outflows went on “Depot services”",
       "22.3% of outflows went to XYZ Suppliers",
     ]);
+    // Worked out by hand from the emails.
+    const says = (rule: string, company: string) =>
+      rows.find((r) => r.rule === rule && r.company.startsWith(company))!.why;
+    expect(says("pass-through", "Alpha")).toBe(
+      "26 payments in, worth ₦51,400,000 in all, were each followed within 30 minutes by a payment out of at least 90% of the amount, worth ₦49,340,000 in all. This went on from 27 Dec, 08:00 to 31 Dec, 13:30, and was 95% of all the money that came in over that time.",
+    );
+    expect(says("pass-through", "Horizon")).toContain("28 payments in, worth ₦125,700,000 in all");
+    expect(says("pass-through", "Horizon")).toContain("worth ₦123,550,000 in all");
+    expect(says("unlike-before", "Alpha")).toBe(
+      "The 3 earlier payments from Northern Grain Merchants averaged ₦1,283,333.33, and none was over ₦2,100,000. TXN044 is 3.3 times that.",
+    );
+    expect(says("unlike-before", "Horizon")).toBe(
+      "The 3 earlier payments to Logistics Services Ltd averaged ₦1,006,666.67, and none was over ₦1,220,000. HB041 is 4.1 times that.",
+    );
   });
 
   it("changes nothing when the same emails come again, from either file", async () => {

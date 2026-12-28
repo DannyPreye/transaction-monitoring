@@ -56,6 +56,13 @@ export function LimitsForm({ companyId, limits: l }: { companyId: string; limits
             hint="Times the average of the five days before, for outflows and for the number of transactions"
           />
           <TextField
+            label="Deviation from historical behaviour"
+            name="unlikeTimes"
+            inputMode="decimal"
+            defaultValue={l.unlikeTimes}
+            hint="Times the largest earlier payment with the same counterparty or purpose"
+          />
+          <TextField
             label="Negative net cash flow"
             name="drainDays"
             inputMode="numeric"

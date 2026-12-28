@@ -153,7 +153,7 @@ if (lead) {
         await lead.getByRole("button", { name: "Add these 2 accounts and read the notifications" }).click();
         await figure(lead, "Estimated balance", "₦17,535,000", 60_000);
         await figure(lead, "Transaction volume", "182");
-        await figure(lead, "Outstanding risk alerts", "41");
+        await figure(lead, "Outstanding risk alerts", "43");
       });
       await check("The other file of the same emails adds nothing", async () => {
         await lead.goto(`${site}/import`);

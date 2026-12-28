@@ -11,6 +11,7 @@ export const RULE_ICONS: Record<string, IconName> = {
   drain: "fall",
   "income-fall": "fall",
   "one-payee": "person",
+  "unlike-before": "jump",
   "bank-gap": "scale",
 };
 const RANK: Record<Severity, number> = { critical: 2, high: 1, watch: 0 };

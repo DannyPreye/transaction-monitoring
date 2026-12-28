@@ -12,6 +12,8 @@ export const limitsSchema = z.object({
   passTimes: z.number().int().min(1).max(100).default(3),
   /** A busy day, compared with the average of the five days before it. */
   jumpTimes: z.number().min(1.1).max(20).default(2),
+  /** One payment, compared with the largest earlier one with the same counterparty or purpose. */
+  unlikeTimes: z.number().min(1.1).max(20).default(2),
   /** Days in a row with more going out than coming in. */
   drainDays: z.number().int().min(2).max(30).default(3),
   /** The share of money out that goes to one payee. */
@@ -48,6 +50,7 @@ export const limitsForm = z.object({
     z.int("Use a whole number.").min(1, "Use 1 to 100.").max(100, "Use 1 to 100."),
   ),
   jumpTimes: typedNumber("a number").pipe(z.number().min(1.1, "Use 1.1 to 20.").max(20, "Use 1.1 to 20.")),
+  unlikeTimes: typedNumber("a number").pipe(z.number().min(1.1, "Use 1.1 to 20.").max(20, "Use 1.1 to 20.")),
   drainDays: typedNumber("days").pipe(z.int("Use whole days.").min(2, "Use 2 to 30.").max(30, "Use 2 to 30.")),
   payeeShare: typedNumber("a percentage").pipe(z.number().min(5, "Use 5 to 100.").max(100, "Use 5 to 100.")),
   incomeDrop: typedNumber("a percentage").pipe(z.number().min(5, "Use 5 to 95.").max(95, "Use 5 to 95.")),

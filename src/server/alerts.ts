@@ -228,6 +228,7 @@ export const LIMIT_NAMES: Record<keyof Limits, string> = {
   passMinutes: "minutes before it leaves",
   passTimes: "times it happens",
   jumpTimes: "times the usual",
+  unlikeTimes: "times the largest earlier payment",
   drainDays: "days in a row",
   payeeShare: "share to one payee",
   incomeDrop: "drop in income",

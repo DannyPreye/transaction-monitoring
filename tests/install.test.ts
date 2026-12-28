@@ -82,6 +82,6 @@ it.runIf(hasDataset)("sets everything up from the supplied folder, with both of 
     { given: 48, agree: 48 },
     { given: 89, agree: 89 },
   ]);
-  expect(await db.select().from(s.alerts)).toHaveLength(41);
+  expect(await db.select().from(s.alerts)).toHaveLength(43);
   expect((await booksFor(db, (await viewerIn(db, analyst.id))!)).map((b) => b.name)).toEqual(["Alpha Commodities"]);
 });
