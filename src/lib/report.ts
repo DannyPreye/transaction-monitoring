@@ -683,7 +683,9 @@ function everyCompany(x: Given, days: Day[]): Unnumbered[] {
 }
 
 /** Puts the finished figures and the words together into a report. */
-export function compose(x: Given): Report {
+export function compose({ model: id, ...given }: Given): Report {
+  // "anthropic/claude-sonnet-5.6" is a name for machines.
+  const x = { ...given, model: id && id.split("/").at(-1)! };
   const several = x.books.length > 1,
     w = x.words,
     days = several ? allDays(x.books) : x.books[0].days,

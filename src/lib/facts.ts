@@ -3,7 +3,7 @@ import type { Known } from "./ai-check";
 import { bankName } from "./banks";
 import { figuresIn } from "./figures";
 import { groupAlerts } from "./groups";
-import { bankCheck, totals, type Day, type Entry } from "./ledger";
+import { allDays, bankCheck, totals, type Day, type Entry } from "./ledger";
 import { count, naira, nairaChange, percent } from "./money";
 import { checkAll, ruleById, sameWho, who, type Raised, type Refused } from "./rules";
 import { categoryShares, shares } from "./shares";
@@ -238,4 +238,33 @@ export function portfolioFacts(books: CompanyBooks[], names: Names): { text: str
       general: [...figuresIn(head), ...each.flatMap((x) => x.known.general)],
     },
   };
+}
+
+/** What a report on the whole portfolio shows as well: the days and the shares of all companies added together. */
+export function togetherFacts(books: CompanyBooks[]): string {
+  const entries = books.flatMap((b) => b.entries),
+    line = (s: { name: string; amount: number; percent: number; count: number }) =>
+      `${oneLine(s.name, 60)} | ${naira(s.amount)} | ${percent(s.percent)} | ${count(s.count, "payment")}`;
+  return [
+    "ALL COMPANIES TOGETHER",
+    "",
+    "DAY BY DAY, the newest 60 days: day | inflows | outflows | net cash flow | transactions",
+    ...allDays(books)
+      .slice(-60)
+      .map(
+        (d) => `${dayShort(d.day)} | ${naira(d.moneyIn)} | ${naira(d.moneyOut)} | ${nairaChange(d.net)} | ${d.count}`,
+      ),
+    ...(["debit", "credit"] as const).flatMap((kind) => {
+      const word = kind === "debit" ? "OUTFLOWS" : "INFLOWS",
+        columns = `amount | share of all ${word.toLowerCase()} | payments`;
+      return [
+        "",
+        `${word} BY CATEGORY: category | ${columns}`,
+        ...categoryShares(entries, kind).map(line),
+        "",
+        `${word} BY COUNTERPARTY: name or purpose | ${columns}`,
+        ...shares(entries, kind).slice(0, 10).map(line),
+      ];
+    }),
+  ].join("\n");
 }

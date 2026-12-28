@@ -43,7 +43,7 @@ const COLUMNS: Part[][] = [
 ];
 type Item = Claim & Partial<Finding> & { level?: Insight["risks"][number]["level"] };
 
-function Items({ x, part, plan }: { x: ShownInsight; part: Part; plan: boolean }) {
+function Items({ x, part }: { x: ShownInsight; part: Part }) {
   const list: Item[] = x.content[part];
   return (
     <ul className="grid gap-5">
@@ -60,7 +60,7 @@ function Items({ x, part, plan }: { x: ShownInsight; part: Part; plan: boolean }
             <p className={`max-w-[70ch] leading-[1.7] ${c.title ? "mt-1" : ""}`}>
               <Said text={c.text} refs={c.refs} chips={x.chips} />
             </p>
-            {part === "actions" && plan && to && (
+            {part === "actions" && to && (
               <div className="mt-2.5">
                 <PlanButton companyId={to} text={`${c.title}. ${c.text}`} />
               </div>
@@ -145,12 +145,10 @@ export function InsightCard({
   x,
   companyId,
   name,
-  paper,
 }: {
   x: ShownInsight;
   companyId: string | null;
   /** The company, or the portfolio. */ name: string;
-  /** In a report, where nothing can be pressed. */ paper?: boolean;
 }) {
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -164,7 +162,7 @@ export function InsightCard({
         }
         note={x.at ? moment(x.at) : undefined}
       >
-        {!paper && x.on && (x.by === "rules" || !x.current) && (
+        {x.on && (x.by === "rules" || !x.current) && (
           <div className="mb-5">
             <WriteInsight
               key={companyId ?? "all"}
@@ -193,7 +191,7 @@ export function InsightCard({
                 }
               >
                 {x.content[p.id].length ? (
-                  <Items x={x} part={p.id} plan={!paper} />
+                  <Items x={x} part={p.id} />
                 ) : (
                   <p className="text-muted-foreground">{p.none}</p>
                 )}

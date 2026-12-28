@@ -121,7 +121,8 @@ const TASK = {
 - Look for patterns that link several transactions, such as money that leaves soon after it arrives, a counterparty whose payments come just before the balance runs low, or days that are unlike the others.
 - Each part says something new. Only the executive summary may repeat what matters most.
 - Be as firm as the figures allow, and no firmer.
-- 700 to 1,000 words in all.`,
+- Write a zero in words: “no payments”, not “0 payments”.
+- `,
 };
 
 /** Goes through every statement in order. What `f` gives nothing back for is left out. */
@@ -172,7 +173,7 @@ export async function aiWords(
       { role: "system", content: RULES_FOR_AI },
       {
         role: "user",
-        content: `${asData(about.text)}\n\n${several ? TASK.portfolio : TASK.company}\n\n${TASK.how}`,
+        content: `${asData(about.text)}\n\n${several ? TASK.portfolio : TASK.company}\n\n${TASK.how}${several ? "900 to 1,300" : "700 to 1,000"} words in all.`,
       },
     ],
     ask = (name: string, schema: object, maxTokens: number) =>

@@ -372,7 +372,13 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
   }
 
   const SIZE = 9.8,
-    LEAD = 15;
+    LEAD = 15,
+    /** How much room a list of questions takes. A short one stays in one piece. */
+    asked = (b: Extract<Block, { is: "questions" }>) =>
+      b.items.reduce((a, c) => a + lay(said(c, SIZE), TEXT_WIDE).length * LEAD + 6, 0),
+    /** The room that the start of a part needs, so that no heading stands alone at the foot of a page. */
+    start = (b: Block | undefined) =>
+      b?.is === "questions" ? Math.min(asked(b), 220) : b?.is === "balance" || b?.is === "flows" ? 200 : 70;
   function block(b: Block) {
     if (b.is === "table") return table(b);
     if (b.is === "balance" || b.is === "flows") return figure(b);
@@ -405,6 +411,7 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
       y += 8;
       return;
     }
+    if (b.is === "questions") need(Math.min(asked(b), 220));
     // Findings, recommendations and questions: what kind it is at the left, and the words beside it.
     const LEFT = b.is === "findings" && !b.items.some((i) => i.level || i.when) ? 0 : b.is === "questions" ? 24 : 62;
     (b.items as (Partial<Item> & Claim)[]).forEach(({ title, level, when, ...item }, i) => {
@@ -479,7 +486,7 @@ export async function draw(r: Report, home: string): Promise<Uint8Array> {
       no = appendix ? `Appendix ${s.no}` : s.no,
       heading = printable(s.title);
     if (y > TOP) y += 16;
-    need(110);
+    need(52 + start(s.blocks[0]));
     if (y > TOP) {
       rule(SIDE, y, SIDE + WIDE, "axis", 0.6);
       y += 20;

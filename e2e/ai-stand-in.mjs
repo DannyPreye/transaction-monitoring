@@ -60,6 +60,93 @@ const EVERY = {
   actions: [ref("Start with the refused payment.", ["TXNFAILED"], { title: "Call Alpha" })],
 };
 
+const REPORT = {
+  headline: ref(
+    "Alpha can pay its way today, but only just: it holds ₦2,655,000 against a minimum of ₦2,000,000, and it was below that minimum at some point on 9 of 11 days.",
+    ["TXN091"],
+  ),
+  summary: [
+    ref(
+      "Alpha Commodities paid out ₦79,645,000 and took in ₦74,300,000, so ₦5,345,000 of its opening money is gone. The estimated balance now stands at ₦2,655,000.",
+      ["TXN091"],
+    ),
+    ref(
+      "The low point was ₦395,000 on 26 December. Four days later the bank turned down a payment of ₦7,500,000 because there was not enough money. This could mean that larger bills are waiting.",
+      ["TXN026", "TXNFAILED"],
+    ),
+  ],
+  position: [
+    ref(
+      "The balance is ₦655,000 above the minimum. That is less than one outgoing payment of the usual size, which is ₦1,090,000. One ordinary payment would take the company below the line again.",
+      [],
+    ),
+    ref(
+      "The bank printed its own balance 48 times and it matched the estimate each time, so the picture is a firm one.",
+      ["TXN091"],
+    ),
+  ],
+  cashFlow: [
+    ref(
+      "The first days ate up most of the opening money. On 22 December ₦8,500,000 went out in one transfer, TXN002, and nothing came in that day.",
+      ["TXN002"],
+    ),
+  ],
+  partners: [
+    ref(
+      "XYZ Suppliers takes the largest share of outflows, 22.3% in 7 payments. Income leans on Northern Grain Merchants, with 28.7% of inflows.",
+      [],
+    ),
+  ],
+  risks: [
+    ref(
+      "The bank refused ₦7,500,000 on 30 December for want of money. A supplier may be waiting. The company can settle this with the invoice and a payment date.",
+      ["TXNFAILED"],
+      { title: "A large payment could not be made", level: "critical" },
+    ),
+    ref(
+      "The estimated balance fell to ₦395,000, after TXN026, and has been under the minimum on 9 of 11 days. A plan for the next two weeks of payments would settle it.",
+      ["TXN026"],
+      { title: "Hardly any room above the minimum", level: "high" },
+    ),
+  ],
+  unusual: [
+    ref(
+      "26 payments in left again within 30 minutes. This could mean that the account is only passing money on. Invoices for a few of the pairs would settle it.",
+      ["TXN031", "TXN032"],
+      { title: "Money goes straight out again" },
+    ),
+    ref("This statement is wrong on purpose: ₦123,456,789 was never paid.", ["TXN026"], { title: "A planted mistake" }),
+  ],
+  actions: [
+    ref("Ask what the refused payment was for, and from what money it will be paid.", ["TXNFAILED"], {
+      title: "Call Alpha about the refused payment",
+      when: "today",
+    }),
+    ref("Ask for the invoices behind three of the pairs that went straight out.", ["TXN031"], {
+      title: "Check the quick payments",
+      when: "week",
+    }),
+  ],
+  questions: [
+    ref("What was the refused payment of ₦7,500,000 for, and when will it be paid?", ["TXNFAILED"]),
+    ref("Which payments are due in the next two weeks?", []),
+  ],
+};
+const EVERY_REPORT = {
+  ...REPORT,
+  headline: ref("Alpha needs attention first: it is ₦655,000 above its minimum, while Horizon is ₦9,880,000 above.", [
+    "TXN091",
+    "HB091",
+  ]),
+  companies: [
+    { name: "Alpha Commodities", said: [ref("Alpha fell to ₦395,000 on 26 December.", ["TXN026"])] },
+    {
+      name: "Horizon Trading",
+      said: [ref("Horizon never fell below its minimum. Its lowest was ₦9,280,000.", ["HB021"])],
+    },
+  ],
+};
+
 createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
@@ -73,8 +160,15 @@ createServer((req, res) => {
         .content.split("The question now:")
         .at(-1),
       message = { role: "assistant", content: null };
-    if (ask.response_format)
-      message.content = JSON.stringify(ask.messages[1].content.includes("PORTFOLIO:") ? EVERY : ALPHA);
+    const all = ask.messages[1]?.content?.includes("PORTFOLIO:"),
+      shape = ask.response_format?.json_schema.name;
+    if (shape === "corrections")
+      // It never learns, so the app has to take the statement out.
+      message.content = JSON.stringify({
+        statements: [{ number: 1, title: "Still wrong", text: "₦123,456,789 was never paid.", refs: ["TXN026"] }],
+      });
+    else if (shape === "report") message.content = JSON.stringify(all ? EVERY_REPORT : REPORT);
+    else if (shape) message.content = JSON.stringify(all ? EVERY : ALPHA);
     else if (last.role === "tool")
       message.content = last.content.includes("can see no company")
         ? "I can only see Alpha Commodities, so I cannot say anything about another company."

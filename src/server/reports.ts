@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
+import { togetherFacts } from "@/lib/facts";
+import { figuresIn } from "@/lib/figures";
 import { count } from "@/lib/money";
 import { plainWords } from "@/lib/plain-report";
 import { compose, type Report, type ReportNote, type Words } from "@/lib/report";
@@ -21,8 +23,11 @@ async function gather(db: Db, v: Viewer, books: CompanyBooks[], wanted: string |
   const active = books.filter((b) => b.entries.length),
     // A portfolio with one company that has transactions is a report on that company.
     companyId = wanted ?? (active.length === 1 ? active[0].id : null),
-    { about, names, text, known } = subject(v, books, companyId),
+    { about, names, ...facts } = subject(v, books, companyId),
     list = about.filter((b) => b.entries.length),
+    more = companyId ? "" : `\n\n=====\n\n${togetherFacts(list)}`,
+    text = facts.text + more,
+    known = { ...facts.known, general: [...facts.known.general, ...figuresIn(more)] },
     ids = list.map((b) => b.id),
     [alerts, notes] = await Promise.all([
       db
@@ -54,7 +59,7 @@ async function gather(db: Db, v: Viewer, books: CompanyBooks[], wanted: string |
         .orderBy(desc(s.notes.createdAt))
         .limit(200),
     ]),
-    facts = hash(VERSION, text);
+    factsHash = hash(VERSION, text);
   return {
     companyId,
     names,
@@ -62,9 +67,9 @@ async function gather(db: Db, v: Viewer, books: CompanyBooks[], wanted: string |
     known,
     books: list,
     ids,
-    facts,
+    factsHash,
     whole: hash(
-      facts,
+      factsHash,
       alerts.map((a) => [a.key, a.status]),
       notes,
     ),
@@ -166,7 +171,7 @@ export async function writeReport(
     )}`,
   );
   // A new observation or a resolved alert does not change the figures that AI wrote about.
-  const { words, model } = had?.factsHash === x.facts ? had : await aiWords(db, v, x, say);
+  const { words, model } = had?.factsHash === x.factsHash ? had : await aiWords(db, v, x, say);
   say("Putting the report together");
   const [{ id }] = await db
     .insert(s.reports)
@@ -177,7 +182,7 @@ export async function writeReport(
       content: x.with(words, model),
       words,
       model,
-      factsHash: x.facts,
+      factsHash: x.factsHash,
       wholeHash: x.whole,
       createdBy: v.userId,
     })
