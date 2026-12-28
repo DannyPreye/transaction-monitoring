@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Waterline", template: "%s · Waterline" },
+  title: { default: "Waterline", template: "%s | Waterline" },
   description: "Bank alert emails in. Balances, risks and clear explanations out.",
   robots: { index: false },
 };

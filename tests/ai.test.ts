@@ -231,11 +231,29 @@ describe.runIf(hasDataset)("AI, with a stand-in for the service", () => {
       const first = await go(lead, books, "What was the lowest cash?");
       const a = await go(lead, books, "Which payment caused it?", { follow: [first.id] });
       expect(a.refs).toHaveLength(1);
-      expect(ai.sent[2].messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+      // As something to read, never as the AI's own words: it would think that it had answered without looking.
+      expect(ai.sent[2].messages.map((m) => m.role)).toEqual(["system", "user"]);
+      expect(ai.sent[2].messages[1].content).toMatch(
+        /looked up and checked by the app:\n<data-[0-9a-f]{12}>\nQuestion: What was the lowest cash\?\nAnswer: Its lowest was ₦395,000 \[TXN026\]\.\n<\/data-[0-9a-f]{12}>\n\nThe question now:\nWhich payment caused it\?$/,
+      );
       // A new conversation knows nothing of it.
       ai.will({ content: "I can help with cash." });
       await go(lead, books, "Which payment caused it?");
-      expect(ai.sent[3].messages.map((m) => m.role)).toEqual(["system", "user"]);
+      expect(ai.sent[3].messages[1].content).toBe("Which payment caused it?");
+    });
+    it("asks again when the answer is about itself, and leaves that out if it stays", async () => {
+      const aside = "I should correct my last reply. I did not check the other references.";
+      ai.will(
+        { calls: [["company_overview", { company: "Alpha" }]] },
+        { content: `Its lowest was ₦395,000 [TXN026]. ${aside}` },
+        { content: "Its lowest was ₦395,000 [TXN026]. This look-up confirms it." },
+      );
+      const steps: string[] = [],
+        a = await ask(db, lead, books, { question: "What was the lowest cash?" }, (x) => steps.push(x.say));
+      expect(ai.sent[2].messages.at(-1)!.content).toContain("It is about the answer, not about the companies.");
+      // Nothing in it was wrong, so nobody is told that something did not match.
+      expect(a).toMatchObject({ answer: "Its lowest was ₦395,000 [TXN026].", removed: 0 });
+      expect(steps.at(-1)).toBe("Tidying the answer");
     });
     it("never brings somebody else's conversation into one", async () => {
       ai.will({ content: "I can help with every company." }, { content: "I can help with cash." });

@@ -68,7 +68,10 @@ createServer((req, res) => {
     if (!body) return void res.end("AI stand-in");
     const ask = JSON.parse(body),
       last = ask.messages.at(-1),
-      question = ask.messages.findLast((m) => m.role === "user").content,
+      question = ask.messages
+        .findLast((m) => m.role === "user")
+        .content.split("The question now:")
+        .at(-1),
       message = { role: "assistant", content: null };
     if (ask.response_format)
       message.content = JSON.stringify(ask.messages[1].content.includes("PORTFOLIO:") ? EVERY : ALPHA);

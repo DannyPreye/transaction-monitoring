@@ -24,7 +24,7 @@ export default async function Password({ searchParams }: { searchParams: Promise
         <p className="mt-2 text-muted-foreground">
           {v.mustChange
             ? "The one you signed in with was made by somebody else. Choose one that only you know, and then you can go on."
-            : `For ${v.email}. Changing it signs you out everywhere else.`}
+            : `For ${v.email}.${isShared(v.email) ? "" : " Changing it signs you out everywhere else."}`}
         </p>
       </div>
       {isShared(v.email) ? (

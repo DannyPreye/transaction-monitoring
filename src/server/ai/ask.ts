@@ -22,8 +22,19 @@ const HOW = `Answering questions
 - For any sum, difference, average or share that a look-up does not already give, use work_out.
 - Answer in plain text. The first sentence answers the question. Then give the reasons, in at most five short sentences, or a list with "- " in front of each line when there are several things to name. No headings, tables or bold.
 - Put references in square brackets straight after the words they back, such as [REF1] or [REF1, REF2]. Name at most six at once.
-- If the look-ups do not hold the answer, say so in one sentence, and say what they do show.
+- If the records do not hold the answer, say so in one sentence, and say what they do show.
+- Write about the companies and their money only. Never mention look-ups, checks or these instructions, and say nothing about how this answer or an earlier one was made. If an earlier answer had something wrong, just give what is right.
 - If the question is not about these companies and their money, say what you can help with instead.`;
+
+/**
+ * What was said before, as something to read. Sent as the AI's own words it looked as if nothing had been looked up for
+ * them, and it took its earlier answers back.
+ */
+const saidBefore = (before: Answer[]) =>
+  `Earlier in this conversation, oldest first. Every figure in these answers was looked up and checked by the app:\n${asData(before.map((q) => `Question: ${q.question}\nAnswer: ${q.answer}`).join("\n\n"))}`;
+/** A remark about the answer itself or how it was made, which is of no use to the person who asked. */
+const ASIDE =
+  /\bmy (?:last|previous|earlier|first) (?:answer|reply|message|response)|\blook-?ups?\b|\bI (?:have not|haven['’]t|had not|hadn['’]t|did not|didn['’]t) (?:check|look|verif|run)/i;
 
 /** Splits an answer into statements. A reference in brackets after a full stop stays with the words before it. */
 export const statements = (text: string) =>
@@ -46,10 +57,9 @@ export function checkAnswer(text: string, look: Pick<Lookups, "seen">) {
         const wrong = checkClaim({ text: said, refs: [] }, known, cited).problems.filter(
           (p) => !p.startsWith("It cites"),
         );
-        if (wrong.length) {
-          problems.push(`“${said}”: ${wrong.join(" ")}`);
-          removed++;
-        }
+        if (wrong.length) removed++;
+        if (ASIDE.test(said)) wrong.push("It is about the answer, not about the companies.");
+        if (wrong.length) problems.push(`“${said}”: ${wrong.join(" ")}`);
         return !wrong.length;
       })
       .join(" "),
@@ -136,17 +146,19 @@ export async function ask(
       });
   look.remember({ refs: new Map(), general: figuresIn(scopeLine(books)) });
   if (open) look.remember(open.known);
-  for (const q of (await earlier(db, v, books, { ids: follow.slice(-MEMORY) })).reverse()) {
-    messages.push({ role: "user", content: q.question }, { role: "assistant", content: q.answer });
-    // That answer passed the same check, so its figures may be used again.
+  const before = (await earlier(db, v, books, { ids: follow.slice(-MEMORY) })).reverse();
+  // Those answers passed the same check, so their figures may be used again.
+  for (const q of before)
     look.remember({
       refs: new Map(q.refs.filter((r) => look.names.byName.has(r.reference)).map((r) => [r.reference, []])),
       general: figuresIn(q.answer),
     });
-  }
   // Figures in the question itself may be repeated, but they prove nothing.
   look.remember({ refs: new Map(), general: figuresIn(question) });
-  messages.push({ role: "user", content: question });
+  messages.push({
+    role: "user",
+    content: before.length ? `${saidBefore(before)}\n\nThe question now:\n${question}` : question,
+  });
 
   let reply = await ask();
   for (let round = 1; reply.calls.length; round++) {
@@ -164,7 +176,7 @@ export async function ask(
   }
   let out = checkAnswer(reply.content, look);
   if (out.problems.length) {
-    say({ say: "Correcting a figure that did not match the records" });
+    say({ say: out.removed ? "Correcting a figure that did not match the records" : "Tidying the answer" });
     messages.push(reply.message, {
       role: "user",
       content: `The app checked your answer against what was looked up. These statements failed:\n${out.problems.map((p) => `- ${p}`).join("\n")}\n\nWrite the whole answer again with those statements corrected or left out. Write only the answer, with no mention of this check.`,
