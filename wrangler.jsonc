@@ -13,6 +13,8 @@
   "placement": { "region": "aws:eu-central-1" },
   "limits": { "cpu_ms": 60000 },
   "observability": { "enabled": true },
+  // Each version would otherwise get an address of its own, where old code keeps running on today's records.
+  "preview_urls": false,
   // BETTER_AUTH_SECRET and OPENROUTER_API_KEY are secrets, set with `wrangler secret put`.
   "vars": {
     "BETTER_AUTH_URL": "https://transaction-monitoring.olawoyindaniel15.workers.dev",

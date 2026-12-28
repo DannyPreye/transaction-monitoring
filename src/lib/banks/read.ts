@@ -72,7 +72,7 @@ const PURPOSE =
 const PREFIX =
   /^(?:(?:transfer|payment|trf|nip|pos|web|deposit|inflow|received|refund|paid|purchase)\s*)+(?:to|from|by|at|-|:)\s*/i;
 /**
- * The other party's name. "Transfer to XYZ Suppliers" names one. "Transfer to Warehouse rent" only gives a purpose:
+ * The other party's name. "Transfer to Acme Suppliers" names one. "Transfer to Warehouse rent" only gives a purpose:
  * names are written with capitals on every word, purposes are not. Some banks put the parts between strokes, as in
  * "NIP/GTB/MARY OKAFOR/INV 22".
  */
