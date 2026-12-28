@@ -33,6 +33,7 @@ const emailColumns = {
   result: s.emails.result,
   reason: s.emails.reason,
   row: s.emails.row,
+  unproven: s.emails.unproven,
 };
 /** Every place an email turned up: the file, and its position in it. */
 const arrivals = async (emailId: string) =>

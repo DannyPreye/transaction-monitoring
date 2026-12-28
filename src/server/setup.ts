@@ -82,6 +82,7 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
         body: s.emails.body,
         sentAt: s.emails.sentAt,
         row: s.emails.row,
+        unproven: s.emails.unproven,
       })
       .from(s.emails)
       .where(
@@ -89,6 +90,8 @@ export async function missingFrom(db: Db, v: Viewer): Promise<{ senders: Sender[
           eq(s.emails.institutionId, house.id),
           eq(s.emails.result, "held"),
           inArray(s.emails.reason, ["account", "sender"]),
+          // One that may be a fake is no reason to add a bank or an account.
+          eq(s.emails.unproven, false),
         ),
       );
   type Group = { bank: string | null; domain: string | null; last4: string; emails: number; parts: Parts[] };

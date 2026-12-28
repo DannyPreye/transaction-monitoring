@@ -43,6 +43,13 @@
       "when": 1798416193027,
       "tag": "0005_bank_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798435940688,
+      "tag": "0006_mailboxes",
+      "breakpoints": true
     }
   ]
 }

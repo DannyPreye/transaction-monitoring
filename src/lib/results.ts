@@ -40,7 +40,7 @@ export const tally = (counts: Partial<Record<Became, number>>) =>
 
 /** Why an email waits, in a few words. */
 export const HOLDS: Record<HoldReason, string> = {
-  sender: "Unknown sender",
+  sender: "Sender not confirmed",
   currency: "Amount not in naira",
   amount: "Amount missing or not readable",
   status: "Not clear whether money moved",
@@ -51,4 +51,11 @@ export const HOLDS: Record<HoldReason, string> = {
 };
 
 /** What one entry of an imported file is called. */
-export const ENTRY = { mbox: "email", csv: "email", eml: "email", table: "row", pasted: "notification" };
+export const ENTRY = {
+  mbox: "email",
+  csv: "email",
+  eml: "email",
+  table: "row",
+  pasted: "notification",
+  mailbox: "email",
+};

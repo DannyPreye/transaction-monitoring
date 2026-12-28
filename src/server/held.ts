@@ -102,6 +102,7 @@ export async function readAgain(
       body: s.emails.body,
       sentAt: s.emails.sentAt,
       row: s.emails.row,
+      unproven: s.emails.unproven,
     })
     .from(s.emails)
     .where(

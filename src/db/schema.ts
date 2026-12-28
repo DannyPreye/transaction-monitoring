@@ -80,6 +80,55 @@ export const banks = pgTable(
   (t) => [primaryKey({ columns: [t.institutionId, t.domain] })],
 );
 
+/**
+ * Mailboxes that are read by themselves. What is read from each one is settled when it is connected, by somebody who
+ * has its password. To read anything else from it, that password has to be given again.
+ */
+export const mailboxes = pgTable(
+  "mailboxes",
+  {
+    id: id(),
+    institutionId: uuid("institution_id")
+      .notNull()
+      .references(() => institutions.id, { onDelete: "cascade" }),
+    address: text("address").notNull(),
+    host: text("host").notNull(),
+    /** Its password, encrypted. It never goes to a browser or into a log. */
+    secret: text("secret").notNull(),
+    /** The folder as the server knows it, and as a person reads it. */
+    folder: text("folder").notNull(),
+    folderName: text("folder_name").notNull(),
+    /** Every email in the folder is opened. If not, only those from `senders`. */
+    everyone: boolean("everyone").notNull(),
+    senders: jsonb("senders").$type<string[]>().notNull(),
+    /** Domains of those senders that are nobody else's. A new address there counts as the same sender, */
+    domains: jsonb("domains").$type<string[]>().notNull(),
+    /** unless it was there already and was not chosen. */
+    skip: jsonb("skip").$type<string[]>().notNull(),
+    /** Chosen senders whose emails the mailbox's own server could not confirm. For anyone else that is a warning. */
+    loose: jsonb("loose").$type<string[]>().notNull(),
+    since: date("since").notNull(),
+    /** How far it has been read. The number means something only while the folder's `validity` stays the same. */
+    validity: kobo("validity"),
+    lastSeen: kobo("last_seen").notNull().default(0),
+    /** How many emails were taken from it. */
+    taken: integer("taken").notNull().default(0),
+    checkedAt: at("checked_at"),
+    newAt: at("new_at"),
+    pausedAt: at("paused_at"),
+    /** What went wrong the last time, and since when. */
+    trouble: text("trouble"),
+    troubleAt: at("trouble_at"),
+    /** Trying again is of no use before a person has done something, such as giving a new password. */
+    stopped: boolean("stopped").notNull().default(false),
+    /** Somebody is reading it until then, so nobody else starts. */
+    busyUntil: at("busy_until"),
+    connectedBy: text("connected_by").references(() => user.id, { onDelete: "set null" }),
+    connectedAt: at("connected_at").notNull().defaultNow(),
+  },
+  (t) => [unique("mailbox_once").on(t.institutionId, t.address, t.folder), index("mailbox_checked").on(t.checkedAt)],
+);
+
 export const companies = pgTable(
   "companies",
   {
@@ -206,7 +255,7 @@ export const imports = pgTable(
       .notNull()
       .references(() => institutions.id, { onDelete: "cascade" }),
     fileName: text("file_name").notNull(),
-    format: text("format", { enum: ["mbox", "csv", "eml", "table", "pasted"] }).notNull(),
+    format: text("format", { enum: ["mbox", "csv", "eml", "table", "pasted", "mailbox"] }).notNull(),
     bytes: integer("bytes").notNull(),
     importedBy: text("imported_by").references(() => user.id, { onDelete: "set null" }),
     importedAt: at("imported_at").notNull().defaultNow(),
@@ -240,6 +289,8 @@ export const emails = pgTable(
      */
     row: integer("row"),
     forwardedBy: text("forwarded_by"),
+    /** It came from a connected mailbox, whose own server could not confirm who sent it. */
+    unproven: boolean("unproven").notNull().default(false),
     result: emailResult("result").notNull(),
     reason: holdReason("reason"),
     why: text("why"),

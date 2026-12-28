@@ -38,6 +38,7 @@ export type Reading = {
   /** Who the alert says it is from. For a forwarded one, that is the sender inside it. */ sender: string;
   parts: Parts;
   /** The bank says that no money moved, whatever else is unclear about the email. */ failed: boolean;
+  /** The mailbox it came from could not confirm who sent it, so it may be a fake. */ unproven?: boolean;
 } & (
   | { result: "alert" }
   | { result: "failed"; why: string }
@@ -122,6 +123,7 @@ export type Message = Pick<Email, "from" | "subject" | "html" | "body" | "sentAt
    * and whoever loaded the table vouches for it.
    */
   row?: number | null;
+  unproven?: boolean;
 };
 /** The bank an address belongs to, if it is one of these. */
 export const bankOf = (from: string, banks: Bank[]) => banks.find((b) => b.domains.some((d) => isFrom(from, d)));
@@ -171,7 +173,7 @@ export function readAlert(email: Message, /** The banks this portfolio knows. */
     balance: null,
     ...(isRow ? { place: email.row! } : {}),
   };
-  const done = { forwardedBy, sender: from, parts, failed: false };
+  const done = { forwardedBy, sender: from, parts, failed: false, unproven: !!email.unproven };
 
   // An email with no amount, type or reference line is not about a transaction, whoever sent it.
   const isAlert = [kindLine, into, out, plainAmount, reference].some((f) => f.value !== null);

@@ -14,11 +14,12 @@ export type Email = {
   body: string;
   /** For a row from a table of transactions: its place in it, oldest first, or 0 when the table is in no order. */
   row?: number;
+  /** The server of the mailbox it came from could not confirm who sent it. */ unproven?: boolean;
 };
 /** An entry in the file that could not be opened as an email at all. */
 export type Broken = { position: number; why: string };
 export type MailFile = {
-  format: "mbox" | "csv" | "eml" | "table" | "pasted";
+  format: "mbox" | "csv" | "eml" | "table" | "pasted" | "mailbox";
   emails: (Email & { position: number })[];
   broken: Broken[];
 };
@@ -72,6 +73,28 @@ async function openMessage(raw: string): Promise<Email> {
     sentAt: sent && !Number.isNaN(sent.getTime()) ? sent : null,
     html: !!html,
     body: (html || plain).replaceAll("\0", ""),
+  };
+}
+
+/** Opens one email, or says why it is of no use. */
+export async function openEmail(raw: string): Promise<Email | { why: string }> {
+  try {
+    const email = await openMessage(raw);
+    if (!email.from) return { why: "This email does not say who sent it." };
+    return email.body.trim() ? email : { why: "This email has no text." };
+  } catch {
+    return { why: "This email is damaged and could not be opened." };
+  }
+}
+/** Only the top of an email: who sent it, when, what about, and what the server that took it in noted there. */
+export async function openHead(raw: Uint8Array) {
+  const m = await PostalMime.parse(raw),
+    sent = m.date ? new Date(m.date) : null;
+  return {
+    from: address(m.from),
+    subject: m.subject?.replace(/\s+/g, " ").trim() ?? "",
+    sentAt: sent && !Number.isNaN(sent.getTime()) ? sent : null,
+    results: m.headers.filter((h) => h.key === "authentication-results").map((h) => h.value),
   };
 }
 
@@ -152,14 +175,9 @@ export async function openFile(bytes: Uint8Array): Promise<MailFile> {
     );
   if (messages.length > MAX_EMAILS) throw new BadFile("That file has over 5,000 emails. Split it first.");
   for (const [i, raw] of messages.entries()) {
-    try {
-      const email = await openMessage(raw);
-      if (!email.from) file.broken.push({ position: i + 1, why: "This email does not say who sent it." });
-      else if (!email.body.trim()) file.broken.push({ position: i + 1, why: "This email has no text." });
-      else file.emails.push({ ...email, position: i + 1 });
-    } catch {
-      file.broken.push({ position: i + 1, why: "This email is damaged and could not be opened." });
-    }
+    const email = await openEmail(raw);
+    if ("why" in email) file.broken.push({ position: i + 1, why: email.why });
+    else file.emails.push({ ...email, position: i + 1 });
   }
   return file;
 }

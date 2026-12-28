@@ -4,14 +4,14 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
 import { readAlert, turnOf, type HoldReason, type Reading, type Whole } from "@/lib/banks/read";
-import { addressOf, isFrom, openFile, readable, type Email, type MailFile } from "@/lib/mail";
+import { addressOf, domainOf, isFrom, openFile, readable, type Email, type MailFile } from "@/lib/mail";
 import { count, naira } from "@/lib/money";
 import { pack } from "@/lib/stored";
 import { dayOf, dayText, moment, startOf, timeless } from "@/lib/time";
 import { assertLead, type Viewer } from "./access";
 import { refreshAlerts } from "./alerts";
 import { banksFor } from "./banks";
-import { chunks, lock, record, together } from "./store";
+import { chunks, lock, record, together, type Actor } from "./store";
 
 /** The same email always gives the same fingerprint, whichever kind of file it came in. */
 export function fingerprint(e: Email) {
@@ -98,10 +98,13 @@ export class Records {
     const had = this.posted.get(key(account.id, parts.reference)),
       refused = this.failed.get(key(account.id, parts.reference)),
       outside = r.forwardedBy && !isFrom(r.forwardedBy, this.domain) ? r.forwardedBy : null,
+      doubt =
+        r.unproven &&
+        `The mail server that took it in could not confirm that ${domainOf(r.forwardedBy ?? r.sender)} sent it, so it may be a fake.`,
       conflict = (why: string): Outcome => ({
         result: "held",
         reason: "conflict",
-        why: `${why}${outside ? ` It was forwarded by ${outside}, who is outside your organisation.` : ""}`,
+        why: `${why}${outside ? ` It was forwarded by ${outside}, who is outside your organisation.` : ""}${doubt ? ` ${doubt}` : ""}`,
       });
     // A payment that failed and went through later is no contradiction: both happened. Any other mix of the two is.
     if (had && r.result === "failed" && minute(parts.occurredAt) >= minute(had.occurredAt))
@@ -143,6 +146,7 @@ export class Records {
         reason: "sender",
         why: `It was forwarded by ${outside}, who is outside your organisation, so nobody has confirmed it is real.`,
       };
+    if (doubt) return { result: "held", reason: "sender", why: doubt };
     return {
       result: r.result === "failed" ? "failed" : "posted",
       account,
@@ -318,34 +322,37 @@ export async function needsAccounts(db: Db, v: Viewer, importIds: string[]) {
 export const importFile = async (db: Db, v: Viewer, fileName: string, bytes: Uint8Array) =>
   importMail(db, v, { name: fileName, size: bytes.length, file: await openFile(bytes) });
 
+type Mail = { name: string; size: number; file: MailFile };
 /** Imports the emails from one file that has been opened. Everything is saved in one step, or nothing is. */
-export async function importMail(
-  db: Db,
-  v: Viewer,
-  { name, size, file }: { name: string; size: number; file: MailFile },
-) {
+export async function importMail(db: Db, v: Viewer, mail: Mail) {
   assertLead(v);
+  const { importId, counts, total } = await takeIn(db, v, mail);
+  return { importId: importId!, counts, total };
+}
+
+/**
+ * The work behind every import. A mailbox is read in parts, by nobody in particular, so for that there are two more
+ * things: `into` adds to an import that has begun, and `also` is saved in the same step. A part of a mailbox with
+ * nothing new in it leaves no import behind.
+ */
+export async function takeIn(
+  db: Db,
+  who: Actor,
+  { name, size, file }: Mail,
+  part?: { into: string | null; also: (tx: Db) => Promise<void> },
+) {
   const opened = file.emails.map((e) => ({ ...e, print: fingerprint(e) }));
 
   return together(db, async (tx) => {
-    const house = await lock(tx, v.institutionId),
-      banks = await banksFor(tx, v.institutionId),
+    const house = await lock(tx, who.institutionId),
+      banks = await banksFor(tx, who.institutionId),
       counts = noCounts(),
-      lines: (typeof s.importLines.$inferInsert)[] = [];
-    const [{ importId }] = await tx
-      .insert(s.imports)
-      .values({
-        institutionId: v.institutionId,
-        fileName: name.replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "emails",
-        format: file.format,
-        bytes: size,
-        importedBy: v.userId,
-      })
-      .returning({ importId: s.imports.id });
-    const line = (position: number, result: keyof Counts, emailId: string | null, why: string | null) => {
-      counts[result]++;
-      lines.push({ importId, position, result, emailId, why });
-    };
+      lines: Omit<typeof s.importLines.$inferInsert, "importId">[] = [],
+      line = (position: number, result: keyof Counts, emailId: string | null, why: string | null) => {
+        counts[result]++;
+        lines.push({ position, result, emailId, why });
+      };
+    await part?.also(tx);
 
     // 1. Emails we have seen before, in this file or an earlier one.
     const seen = new Map<string, string>();
@@ -353,7 +360,7 @@ export async function importMail(
       for (const e of await tx
         .select({ id: s.emails.id, print: s.emails.fingerprint })
         .from(s.emails)
-        .where(and(eq(s.emails.institutionId, v.institutionId), inArray(s.emails.fingerprint, some))))
+        .where(and(eq(s.emails.institutionId, who.institutionId), inArray(s.emails.fingerprint, some))))
         seen.set(e.print, e.id);
     const fresh = new Map<string, (typeof opened)[number]>();
     for (const email of opened) {
@@ -374,6 +381,7 @@ export async function importMail(
       }
     }
     file.broken.forEach((b) => line(b.position, "unreadable", null, b.why));
+    if (part && !fresh.size && !file.broken.length) return { importId: part.into, counts, total: lines.length, saved: 0 };
 
     // 2. Decide what each new email is.
     const work = await place(
@@ -381,12 +389,28 @@ export async function importMail(
       house,
       [...fresh].map(([id, e]) => ({ id, print: e.print, sentAt: e.sentAt, reading: readAlert(e, banks) })),
     );
+    const [{ importId }] = part?.into
+      ? await tx
+          .update(s.imports)
+          .set({ bytes: sql`least(${s.imports.bytes}::bigint + ${size}, 2147483647)` })
+          .where(eq(s.imports.id, part.into))
+          .returning({ importId: s.imports.id })
+      : await tx
+          .insert(s.imports)
+          .values({
+            institutionId: who.institutionId,
+            fileName: name.replace(/[\u0000-\u001f]/g, "").slice(0, 200) || "emails",
+            format: file.format,
+            bytes: size,
+            importedBy: who.userId,
+          })
+          .returning({ importId: s.imports.id });
     const newEmails = work.placed.map(({ id, reading, outcome: o, transactionId }): NewEmail => {
       const email = fresh.get(id)!;
       line(email.position, o.result, id, o.why);
       return {
         id,
-        institutionId: v.institutionId,
+        institutionId: who.institutionId,
         importId,
         fingerprint: email.print,
         messageId: email.messageId,
@@ -398,6 +422,7 @@ export async function importMail(
         body: email.body,
         row: email.row ?? null,
         forwardedBy: reading.forwardedBy,
+        unproven: !!email.unproven,
         result: o.result,
         reason: o.result === "held" ? o.reason : null,
         why: o.why,
@@ -409,17 +434,16 @@ export async function importMail(
     // 3. Save it all.
     for (const some of chunks(newEmails, 250)) await tx.insert(s.emails).values(some);
     await work.save();
-    for (const some of chunks(lines, 1000)) await tx.insert(s.importLines).values(some);
+    for (const some of chunks(lines, 1000))
+      await tx.insert(s.importLines).values(some.map((l) => ({ ...l, importId })));
     await refreshAlerts(tx, [...work.companies]);
-    await record(
-      tx,
-      v,
-      "import",
-      `Imported ${name}: ${count(counts.posted, "new transaction")}, ${count(counts.copy + counts.repeat, "copy", "copies")}, ${counts.held} held`,
-    );
-    return { importId, counts, total: lines.length };
+    if (!part) await record(tx, who, "import", `Imported ${name}: ${summed(counts)}`);
+    return { importId, counts, total: lines.length, saved: lines.length };
   });
 }
+/** "5 new transactions, 2 copies, 1 held", for the log. */
+export const summed = (c: Counts) =>
+  `${count(c.posted, "new transaction")}, ${count(c.copy + c.repeat, "copy", "copies")}, ${c.held} held`;
 
 /** What became of the emails in one import, in the order of the file. */
 export const linesIn = (db: Db, v: Viewer, importId: string) =>

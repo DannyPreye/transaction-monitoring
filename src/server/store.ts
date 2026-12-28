@@ -16,8 +16,10 @@ export async function lock(tx: Db, institutionId: string) {
   return house;
 }
 
+/** Who does something, and in which portfolio. Nobody, for what the app does by itself. */
+export type Actor = Pick<Viewer, "institutionId"> & { userId: string | null };
 /** Writes down who did what. */
-export const record = (tx: Db, v: Viewer, action: string, summary: string, companyId?: string) =>
+export const record = (tx: Db, v: Actor, action: string, summary: string, companyId?: string) =>
   tx
     .insert(s.activity)
     .values({ institutionId: v.institutionId, actorId: v.userId, action, summary: summary.slice(0, 1000), companyId });
