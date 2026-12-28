@@ -32,10 +32,15 @@ touches the first one, and you can delete it under **Settings**, **Portfolio**.
 6. **AI insights.** In **AI insights**, choose a company. Every reference opens its transaction. The line under the text
    says how much was checked, and what was taken out. Then press **Ask AI**, at the bottom right of every page, and ask
    something like "How much did Alpha spend on fuel?", followed by "And who got the most of it?"
+   For the long form, open **Reports**, choose a company or the whole portfolio, and press **Write the report with AI** if
+   it is not there yet (about a minute). **Download PDF** saves it.
 7. **Record what you did.** On an alert, choose **Under review**, write an observation or an action, then **Resolved**,
    which asks what settled it. **Record as an action** does the same for a recommendation from AI.
 8. **Import more.** Load your own emails, or paste one (there is an example below). Balances, alerts and charts follow
-   at once.
+   at once. A report that AI wrote before says that it is out of date.
+
+To take the figures away, filter **Transactions** as you like and press **Export to Excel**. The totals are formulas over
+the list, so they can be checked there, and each reference opens its transaction in the app.
 
 ## Figures to expect from the 200 emails
 
@@ -109,8 +114,8 @@ as Thunderbird. Loading the same file afterwards brings nothing new.
 - **Add a person** under **Settings**, **People**. The app shows a password once. They must choose their own at the first
   sign-in, and see only the companies you ticked.
 - **Try to reach the other company.** As **lead**, open Horizon Trading and copy the address. Sign out, sign in as
-  **alpha** and paste it: the page cannot be found, the same as a made-up address. Search, the export, alerts, reports
-  and AI show nothing of Horizon either.
+  **alpha** and paste it: the page cannot be found, the same as a made-up address. Search, alerts, the exports, the
+  PDF and AI show nothing of Horizon either.
 - **Wrong passwords** are stopped after five tries in 15 minutes, for that person at that address.
 - The two logins above are shared by everyone who tests, so their password cannot be changed and no company can be
   removed from the first portfolio with them. In a portfolio of your own you can remove anything.

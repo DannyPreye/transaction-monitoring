@@ -23,6 +23,10 @@ the companies a lender has financed. It was built for Ark Capital's Stage Two te
 - **Raises risk alerts** that say what triggered them, and keeps what people find, do and decide about them.
 - **Uses AI to explain, never to count.** It writes insights and answers questions, and the app checks each figure and
   reference before anyone sees it.
+- **Writes the monitoring report.** AI puts the finished figures of a company, or of the whole portfolio, into a report
+  with tables, charts, risks, recommendations and the transactions it cites. It is there to read, or to save as a PDF.
+- **Exports to Excel.** The transactions on the screen become a designed workbook: a summary with charts, the full list
+  with filters, totals by day, category and counterparty as live formulas, and a link back to each transaction.
 - **Keeps companies and portfolios apart.** People are added and limited to companies in the app itself.
 
 ## What it makes of the 200 supplied emails
@@ -61,7 +65,8 @@ pnpm dev                     # http://localhost:3300
   `README.txt` that came with them, which lists the companies, their opening balances and thresholds. Without files the
   app starts empty, and you load them in the app.
 
-The AI parts need an `OPENROUTER_API_KEY`. Without one everything else works, and insights come from fixed rules.
+The AI parts need an `OPENROUTER_API_KEY`. Without one everything else works, and insights and reports come from fixed
+rules.
 
 ## Put it on Cloudflare
 
@@ -101,6 +106,8 @@ workflow in a new portfolio, compares every total, and deletes that portfolio ag
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | `src/lib/banks`             | The words banks use, and the code that reads an alert from any bank                    |
 | `src/lib`                   | Logic with no database: files, money, balances, rules, categories, AI checks           |
+| `src/lib/paper`             | Draws a report as a PDF                                                                |
+| `src/lib/excel`             | Writes the transactions as an Excel workbook                                           |
 | `src/server`                | Everything that touches the database: access, importing, mailboxes, alerts, people, AI |
 | `src/app`, `src/components` | Pages and their parts                                                                  |
 | `src/db`, `drizzle`         | Tables, and the steps that create them                                                 |

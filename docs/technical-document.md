@@ -24,20 +24,22 @@ flowchart LR
   C -- no --> H["Wait for a person"]
   H -- "a decision, with a reason" --> T
   T --> B["Estimated balances<br/>and eleven risk rules"]
-  B --> P["Dashboards, register,<br/>alerts, report, export"]
-  B --> I["AI writes insights<br/>and answers questions"]
+  B --> P["Dashboards, register,<br/>alerts, Excel and CSV"]
+  B --> I["AI writes insights and<br/>reports, answers questions"]
   I --> K["Every figure and<br/>reference checked"]
   K --> P
+  K --> D["The report, to read<br/>or as a PDF"]
 ```
 
-| Part     | Choice                                                       | Why                                                                                    |
-| -------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| App      | Next.js 16, React 19, TypeScript                             | Pages are made on the server, so data a person may not see never reaches their browser |
-| Look     | Tailwind CSS, shadcn/ui                                      | Accessible parts, one visual language                                                  |
-| Database | Postgres on Neon, through Drizzle                            | Transactions, locks and unique rules do the work of keeping records correct            |
-| Hosting  | Cloudflare Workers, with Hyperdrive for database connections | Starts at once, scales without servers to look after                                   |
-| Sign-in  | Better Auth                                                  | Hashed passwords, sessions in the database                                             |
-| AI       | Claude Sonnet 5.6 and Haiku 5.5, through OpenRouter          | One writes, the cheaper one answers questions                                          |
+| Part     | Choice                                                             | Why                                                                                    |
+| -------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| App      | Next.js 16, React 19, TypeScript                                   | Pages are made on the server, so data a person may not see never reaches their browser |
+| Look     | Tailwind CSS, shadcn/ui                                            | Accessible parts, one visual language                                                  |
+| Database | Postgres on Neon, through Drizzle                                  | Transactions, locks and unique rules do the work of keeping records correct            |
+| Hosting  | Cloudflare Workers, with Hyperdrive for database connections       | Starts at once, scales without servers to look after                                   |
+| Sign-in  | Better Auth                                                        | Hashed passwords, sessions in the database                                             |
+| AI       | Claude Sonnet 5.6 and Haiku 5.5, through OpenRouter                | One writes, the cheaper one answers questions                                          |
+| Files    | PDF drawn with pdf-lib, Excel written by a small writer of its own | No browser is needed on the server, and 10,000 rows fit in its memory                  |
 
 The code has three layers. `src/lib` is logic with no database, so it is easy to test. `src/server` is the only place that
 touches the database. `src/app` shows the results. One function, in `src/server/books.ts`, loads a company with its
@@ -159,7 +161,15 @@ longer applies is withdrawn, but its notes are kept. A resolved alert opens agai
 | Reading messages, sums, balances, categories, alerts, percentages, comparisons | Explaining what the figures mean together, ranking what matters, suggesting next steps, understanding a question in plain words |
 
 **Insights** (Sonnet 5.6) cover a company or the whole portfolio: a summary, unusual activity, emerging risks, cash flow
-trends and recommendations. **The chat** (Haiku 5.5) is on every page. It answers with read-only look-ups, such as "find
+trends and recommendations.
+
+**Reports** (Sonnet 5.6) are the longer form, for a file or a meeting: summary, financial position and liquidity, cash
+flow, where money comes from and goes, risks, unusual activity, recommendations and questions for the company. AI writes
+the words of each section. The app makes everything else: the key figures, tables, charts, contents, the list of
+transactions cited, and a last section that states the method, the thresholds and the limits. The page and the PDF are
+made from the same saved report, so they cannot differ.
+
+**The chat** (Haiku 5.5) is on every page. It answers with read-only look-ups, such as "find
 these transactions" or "balance at this moment", remembers the last four questions of the conversation, and knows which
 page is open, so "why was this alert raised?" works. Even its additions go through a calculator in the app.
 
@@ -174,8 +184,9 @@ How a wrong answer is kept off the page:
 6. **Messages cannot give it orders.** Their words are marked as data with a random tag, it has no tool that changes
    anything, and it sees only what the person asking may see.
 
-An insight is kept with the figures it was written from, and marked as out of date when they change. If AI is off, busy or
-over its budget, a plain insight from fixed rules takes its place, and nothing else stops working.
+Insights and reports are kept with the figures they were written from, and marked as out of date when these change. The
+same figures are never paid for twice. If AI is off, busy or over its budget, plain words from fixed rules take its
+place, the page and the PDF say so, and nothing else stops working.
 
 **Cost** is limited to $2.50 in total and $1 in 24 hours, with limits for each person. The real cost of every request is
 saved and shown under **Settings**. The provider is told not to keep or train on what is sent.
@@ -186,7 +197,8 @@ to open the transactions before acting.
 ## 5. Access and security
 
 - **Who sees what is one rule,** in `src/server/access.ts`, used by every query. Leads see every company of their
-  organisation. Analysts see only the companies given to them. This covers pages, search, export, alerts, notes and AI.
+  organisation. Analysts see only the companies given to them. This covers pages, search,
+  files to save, alerts, notes and AI.
 - **Another company's address says "not found",** the same as one that does not exist.
 - **Portfolios are apart in the database as well.** A transaction cannot belong to a company of another portfolio. A lead
   can make portfolios of their own, which nobody else can open.
@@ -194,8 +206,8 @@ to open the transactions before acting.
   choose their own before they see anything. Changing a password signs out every other device.
 - **Sign-in:** no public sign-up, hashed passwords of 12 characters or more, 12-hour sessions, and limits on repeated
   tries. A wrong password and an unknown address give the same answer.
-- **Email text is never run as a web page.** It is always shown as plain text. The CSV export stops cells from running as
-  formulas.
+- **Email text is never run as a web page.** It is always shown as plain text. In both exports, text from an
+  email can never run as a formula.
 - **The password of a mailbox** is stored encrypted (AES-256-GCM). The key is not in the database, and what is stored
   opens only for that mailbox at that server. It is sent only to a server that has proved its name with a certificate, is
   never shown again, and is deleted when the mailbox is disconnected.
@@ -222,7 +234,8 @@ to open the transactions before acting.
 - **Two accounts at one bank with the same last four digits** cannot be told apart, because the alerts show no more than
   those. The database refuses to register the second.
 - **A layout with words it has never seen** may leave parts unread. The message then waits, and is not guessed at.
-- **Excel and PDF statements** have to be saved as a `.csv` first.
+- **Statements in Excel or PDF** have to be saved as a `.csv` before they are imported.
+- **The PDF has no tags for screen readers.** The same report on the page is accessible.
 - **One import takes 8 MB,** with up to 5,000 emails in a file, or a ZIP that unpacks to 16 MB. More has to be split.
 - **Naira and West Africa Time only.**
 - **No email is sent.** A lead hands over a new password themselves, and alerts are seen in the app.
@@ -234,7 +247,7 @@ to open the transactions before acting.
 It handles thousands of messages today. On my computer a file of 5,000 imports in about six seconds, and loading a company
 with 5,000 transactions, with every balance worked out, takes about a fifth of a second. The largest import it accepts,
 10,000 emails in one ZIP, was also tried on Cloudflare's own runtime with memory limited as it is there. It took about 20
-seconds, and every total was right.
+seconds, and every total was right. A workbook with 10,000 transactions is made in under a second, and is about 1 MB.
 
 | When this happens                                   | Do this                                                                                                                                                    |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -254,7 +267,10 @@ seconds, and every total was right.
   program gives the same totals.
 - **The mailbox** is tested against a small mail server made for the tests, which writes down every command it gets. The
   200 emails were also read from a real one (Dovecot): the same figures as from the file, and all 200 still unread.
-- **Browser tests** go through the brief's workflow, sign-in, people and passwords, a mailbox, and the chat. They check that every
+- **The report** is read back out of its PDF: every figure, page number and link, for one transaction and for 10,000.
+- **The workbook** is read back too and compared with the records row by row. Microsoft's own validator finds no fault in
+  it, and LibreOffice worked out every formula again with the same results.
+- **Browser tests** go through the brief's workflow, sign-in, people and passwords, a mailbox, the chat, and both files. They check that every
   page is accessible and fits a computer, a tablet and a phone, and try to reach another company's data. They were also
   run on the Cloudflare build itself with a full Postgres.
 - **A second program** in Python, `scripts/second_opinion.py`, works out the figures of the supplied emails with none of

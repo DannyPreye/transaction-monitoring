@@ -20,10 +20,10 @@ with a number are in `e2e/` and use the app in a browser, the others are in `tes
 
 ## B. Transaction management
 
-| The brief asks for                                   | In the app                                                                                          | Checked by              |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
-| All ten details, where available                     | Columns of **Transactions**, and the page of each transaction. "Not given" where the bank is silent | `dataset`, `1-workflow` |
-| Search and filter by company, account, type and date | All four, and also category, reference, name, words and exact amount. The result can be exported    | `filters`, `1-workflow` |
+| The brief asks for                                   | In the app                                                                                                             | Checked by                       |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| All ten details, where available                     | Columns of **Transactions**, and the page of each transaction. "Not given" where the bank is silent                    | `dataset`, `1-workflow`          |
+| Search and filter by company, account, type and date | All four, and also category, reference, name, words and exact amount. The result can be exported to Excel or as `.csv` | `filters`, `1-workflow`, `excel` |
 
 ## C. Dashboard
 
@@ -52,7 +52,7 @@ with a number are in `e2e/` and use the app in a browser, the others are in `tes
 | Summaries, unusual activity, emerging risks, cash flow trends, recommendations | **AI insights**, with a part for each, for a company or the whole portfolio                                                          | `ai`, `1-workflow`                                            |
 | References to the transactions behind it                                       | Every statement links to its transactions                                                                                            | `ai-check`, `1-workflow`                                      |
 | Questions in natural language (encouraged)                                     | **Ask AI**, at the bottom right of every page. It looks the answer up, and follow-up questions work                                  | `ai`, `6-chat`                                                |
-| Automated portfolio reports (encouraged)                                       | **Reports**, for a company or the portfolio, to print or save as PDF                                                                 | `3-screens`                                                   |
+| Automated portfolio monitoring reports (encouraged)                            | **Reports**, for a company or the portfolio. AI writes them from finished figures, and they are saved as a PDF                       | `report`, `8-files`                                           |
 | Accuracy, reliability, explainability                                          | Every figure and reference is checked against the records before it is shown. What does not match is taken out, and the page says so | `ai-check`, `ai`                                              |
 | Code or AI                                                                     | Code reads the emails, does every sum and raises every alert. AI only explains                                                       | [Why](technical-document.md#4-ai-and-how-it-is-kept-accurate) |
 
@@ -61,7 +61,7 @@ with a number are in `e2e/` and use the app in a browser, the others are in `tes
 | The brief asks for                | In the app                                                                                                                                                | Checked by                      |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | Authentication and access control | Email and password, two roles, one-time passwords for new people, a limit on guesses                                                                      | `2-access`, `5-people`          |
-| Separation of company records     | An analyst reaches only the companies they were given, in pages, search, export, reports and AI alike                                                     | `2-access`, `extra`             |
+| Separation of company records     | An analyst reaches only the companies they were given, in pages, search, exports, reports and AI alike                                                    | `2-access`, `8-files`, `extra`  |
 | Data protection                   | Passwords are hashed, and the password of a mailbox is encrypted. Pages are made on the server, so records a person may not see never reach their browser | `2-access`, `mailbox`           |
 | Integrity and accuracy            | Whole kobo, never decimals. Unique rules in the database, one import at a time, a log of who did what                                                     | `extra`, `orders`               |
 | API keys and credentials          | Kept as secrets on Cloudflare. None is in the code, its history or the build                                                                              | `scripts/check-build.mjs`       |
@@ -76,6 +76,6 @@ importing more. [How to test it](how-to-test.md) is the same for a person.
 
 ## Optional features in section 6
 
-| Built                                                                                                                                                       | Not built                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Automated email inbox integration, bank statements as `.csv`, transaction categories, counterparty analysis, alerts in the app, reports and a `.csv` export | Forecasting, loan repayment monitoring, alerts by email, anomaly rules that learn |
+| Built                                                                                                                                                                                                     | Not built                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Automated email inbox integration, bank statements as `.csv`, transaction categories, counterparty analysis, alerts in the app, exportable reports (PDF), and transactions as an Excel workbook or `.csv` | Forecasting, loan repayment monitoring, alerts by email, anomaly rules that learn |
