@@ -23,6 +23,7 @@ import type { Listed } from "@/lib/registry";
 import type { AlertFacts } from "@/lib/rules";
 import type { StoredParts } from "@/lib/stored";
 import type { Insight, Step } from "@/lib/insight";
+import type { Report, Words } from "@/lib/report";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -470,6 +471,30 @@ export const insights = pgTable(
     createdAt: at("created_at").notNull().defaultNow(),
   },
   (t) => [index("insight_latest").on(t.institutionId, t.companyId, t.createdAt)],
+);
+/** Reports written by AI. Each is kept as it was, so the one from last month still says what it said last month. */
+export const reports = pgTable(
+  "reports",
+  {
+    id: id(),
+    institutionId: uuid("institution_id")
+      .notNull()
+      .references(() => institutions.id, { onDelete: "cascade" }),
+    /** Empty for the whole portfolio. */
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    /** Every company in it. Only someone who may see all of them can open it, and it goes when one of them does. */
+    scope: jsonb("scope").$type<string[]>().notNull(),
+    content: jsonb("content").$type<Report>().notNull(),
+    /** What AI wrote, by itself. It is used again when only a note or an alert has changed, so nothing is paid twice. */
+    words: jsonb("words").$type<Words>().notNull(),
+    model: text("model").notNull(),
+    /** A hash of the figures AI wrote about. */ factsHash: text("facts_hash").notNull(),
+    /** A hash of all that is in the report. When it changes, a newer report can be written. */
+    wholeHash: text("whole_hash").notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("report_latest").on(t.institutionId, t.companyId, t.createdAt)],
 );
 export const questions = pgTable(
   "questions",

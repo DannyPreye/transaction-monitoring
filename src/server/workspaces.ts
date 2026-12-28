@@ -114,6 +114,7 @@ async function forget(tx: Db, v: Viewer, institutionId: string) {
   await tx.delete(s.companies).where(eq(s.companies.institutionId, institutionId));
   await tx.delete(s.imports).where(eq(s.imports.institutionId, institutionId));
   await tx.delete(s.insights).where(eq(s.insights.institutionId, institutionId));
+  await tx.delete(s.reports).where(eq(s.reports.institutionId, institutionId));
   await tx.delete(s.banks).where(eq(s.banks.institutionId, institutionId));
   await tx.delete(s.mailboxes).where(eq(s.mailboxes.institutionId, institutionId));
   await tx.update(s.institutions).set({ listed: [] }).where(eq(s.institutions.id, institutionId));

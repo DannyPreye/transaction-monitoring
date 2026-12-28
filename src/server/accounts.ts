@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
@@ -257,6 +257,12 @@ export async function removeCompany(db: Db, v: Viewer, id: unknown) {
     const c = await companyFor(tx, v, id),
       accounts = await tx.select().from(s.accounts).where(eq(s.accounts.companyId, c.id));
     if (accounts.length) await forgetAccounts(tx, v, accounts, `Removed with ${c.name}.`);
+    await tx
+      .delete(s.reports)
+      .where(
+        and(eq(s.reports.institutionId, v.institutionId), sql`${s.reports.scope} @> ${JSON.stringify([c.id])}::jsonb`),
+      );
+    await tx.delete(s.insights).where(and(eq(s.insights.institutionId, v.institutionId), isNull(s.insights.companyId)));
     await tx.delete(s.companies).where(eq(s.companies.id, c.id));
     await record(tx, v, "account", `Removed ${c.name} with everything about it`);
     return c.name;

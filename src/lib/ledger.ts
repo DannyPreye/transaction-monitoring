@@ -60,6 +60,32 @@ export function byDay(opening: Kobo, openedOn: string, entries: Entry[], until?:
   });
 }
 
+/** Every company's days added together. */
+export function allDays(books: { days: Day[] }[]): Day[] {
+  const days = new Map<string, Day>();
+  for (const b of books)
+    for (const d of b.days) {
+      const had = days.get(d.day);
+      days.set(
+        d.day,
+        had
+          ? {
+              ...had,
+              moneyIn: had.moneyIn + d.moneyIn,
+              moneyOut: had.moneyOut + d.moneyOut,
+              net: had.net + d.net,
+              count: had.count + d.count,
+              countIn: had.countIn + d.countIn,
+              countOut: had.countOut + d.countOut,
+              close: had.close + d.close,
+              low: had.low + d.low,
+            }
+          : d,
+      );
+    }
+  return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+
 /** How the bank's own balances compare with ours for one account. */
 export type BankCheck = {
   /** Emails that gave a balance. */ given: number;

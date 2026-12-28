@@ -9,13 +9,14 @@ import { Kpis } from "@/components/kpis";
 import { Deep, Page } from "@/components/page";
 import { DeepLink, LinkButton, Nothing, PageHead, Panel } from "@/components/parts";
 import { StartHere } from "@/components/start-here";
+import { allDays } from "@/lib/ledger";
 import { count } from "@/lib/money";
 import { momentShort } from "@/lib/time";
 import { latest, shortName } from "@/lib/words";
 import { shownInsight } from "@/server/ai/shown";
 import { requireViewer } from "@/server/auth";
 import { stages } from "@/server/first-steps";
-import { allDays, chartOf, myAlerts, myBooks, myMailboxes, register, totalChart, waiting } from "@/server/view";
+import { chartOf, myAlerts, myBooks, myMailboxes, register, totalChart, waiting } from "@/server/view";
 
 export const metadata = { title: "Dashboard" };
 

@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import * as s from "@/db/schema";
 import { bankName } from "@/lib/banks";
 import { blocks, edges, type Block } from "@/lib/chart";
-import type { Day, Entry } from "@/lib/ledger";
+import { allDays, type Entry } from "@/lib/ledger";
 import { isLarge, who } from "@/lib/rules";
 import type { Chip } from "@/components/ref-chip";
 import type { Flag, Point } from "@/components/waterline";
@@ -142,29 +142,4 @@ export function totalChart(books: CompanyBooks[]) {
       return { ...point(e), total, company: b.name };
     });
   return { name: "all companies together", points, opening, ...edges(days), blocks: blocks(days) };
-}
-/** Every company's days added together. */
-export function allDays(books: CompanyBooks[]): Day[] {
-  const days = new Map<string, Day>();
-  for (const b of books)
-    for (const d of b.days) {
-      const had = days.get(d.day);
-      days.set(
-        d.day,
-        had
-          ? {
-              ...had,
-              moneyIn: had.moneyIn + d.moneyIn,
-              moneyOut: had.moneyOut + d.moneyOut,
-              net: had.net + d.net,
-              count: had.count + d.count,
-              countIn: had.countIn + d.countIn,
-              countOut: had.countOut + d.countOut,
-              close: had.close + d.close,
-              low: had.low + d.low,
-            }
-          : d,
-      );
-    }
-  return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }

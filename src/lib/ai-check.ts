@@ -25,9 +25,9 @@ export type Checked = { claim: Claim; problems: string[]; figures: number };
  * Checks one statement against the records. Each reference must exist. Each figure must be one the app worked out
  * itself, or belong to a transaction the statement cites. A figure that belongs to one other transaction alone gets
  * that reference added. It cannot judge whether a true figure is used in the right sense, so the wording still needs
- * a reader.
+ * a reader. A paragraph of a report may rest on totals alone, so there a figure will do in place of a reference.
  */
-export function checkClaim(said: Claim, known: Known, alsoCited: string[] = []): Checked {
+export function checkClaim(said: Claim, known: Known, alsoCited: string[] = [], inReport = false): Checked {
   const named = [...new Set([...said.refs, ...refsIn(said.text, known)])],
     refs = named.filter((r) => known.refs.has(r)),
     problems = named.filter((r) => !known.refs.has(r)).map((r) => `${r} is not in the data.`),
@@ -43,7 +43,8 @@ export function checkClaim(said: Claim, known: Known, alsoCited: string[] = []):
       problems.push(`${f.said} belongs to ${owners.slice(0, 4).join(", ")}, and none of them is cited.`);
     else problems.push(`${f.said} is not in the data.`);
   }
-  if (!refs.length && !alsoCited.length) problems.push("It cites no transaction.");
+  if (!refs.length && !alsoCited.length && !(inReport && figures.length))
+    problems.push(inReport ? "It rests on no figure and no transaction." : "It cites no transaction.");
   return { claim: { ...said, refs }, problems, figures: figures.length };
 }
 
