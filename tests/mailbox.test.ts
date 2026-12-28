@@ -134,6 +134,13 @@ describe("looking inside", () => {
     expect(await db.select().from(s.mailboxes)).toEqual([]);
   });
 
+  it("knows whether the server checks who really sent an email", async () => {
+    server.deliver([one("TXN301"), one("x1", { from: FRIEND })]);
+    expect(await look()).toMatchObject({ checks: false });
+    server.deliver([checked(one("TXN302"), "pass", "bank-a.example")]);
+    expect(await look()).toMatchObject({ checks: true });
+  });
+
   it("says so when the server has no room for one more", async () => {
     server.refuse = "[UNAVAILABLE] Too many simultaneous connections";
     await expect(look()).rejects.toThrow(/not taking sign-ins right now.*Too many simultaneous connections/);
@@ -189,9 +196,12 @@ describe("connecting", () => {
       expect(text).not.toContain(Buffer.from(PASSWORD).toString("base64url").slice(4, 14));
     }
     expect(JSON.stringify(await mailboxesFor(db, lead))).not.toContain(m.secret);
-    // Moved to another server, it opens nothing.
+    // Moved to another server, it opens nothing, and nobody is asked with it.
     await db.update(s.mailboxes).set({ host: "elsewhere.example" });
-    await expect(read(m.id)).rejects.toThrow("did not accept");
+    await expect(read(m.id)).rejects.toThrow(
+      "The saved password cannot be opened any more. Connect the mailbox again.",
+    );
+    expect(await row()).toMatchObject({ stopped: true, busyUntil: null });
     expect(await mailboxesFor(db, analyst)).toEqual([]);
     expect(await mailboxesFor(db, other)).toEqual([]);
   });
@@ -207,6 +217,8 @@ describe("connecting", () => {
     expect(await connectMailbox(db, lead, { ticket, everyone: false, senders: [BANK_A] })).toBe(first);
     expect(await row()).toMatchObject({ stopped: false, trouble: null, senders: [BANK_A] });
     expect(await read(first)).toMatchObject({ emails: 1, counts: { repeat: 1 }, importId: null });
+    // Read twice, and still one email.
+    expect(await row()).toMatchObject({ taken: 1 });
   });
 });
 
@@ -293,6 +305,24 @@ describe("reading", () => {
     await db.update(s.mailboxes).set({ lastSeen: 0, checkedAt: null });
     expect(await readMailbox(db, lead, id, { until: 0 })).toMatchObject({ emails: 0, left: 320 });
     expect(await row()).toMatchObject({ checkedAt: null, trouble: null, busyUntil: null });
+  });
+
+  it("saves large emails before many of them are in memory", async () => {
+    const attached = `\n${"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5\n".repeat(5_800)}`;
+    server.deliver(
+      Array.from({ length: 30 }, (_, i) => {
+        const [top, ...body] = one(`TXN${1000 + i}`, {}, { amount: "NGN 1,000.00" }).split("\n\n");
+        return `${top.replace(/Content-Type:.*/, 'Content-Type: multipart/mixed; boundary="b"')}\n\n--b\nContent-Type: text/plain\n\n${body.join("\n\n")}\n--b\nContent-Type: application/pdf\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment; filename="statement.pdf"\n${attached}\n--b--\n`;
+      }),
+    );
+    const id = await connect([BANK_A]);
+    server.hangUpAt = 25;
+    await expect(read(id)).rejects.toThrow("Nothing is lost");
+    expect(await row()).toMatchObject({ lastSeen: 25, taken: 25 });
+    server.hangUpAt = 0;
+    expect(await read(id)).toMatchObject({ emails: 5, counts: { posted: 5 } });
+    expect(await row()).toMatchObject({ lastSeen: 30, taken: 30 });
+    expect(await emails()).toEqual(Array(30).fill(`${BANK_A} posted`));
   });
 
   it("has one reader at a time", async () => {

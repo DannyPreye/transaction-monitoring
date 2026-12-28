@@ -29,6 +29,8 @@ export const MOST_MAILBOXES = 10;
 const MINUTE = 60_000,
   /** How many emails are looked at to say who writes to a folder. */ MOST_LOOKED_AT = 3_000,
   /** How many are gone through before what was found is saved. */ SLICE = 300,
+  /** Or before that, when they are this large together. All of them are in memory until then. */ LARGE =
+    8 * 1024 * 1024,
   /** How many whole emails are asked for at once. */ BATCH = 25,
   /** As much of each as is read. Notifications are a few kilobytes, and the rest is attachments. */ MOST_OF_ONE =
     512 * 1024;
@@ -60,6 +62,8 @@ function inWords(e: MailTrouble, m: { host: string; folderName?: string }) {
       return `${m.host} stopped answering. Nothing is lost: the next try goes on from the same place.`;
     case "odd":
       return `${m.host} gave an answer that the app does not understand.`;
+    case "sealed":
+      return "The saved password cannot be opened any more. Connect the mailbox again.";
   }
 }
 async function inside<T>(x: SignIn, work: (box: Mailbox) => Promise<T>) {
@@ -139,10 +143,12 @@ export async function lookInside(db: Db, v: Viewer, raw: unknown, say: Say = () 
         look = all.slice(-MOST_LOOKED_AT),
         writers = new Map<string, Writer>(),
         /** How many emails of each look like a bank's alerts. */ alike = new Map<string, number>();
-      let n = 0;
+      let n = 0,
+        checks = false;
       say({ say: `Looking at who writes to ${folder.name}`, n, of: look.length });
       for (const some of chunks(look, 500)) {
         for (const h of await headsOf(box, some)) {
+          checks ||= h.proof !== "unsaid";
           const had = writers.get(h.address),
             // Nobody at an address like these is a bank, but they may well pass on what a bank sent.
             alert = notABank(domainOf(h.address), house)
@@ -198,6 +204,7 @@ export async function lookInside(db: Db, v: Viewer, raw: unknown, say: Say = () 
         since,
         emails: all.length,
         looked: look.length,
+        checks,
         writers: list,
       };
     }),
@@ -253,6 +260,8 @@ export async function connectMailbox(db: Db, v: Viewer, raw: unknown) {
     since: t.since,
     validity: null,
     lastSeen: 0,
+    // It is read from the start again, so what was read before must not be counted twice.
+    taken: 0,
     checkedAt: null,
     pausedAt: null,
     trouble: null,
@@ -323,7 +332,7 @@ export async function readMailbox(
   let lines = 0;
   try {
     const password = await unseal(m.secret, passwordOf(m));
-    if (password === null) throw new MailTrouble("refused", "the saved password can no longer be opened");
+    if (password === null) throw new MailTrouble("sealed");
     say({ say: `Signing in to ${m.host}` });
     await inside({ host: m.host, address: m.address, password }, async (box) => {
       const { validity } = await box.enter(m.folder),
@@ -339,10 +348,42 @@ export async function readMailbox(
           read.left = all.length - n;
           break;
         }
-        const open = (await headsOf(box, some)).filter((h) => wanted(m, h.address)),
-          file: MailFile = { format: "mailbox", emails: [], broken: [] };
-        let size = 0,
+        const open = (await headsOf(box, some)).filter((h) => wanted(m, h.address));
+        let file: MailFile = { format: "mailbox", emails: [], broken: [] },
+          size = 0,
           at = lines;
+        /** Saves what was found, and that everything up to this email has been read. */
+        const save = async (upTo: number) => {
+          const got = file.emails.length + file.broken.length,
+            part = await takeIn(
+              db,
+              who,
+              { name: m.address, size, file },
+              {
+                into: read.importId,
+                also: async (tx) => {
+                  const still = await tx
+                    .update(s.mailboxes)
+                    .set({
+                      validity,
+                      lastSeen: upTo,
+                      taken: sql`${s.mailboxes.taken} + ${got}`,
+                      busyUntil: soon(),
+                    })
+                    .where(mine)
+                    .returning({ id: s.mailboxes.id });
+                  if (!still.length) throw new Refused("This mailbox was disconnected while it was being read.");
+                },
+              },
+            );
+          lines += part.saved;
+          at = lines;
+          read.importId = part.importId;
+          read.emails += got;
+          for (const [k, c] of Object.entries(part.counts)) read.counts[k as keyof Counts] += c;
+          file = { format: "mailbox", emails: [], broken: [] };
+          size = 0;
+        };
         for (const [i, batch] of chunks(open, BATCH).entries()) {
           const got = await box.emails(
             batch.map((h) => h.uid),
@@ -359,33 +400,9 @@ export async function readMailbox(
             else file.emails.push({ ...email, position, unproven: h.proof === "no" && !m.loose.includes(h.address) });
           }
           tell(Math.min(some.length, Math.round((((i + 1) * BATCH) / open.length) * some.length)));
+          if (size > LARGE) await save(batch.at(-1)!.uid);
         }
-        const got = file.emails.length + file.broken.length,
-          part = await takeIn(
-            db,
-            who,
-            { name: m.address, size, file },
-            {
-              into: read.importId,
-              also: async (tx) => {
-                const still = await tx
-                  .update(s.mailboxes)
-                  .set({
-                    validity,
-                    lastSeen: some.at(-1)!,
-                    taken: sql`${s.mailboxes.taken} + ${got}`,
-                    busyUntil: soon(),
-                  })
-                  .where(mine)
-                  .returning({ id: s.mailboxes.id });
-                if (!still.length) throw new Refused("This mailbox was disconnected while it was being read.");
-              },
-            },
-          );
-        lines += part.saved;
-        read.importId = part.importId;
-        read.emails += got;
-        for (const [k, c] of Object.entries(part.counts)) read.counts[k as keyof Counts] += c;
+        await save(some.at(-1)!);
         n += some.length;
         tell(0);
       }
@@ -416,7 +433,7 @@ export async function readMailbox(
       trouble: words,
       troubleAt: m.troubleAt ?? new Date(),
       // A wrong password stays wrong, and asking again and again can lock somebody's mailbox.
-      stopped: e.why === "refused" || e.why === "folder",
+      stopped: e.why === "refused" || e.why === "folder" || e.why === "sealed",
     });
     throw new Refused(words);
   }

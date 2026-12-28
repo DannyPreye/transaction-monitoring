@@ -76,6 +76,8 @@ test("a mailbox is connected, and only the chosen senders are read", async () =>
   await expect(page.getByText(", 3 of 5 ticked")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Bank C Alerts/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /^Obi/ })).not.toBeChecked();
+  // No email there says that anybody checked who sent it.
+  await expect(page.getByText("Fakes cannot be spotted here")).toBeVisible();
   await accessible(page, "the second step");
   expect(server.opened).toEqual([]);
 
@@ -178,6 +180,7 @@ test("on a phone, and with emails from accounts nobody has set up", async ({ bro
   await phone.getByLabel("Emails since").fill("2026-11-03");
   await phone.getByLabel("Folder", { exact: true }).focus();
   await expect(phone.getByRole("heading", { name: /^Senders since 3 Nov 2026/ })).toBeVisible();
+  await expect(phone.getByText("Fakes cannot be spotted here")).toHaveCount(0);
   await fits(phone, 375, "the second step");
   await accessible(phone, "the second step on a phone");
   await phone.getByRole("button", { name: /^Connect and read 1\d\d emails$/ }).click();

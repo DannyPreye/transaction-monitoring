@@ -115,6 +115,7 @@ export type Inside = {
   since: string;
   /** Emails since that day, and how many of them were looked at. */ emails: number;
   looked: number;
+  /** Whether the mail server says of any email that it checked who really sent it. */ checks: boolean;
   writers: Writer[];
 };
 /** What came of reading a mailbox: where to look at it, and words for when there is nothing to look at. */

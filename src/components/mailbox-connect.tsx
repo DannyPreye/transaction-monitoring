@@ -381,12 +381,23 @@ function Choose({ first, again, shared, back }: { first: Inside; again?: Again; 
           </div>
         )}
       </fieldset>
+      {!x.checks && x.looked > 0 && (
+        <Alert variant="watch">
+          <Icon name="alert" />
+          <AlertTitle>Fakes cannot be spotted here</AlertTitle>
+          <AlertDescription className="text-foreground">
+            This mail server does not say whether it checked who really sent each email. Someone who writes from a
+            made-up bank address would be believed, so watch for transactions that you do not expect.
+          </AlertDescription>
+        </Alert>
+      )}
       {shared && (
         <Alert variant="watch">
           <Icon name="person" />
           <AlertTitle>Several people use this login</AlertTitle>
           <AlertDescription className="text-foreground">
-            Whatever is read from this mailbox, everybody with this login can see. Nobody can see its password.
+            Whatever is read from this mailbox, everybody with this login can see. Use one that is made for testing.
+            Nobody can see its password.
           </AlertDescription>
         </Alert>
       )}

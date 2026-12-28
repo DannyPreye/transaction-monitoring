@@ -11,7 +11,7 @@ export type Wire = {
   close(): void;
 };
 
-export type Why = "unreachable" | "refused" | "busy" | "folder" | "lost" | "odd";
+export type Why = "unreachable" | "refused" | "busy" | "folder" | "lost" | "odd" | "sealed";
 /** Something went wrong with a mailbox. */
 export class MailTrouble extends Error {
   constructor(

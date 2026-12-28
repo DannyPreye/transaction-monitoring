@@ -51,7 +51,7 @@ export default async function MailboxPage({ searchParams }: { searchParams: Prom
         <Panel>
           <ConnectMailbox
             again={had && { id: had.id, address: had.address, host: had.host }}
-            shared={!v.own && isShared(v.email)}
+            shared={isShared(v.email)}
           />
         </Panel>
         <aside className="min-w-0">
