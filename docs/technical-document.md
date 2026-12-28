@@ -247,8 +247,10 @@ to open the transactions before acting.
 
 It handles thousands of messages today. On my computer a file of 5,000 imports in about six seconds, and loading a company
 with 5,000 transactions, with every balance worked out, takes about a fifth of a second. The largest import it accepts,
-10,000 emails in one ZIP, was also tried on Cloudflare's own runtime with memory limited as it is there. It took about 20
-seconds, and every total was right. A workbook with 10,000 transactions is made in under a second, and is about 1 MB.
+10,000 emails in one ZIP, was also tried on Cloudflare's own runtime with its memory limited. It took 11 seconds and at most
+94 of the 128 MB there are, and every total was right. For those 10,000 transactions the Excel workbook (1 MB) and the PDF
+report take about a second each. The program itself takes 9 MB of the memory. It took 26 until the build began to write
+letters like "₦" as codes, because a single one makes every letter of a program take two bytes (`scripts/one-byte.mjs`).
 
 | When this happens                                   | Do this                                                                                                                                                    |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
